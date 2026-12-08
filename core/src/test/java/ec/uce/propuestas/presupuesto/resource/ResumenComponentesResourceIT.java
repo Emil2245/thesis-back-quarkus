@@ -567,6 +567,93 @@ class ResumenComponentesResourceIT {
         assertEquals("10.000000", comp.get("TRANSPORTE"));
     }
 
+    /** APU solo-MATERIAL (1 insumo: cantidad 3 x precio) para reproducir la frontera PU_2dp_DOWN. */
+    private String insertarApuSoloMaterial(String presupuestoPublicId, String codigo, String precio) throws Exception {
+        Long presupuestoId = internalPresupuestoId(presupuestoPublicId);
+        String apuPublicId;
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps = con.prepareStatement("INSERT INTO apu (presupuesto_id, codigo, descripcion, "
+                        + "unidad, costo_directo, costo_indirecto, costo_total) "
+                        + "VALUES (?, ?, ?, 'u', 0, 0, 0) RETURNING public_id")) {
+            ps.setLong(1, presupuestoId);
+            ps.setString(2, codigo);
+            ps.setString(3, codigo);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                apuPublicId = rs.getString(1);
+            }
+        }
+        long apuId = internalApuId(apuPublicId);
+        long matId;
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO apu_seccion (apu_id, tipo, subtotal, orden) VALUES (?, 'MATERIAL', 0, 3) "
+                                + "RETURNING id")) {
+            ps.setLong(1, apuId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                matId = rs.getLong(1);
+            }
+        }
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps =
+                        con.prepareStatement("INSERT INTO apu_detalle (seccion_id, descripcion, orden, cantidad, "
+                                + "es_herramienta_menor, precio_unitario_tarifa, costo_hora, rendimiento, unidad, costo) "
+                                + "VALUES (?, 'MAT', 1, 3, FALSE, ?::numeric, 0, NULL, 'kg', 0)")) {
+            ps.setLong(1, matId);
+            ps.setString(2, precio);
+            ps.executeUpdate();
+        }
+        return apuPublicId;
+    }
+
+    /**
+     * Regresion: con %CI = 0 un componente NO puede superar el total. CD =
+     * 3 x 1.505 = 4.515 -> PU_2dp_DOWN = 4.51; cantidad 1000 -> total 4510.00
+     * pero el componente directo previo daba 4515.00 (> total). Ahora
+     * componentes + costoIndirecto == totalGeneral exactamente.
+     */
+    @Test
+    void TC_P30_11_componentes_mas_ci_reconcilian_con_total_general() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "p30-c11@ex.com");
+        String proyectoId = crearProyecto(token, "Reconcilia");
+        String presupuestoId = vigenteDeProyecto(proyectoId);
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps =
+                        con.prepareStatement("UPDATE parametros_proyecto SET porcentaje_indirecto=0 "
+                                + "WHERE proyecto_id=(SELECT id FROM proyecto WHERE public_id=?)")) {
+            ps.setObject(1, UUID.fromString(proyectoId));
+            ps.executeUpdate();
+        }
+        String apuId = insertarApuSoloMaterial(presupuestoId, "APU-TRUNC", "1.505");
+        String capId = crearCapituloRaiz(token, presupuestoId, "Cap");
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("apuId", apuId, "cantidad", "1000.000000"))
+                .when()
+                .post("/api/v1/presupuestos/" + presupuestoId + "/capitulos/" + capId + "/rubros")
+                .then()
+                .statusCode(201);
+
+        var json = given().header("Authorization", "Bearer " + token)
+                .when()
+                .get("/api/v1/presupuestos/" + presupuestoId + "/resumen")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath();
+        BigDecimal total = new BigDecimal(json.getString("totalGeneral"));
+        BigDecimal suma = new BigDecimal(json.getString("costoIndirecto"));
+        Map<String, String> comp = json.getMap("porComponente");
+        for (String v : comp.values()) {
+            BigDecimal c = new BigDecimal(v);
+            assertEquals(true, c.compareTo(total) <= 0, "componente " + c + " excede total " + total);
+            suma = suma.add(c);
+        }
+        assertEquals(0, total.compareTo(suma), "componentes + CI debe igualar totalGeneral");
+        assertEquals("4510.000000", json.getString("totalGeneral"));
+    }
+
     /**
      * Read-only: dos GET consecutivos no mutan el estado. rubros antes y
      * después son iguales; presupuesto.total antes y después son iguales.
