@@ -14,8 +14,10 @@ import java.util.Map;
  *       (preservado por {@link LinkedHashMap} + Jackson). Cada valor es
  *       la contribución directa M/N/O/P del árbol:
  *       {@code Σ (ApuCalculado.secciones[tipo].subtotal × rubro.cantidad)}.
- *       <b>No</b> incluye CI (los componentes son la suma directa de los
- *       subtotales del APU multiplicados por la cantidad).</li>
+ *       <b>No</b> incluye CI (costo directo), pero está acotada al
+ *       {@code precioTotal} del rubro: ver {@code costoIndirecto}.</li>
+ *   <li>{@code costoIndirecto}: escala 6; CI más neto del truncamiento de
+ *       frontera. {@code Σ porComponente + costoIndirecto == totalGeneral}.</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 (P-30). Proviene
  *       del write-through {@code presupuesto.total}, NO de la suma de los
  *       componentes (los componentes son directos, sin CI; el
@@ -37,4 +39,8 @@ import java.util.Map;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ResumenComponentesResponse(
-        Map<String, String> porComponente, String totalGeneral, String ivaReferencial, String totalConIva) {}
+        Map<String, String> porComponente,
+        String costoIndirecto,
+        String totalGeneral,
+        String ivaReferencial,
+        String totalConIva) {}

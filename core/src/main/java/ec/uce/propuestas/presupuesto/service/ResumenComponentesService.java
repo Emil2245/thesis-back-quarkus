@@ -29,22 +29,25 @@ import java.util.UUID;
  * <p>Reglas de la respuesta (Plan 023, lock):
  * <ul>
  *   <li>{@code porComponente}: mapa {@code <SeccionTipo, String>} en orden
- *       canónico {@code EQUIPO, MANO_OBRA, MATERIAL, TRANSPORTE}
- *       (preservado por {@link LinkedHashMap}). Cada valor es la
- *       contribución directa M/N/O/P:
- *       {@code Σ (ApuCalculado.secciones[tipo].subtotal × rubro.cantidad)}.
- *       <b>Los componentes NO contienen CI</b> — son la suma directa del
- *       subtotal del APU multiplicado por la cantidad. Esto difiere del
- *       {@code totalGeneral}: el motor aplica la frontera APU→Rubro
- *       (PU_2dp_DOWN, PT retenido a escala 6) y absorbe CI antes de
- *       llegar al write-through de {@code rubro.precioTotal}, pero el
- *       componente sólo mira el {@code subtotal} del APU por sección.
- *       Esta disociación es intencional: el chart del frontend quiere
- *       ver el aporte directo por sección.</li>
+ *       canónico {@code EQUIPO, MANO_OBRA, MATERIAL, TRANSPORTE}. Cada valor
+ *       es la contribución directa M/N/O/P
+ *       {@code Σ (subtotal × rubro.cantidad)}, <b>conciliada con la frontera
+ *       APU→Rubro</b>: por rubro, el costo directo se acota a
+ *       {@code rubro.precioTotal} (cantidad × PU_2dp_DOWN) y se reparte por
+ *       mayor resto a escala 6.</li>
+ *   <li>{@code costoIndirecto}: línea propia con
+ *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}: el CI más el
+ *       neto del truncamiento de frontera (nunca negativo). Invariante:
+ *       {@code Σ porComponente + costoIndirecto == totalGeneral} exacto a
+ *       escala 6 y ningún componente excede el total. (Antes de este cambio
+ *       los componentes se calculaban de subtotales sin truncar y podían
+ *       superar el total; la disociación original buscaba mostrar el aporte
+ *       directo por sección sin CI, intención que se conserva: los
+ *       componentes siguen siendo costo directo.)</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 con
  *       {@code HALF_UP}. Proviene del write-through
- *       {@code presupuesto.total} (NO se suma de los componentes porque
- *       el CI y el rounding workbook-consistent rompen la igualdad).</li>
+ *       {@code presupuesto.total} (que ahora SÍ es igual a Σ componentes +
+ *       costoIndirecto).</li>
  *   <li>{@code ivaReferencial}: {@code totalGeneral × ParametrosProyecto.iva}
  *       con la precisión natural {@code BigDecimal}, redondeado a escala
  *       6 con {@code HALF_UP} sólo en la serialización.</li>
@@ -144,6 +147,7 @@ public class ResumenComponentesService {
         // veces si está en varios rubros (no debería pasar por D-09 1:1, pero
         // defendemos contra regresiones y reduce round-trips en fixtures de prueba).
         Map<Long, ApuCalculado> cache = new java.util.HashMap<>();
+        BigDecimal costoIndirecto = BigDecimal.ZERO;
 
         for (Rubro r : rubros) {
             ApuCalculado calc = cache.computeIfAbsent(r.apuId, apuId -> {
@@ -157,11 +161,26 @@ public class ResumenComponentesService {
                 return apuCalculoService.calcular(apu);
             });
 
-            for (SeccionTipo tipo : ORDEN_CANONICO) {
-                BigDecimal subtotal = seccionSubtotal(calc, tipo);
-                BigDecimal contrib = subtotal.multiply(r.cantidad);
-                acumulado.merge(tipo, contrib, BigDecimal::add);
+            // Conciliación con la frontera APU→Rubro: se reparte el precioTotal
+            // del rubro (cantidad × PU_2dp_DOWN, ya persistido por el motor) entre
+            // M/N/O/P y CI, de modo que Σ partes == Σ precioTotal == totalGeneral.
+            BigDecimal precioTotal = r.precioTotal == null ? BigDecimal.ZERO : r.precioTotal;
+            BigDecimal[] directo = new BigDecimal[ORDEN_CANONICO.size()];
+            BigDecimal directoTotal = BigDecimal.ZERO;
+            for (int i = 0; i < directo.length; i++) {
+                directo[i] = seccionSubtotal(calc, ORDEN_CANONICO.get(i)).multiply(r.cantidad);
+                directoTotal = directoTotal.add(directo[i]);
             }
+            // El CD del rubro nunca puede exceder su precioTotal (el truncamiento
+            // PU_2dp_DOWN puede dejar PT < cantidad × CD cuando %CI es ~0).
+            BigDecimal objetivo = directoTotal.min(precioTotal).max(BigDecimal.ZERO);
+            BigDecimal[] parte = repartir(objetivo, directo, directoTotal);
+            BigDecimal sumaPartes = BigDecimal.ZERO;
+            for (int i = 0; i < parte.length; i++) {
+                acumulado.merge(ORDEN_CANONICO.get(i), parte[i], BigDecimal::add);
+                sumaPartes = sumaPartes.add(parte[i]);
+            }
+            costoIndirecto = costoIndirecto.add(precioTotal.subtract(sumaPartes));
         }
 
         // Construye porComponente en LinkedHashMap con orden canónico
@@ -182,9 +201,47 @@ public class ResumenComponentesService {
 
         return new ResumenComponentesResponse(
                 porComponente,
+                escala6(costoIndirecto).toPlainString(),
                 escala6(totalGeneral).toPlainString(),
                 escala6(ivaReferencial).toPlainString(),
                 escala6(totalConIva).toPlainString());
+    }
+
+    /**
+     * Reparte {@code objetivo} (escala 6) entre las partes en proporción a
+     * {@code pesos}, por el método del mayor resto: cada parte se trunca a
+     * escala 6 y las unidades 1e-6 sobrantes van a los mayores restos, de modo
+     * que la suma es exactamente {@code objetivo}. Si {@code objetivo} ==
+     * {@code sumaPesos} el resultado es cada peso a escala 6 (sin distorsión).
+     */
+    static BigDecimal[] repartir(BigDecimal objetivo, BigDecimal[] pesos, BigDecimal sumaPesos) {
+        int n = pesos.length;
+        BigDecimal[] out = new BigDecimal[n];
+        BigDecimal meta = objetivo.setScale(ESCALA, RoundingMode.HALF_UP);
+        if (sumaPesos.signum() <= 0) {
+            for (int i = 0; i < n; i++) out[i] = BigDecimal.ZERO.setScale(ESCALA);
+            return out;
+        }
+        BigDecimal[] resto = new BigDecimal[n];
+        BigDecimal asignado = BigDecimal.ZERO;
+        for (int i = 0; i < n; i++) {
+            BigDecimal exacta = objetivo.multiply(pesos[i]).divide(sumaPesos, 12, RoundingMode.HALF_UP);
+            out[i] = exacta.setScale(ESCALA, RoundingMode.DOWN);
+            resto[i] = exacta.subtract(out[i]);
+            asignado = asignado.add(out[i]);
+        }
+        long faltan = meta.subtract(asignado).movePointRight(ESCALA).longValueExact();
+        BigDecimal unidad = BigDecimal.ONE.movePointLeft(ESCALA);
+        while (faltan > 0) {
+            int mejor = 0;
+            for (int i = 1; i < n; i++) {
+                if (resto[i].compareTo(resto[mejor]) > 0) mejor = i;
+            }
+            out[mejor] = out[mejor].add(unidad);
+            resto[mejor] = BigDecimal.valueOf(-1);
+            faltan--;
+        }
+        return out;
     }
 
     /**
