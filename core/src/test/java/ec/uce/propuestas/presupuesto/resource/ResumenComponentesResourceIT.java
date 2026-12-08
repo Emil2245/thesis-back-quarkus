@@ -619,9 +619,8 @@ class ResumenComponentesResourceIT {
         String proyectoId = crearProyecto(token, "Reconcilia");
         String presupuestoId = vigenteDeProyecto(proyectoId);
         try (Connection con = ds.getConnection();
-                PreparedStatement ps =
-                        con.prepareStatement("UPDATE parametros_proyecto SET porcentaje_indirecto=0 "
-                                + "WHERE proyecto_id=(SELECT id FROM proyecto WHERE public_id=?)")) {
+                PreparedStatement ps = con.prepareStatement("UPDATE parametros_proyecto SET porcentaje_indirecto=0 "
+                        + "WHERE proyecto_id=(SELECT id FROM proyecto WHERE public_id=?)")) {
             ps.setObject(1, UUID.fromString(proyectoId));
             ps.executeUpdate();
         }

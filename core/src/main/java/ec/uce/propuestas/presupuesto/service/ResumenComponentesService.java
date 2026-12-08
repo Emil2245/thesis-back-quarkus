@@ -207,7 +207,6 @@ public class ResumenComponentesService {
                 escala6(totalConIva).toPlainString());
     }
 
-
     /**
      * Reparte {@code objetivo} (escala 6) entre las partes en proporción a
      * {@code pesos}, por el método del mayor resto: cada parte se trunca a

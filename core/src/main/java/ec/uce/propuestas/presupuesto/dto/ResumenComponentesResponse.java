@@ -41,4 +41,6 @@ import java.util.Map;
 public record ResumenComponentesResponse(
         Map<String, String> porComponente,
         String costoIndirecto,
-        String totalGeneral, String ivaReferencial, String totalConIva) {}
+        String totalGeneral,
+        String ivaReferencial,
+        String totalConIva) {}
