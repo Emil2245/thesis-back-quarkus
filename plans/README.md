@@ -28,7 +28,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | 032–040 | Panel Super-Admin y log D-13 (I-11) | Técnicamente DONE; piloto SUS pendiente (`docs/tesis/piloto-sus/04-estado.md`). |
 | 041–044 | Usos de insumo, orden natural de `item`, bases personales y plantillas de proyecto | |
 | búsquedas de plantilla 001–005 | FTS paginada, seed de plantillas, aplicación en lote, APU manual | Contrato en `07-api-contract.md`. |
-| `separar-en-microservicios` 01–05 | Core + Documentos, POST + ticket | Local (FLoCI); los GET de bytes están retirados. |
+| `separar-en-microservicios` 01–05 | Core + Documentos, POST + ticket | Verificado en local; los GET de bytes están retirados. |
 
 ## Pendientes
 

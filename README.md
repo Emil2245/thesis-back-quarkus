@@ -40,23 +40,27 @@ the same commit set. Do not divergently re-decide things here.
 
 ## Stack
 
-- Java 25 (toolchain) · Gradle 9.8.2 (wrapper) · Quarkus 3.40.1
+- Java 25 (toolchain) · Gradle 9.8.2 (wrapper) · Quarkus 3.40.1.1
 - Core: Panache ORM (Hibernate) · PostgreSQL 18; Documentos: sin PostgreSQL
 - Flyway migrations
 - SmallRye JWT (bcrypt via Elytron)
 - SmallRye OpenAPI · Swagger UI at `/q/swagger-ui`
-- Apache POI (xlsx) + OpenPDF (pdf) — server-side document export
-  (ET, cronograma XLSX/PDF, MSPDI XML — implemented across I-06, I-09
-  and I-10)
+- Documentos: Apache POI (xlsx, docx) + OpenPDF (pdf); MSPDI XML for the cronograma
 - JUnit 5 · RestAssured · jqwik (property tests)
-- Dev Services (auto-Postgres) in tests
+- Dev Services (auto-Postgres) in tests only
 
 ---
 
 ## Running locally
 
 ```bash
-# Core with live reload (Postgres via Dev Services when Docker is available)
+# Once: PostgreSQL on port 5436, configuration and JWT keys. quarkusDev runs inside
+# each module, so it reads core/.env and core/.secrets/, not the ones in the repo root.
+docker compose up -d
+cp .env.example core/.env    # then set DB_URL (port 5436), DB_USER and DB_PASSWORD as in docker-compose.yml
+scripts/gen-jwt-keys.sh core/.secrets/jwt
+
+# Core with live reload (no Dev Services here: it needs the database above)
 ./gradlew --console=plain :core:quarkusDev
 
 # Documentos (independent port 8081; no PostgreSQL datasource)
@@ -75,9 +79,6 @@ the same commit set. Do not divergently re-decide things here.
 ./gradlew test -PexcludeKnownResiduals
 bash scripts/check-document-contract.sh
 bash scripts/test-check-document-contract.sh   # fixtures for the guard itself
-
-# Core native image (container build; ~10 min)
-./gradlew :core:build -Dquarkus.native.enabled=true -Dquarkus.native.container-build=true
 ```
 
 ## Internal document boundary
@@ -108,8 +109,8 @@ private upload and one-use ticket below. See
 projection, a UUIDv7 `operationId`, its matching private `exports/<operationId>`
 key, a 64-character lowercase hex request fingerprint and a safe filename. The
 short-lived service JWT must contain the same `operationId` claim. Core's new
-export transport requires HTTPS except for explicit loopback test endpoints;
-this code check is not a substitute for deployed internal TLS or NetworkPolicy.
+export transport requires HTTPS except for loopback and the exact hosts listed in
+`DOCUMENTOS_ALLOWED_HTTP_HOSTS` (comma-separated, empty by default); this code check is not a substitute for deployed internal TLS or NetworkPolicy.
 Documentos renders and conditionally writes to its configured private
 S3 bucket (`If-None-Match: *`), then confirms object length, SHA-256 checksum
 fingerprint, MIME and filename with `HeadObject` before returning internal metadata; it never
@@ -122,17 +123,22 @@ another Put. Rendering the same PDF at another time is not byte-deterministic, s
 recovery must not compare newly rendered bytes with the original object. A 412
 conflict is not interpreted as success. Set `DOCUMENTOS_STORAGE_BUCKET` and configure the S3
 region/identity for deployment; no implicit bucket or DevServices container is
-created. SDK credentials in tests are fake and the local FLoCI check is opt-in:
+created. Ordinary tests use fake SDK credentials. `S3PrivateObjectStoreIT` checks the
+conditional write and the checksums against any real S3-compatible service; it is
+skipped unless the four `S3_IT_*` variables are set. With a disposable RustFS:
 
 ```bash
-RUN_STAGE03_FLOCI_S3_TEST=true \
-STAGE03_FLOCI_ENDPOINT=http://127.0.0.1:14568 \
-STAGE03_FLOCI_BUCKET=<task-owned-isolated-bucket> \
-./gradlew :documentos:test --tests '*S3PrivateObjectStoreFlociIT'
+docker run -d --name s3-it -p 127.0.0.1::9000 \
+  -e RUSTFS_ACCESS_KEY=prueba -e RUSTFS_SECRET_KEY=prueba-secreta rustfs/rustfs:1.0.7
+export S3_IT_ENDPOINT="http://$(docker port s3-it 9000)" S3_IT_BUCKET=exportaciones-it \
+  S3_IT_ACCESS_KEY=prueba S3_IT_SECRET_KEY=prueba-secreta
+curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -X PUT --aws-sigv4 aws:amz:us-east-1:s3 \
+  --user "$S3_IT_ACCESS_KEY:$S3_IT_SECRET_KEY" "$S3_IT_ENDPOINT/$S3_IT_BUCKET"   # create the bucket
+./gradlew :documentos:test --rerun --tests '*S3PrivateObjectStoreIT'
+docker rm -f -v s3-it
 ```
 
-This check requires an explicitly isolated test bucket and does not establish
-production IAM, Pod Identity, TLS, object cleanup or public download behavior.
+This does not establish production IAM, TLS, retention or public download behavior.
 Core's private object reader is a separate, read-only S3 client. Configure
 `CORE_STORAGE_BUCKET` with the **same private bucket** only when the Core
 identity has `GetObject` permission; absent configuration fails closed. The
@@ -141,7 +147,7 @@ reader bounds bytes to the confirmed size (at most 64 MiB) and verifies SHA-256.
 capability before any private read, then returns the verified bytes with
 `Cache-Control: no-store` and `Referrer-Policy: no-referrer` even on 404/500.
 A failed S3 read never restores a ticket. This local route does not prove
-deployment IAM, ingress/APM ticket-path redaction, or physical cleanup yet.
+deployment IAM or ingress ticket-path redaction.
 
 The authenticated `POST /api/v1/documentos/{presupuesto|apus|especificaciones-tecnicas}/{presupuestoId}/exportaciones`
 accepts JSON (`formato` plus only the relevant options) and a UUIDv7
@@ -153,7 +159,7 @@ conflicting key returns 409. An uncertain upload is reconciled against the
 original object's HEAD metadata before confirmation. The POST body is capped
 at 8 MiB, and duplicate JSON members are rejected. Only specifications (and cronograma) record
 the export audit event. These are local application behaviors, **not**
-evidence of real IAM/TLS, browser access, or 24-hour physical deletion. The legacy
+evidence of real IAM/TLS or browser access. The legacy
 byte GETs were retired in stage 05; the React frontend uses only the POST.
 Cronograma has its own `POST /api/v1/documentos/cronograma/{presupuestoId}/exportaciones`
 (stage 04, XLSX/PDF A4·A3/MSPDI XML), which records `documento.exportado` and
@@ -163,42 +169,19 @@ Core's CORS preflight allows `Authorization`, `Content-Type`, and
 `Idempotency-Key` without allowing unconfigured origins. Local preflight tests
 do not prove the deployed ingress/TLS configuration.
 
-The cleanup worker is **not** scheduled in the ordinary Core service. To build
-its one-shot Quarkus entry point for a separate cleanup workload, select the
-named main at build time:
-
-```bash
-./gradlew :core:quarkusBuild -Dquarkus.package.main-class=cleanup
-```
-
-Package this output as a **different artifact** from the ordinary Core image; the build output directory is shared
-and the last build replaces the previous entry point. In the cleanup workload
-only, configure `CLEANUP_STORAGE_BUCKET` with the private export bucket and
-provide a separate, prefix-scoped `s3:DeleteObject` identity. The regular Core
-identity must have only `s3:GetObject`; Documentos uses `PutObject`/`HeadObject`.
-The command processes at most 100 expired claims, exits with nonzero status on
-failure and has no public delete route. The scheduled workload must run with
-HTTP listening disabled and its own service account; neither a CronJob nor
-these IAM restrictions are deployed or verified by this repository. Local
-fenced-leasing and DeleteObject tests do not prove actual 24-hour deletion.
-To check SDK `DeleteObject` against the isolated task-owned FLoCI bucket, use:
-
-```bash
-RUN_STAGE03_FLOCI_S3_TEST=true \
-STAGE03_FLOCI_ENDPOINT=http://127.0.0.1:14568 \
-STAGE03_FLOCI_BUCKET=<task-owned-isolated-bucket> \
-./gradlew :core:test --tests '*PrivateObjectDeleterFlociIT'
-```
-
-The test creates a unique export key, deletes only that key, and confirms two
-subsequent HEAD requests return 404. It cannot establish IAM or deployed
-retention.
+**Retention.** Core stops serving a file exactly 24 hours after its upload: an expired
+ticket answers 404, and repeating the same `Idempotency-Key` answers 409
+`exportacion-expirada`. This repository never deletes objects. Physical deletion
+happens later, through an expiration rule of the storage (RustFS: 1 day, prefix
+`exports/`) configured in `thesis-deploy`. If the object is already gone when a valid
+ticket is used, Core answers 404. No application identity needs `s3:DeleteObject`: Core
+needs only `s3:GetObject`; Documentos needs `s3:PutObject` and `s3:GetObject` (for `HEAD`).
 
 ## Correo
 
 Por defecto (`MAIL_MODE=log`) los correos no se envían: en dev/test el token se
 imprime en el log; en producción solo se registra el destinatario enmascarado.
-Para enviar por SMTP defina en `.env` `MAIL_MODE=smtp`, `QUARKUS_MAILER_HOST`,
+Para enviar por SMTP defina en `core/.env` `MAIL_MODE=smtp`, `QUARKUS_MAILER_HOST`,
 `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_START_TLS` y
 `APP_FRONTEND_BASE_URL` (ver `.env.example`). Los correos son texto plano.
 
@@ -218,16 +201,21 @@ The build uses **Spotless** (palantir-java-format) for Java style and
 If `spotlessCheck` fails in CI, run `spotlessApply` and re-commit.
 
 Endpoints in dev:
-- `/q/health` — liveness
+- `/q/health` — combined health (`/q/health/live`, `/q/health/ready`)
+- `/q/metrics` — Prometheus metrics
 - `/q/openapi` — OpenAPI 3 YAML
 - `/q/swagger-ui/` — interactive API docs
-- `/api/v1/auth/*`, `/api/v1/perfil/*` — auth surface (see plan 004)
+- `/api/v1/auth/*`, `/api/v1/perfil/*` — auth surface
 
 Environment variables (see `.env.example`):
 - `DB_URL`, `DB_USER`, `DB_PASSWORD` — Postgres connection (dev/prod)
 - `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION`, `JWT_ISSUER`
-  — JWT keys (dev: `scripts/gen-jwt-keys.sh` → `.secrets/jwt/`; prod: Kubernetes
+  — JWT keys (dev: `core/.secrets/jwt/`, see above; prod: Kubernetes
   Secret montado en `/etc/propuestas/jwt/`)
+- `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD`, `SEED_ANA_PASSWORD` — replace the public
+  passwords of the accounts seeded by V004. In prod, an account that still has its public
+  password and gets no valid replacement is deactivated at startup; login and
+  `/auth/refresh` then answer 403 `cuenta-desactivada`
 
 ## Contenedor y CI
 
@@ -237,15 +225,17 @@ Imagen OCI multi-stage (Gradle + Java 25 en el build, runtime UBI9 OpenJDK 25 (x
 
 ```bash
 podman build -f core/src/main/docker/Dockerfile -t propuestas-api:dev .
-podman build -fdocumentos/src/main/docker/Dockerfile -t propuestas-documentos:dev .
+podman build -f documentos/src/main/docker/Dockerfile -t propuestas-documentos:dev .
 scripts/gen-jwt-keys.sh /tmp/jwt && chmod 644 /tmp/jwt/*   # solo para pruebas locales
 podman run --rm --network host --read-only --tmpfs /tmp \
   -v /tmp/jwt:/etc/propuestas/jwt:ro,Z \
   -e DB_URL=jdbc:postgresql://localhost:5436/propuestas -e DB_USER=postgres -e DB_PASSWORD=postgres \
-  -e OTEL_SDK_DISABLED=true propuestas-api:dev
+  propuestas-api:dev
 ```
 
-Puertos: `8080` (API, `/api/v1`) y `9000` (gestion: `/q/health/{live,ready,started}`, `/q/metrics`).
+Puertos en prod: Core `8080` (API, `/api/v1`), Documentos `8081` (interno) y, en ambos, `9000` (gestión: `/q/health/{live,ready,started}`, `/q/metrics`). Los dos escriben sus registros en JSON. Documentos publica además el timer `documentos_generacion_seconds`, con las etiquetas `documento`, `formato` y `resultado`; no incluye la subida a S3.
+
+Las variables de la exportación (`DOCUMENTOS_*`, `CORE_STORAGE_BUCKET`) están en las secciones anteriores.
 
 | Variable | Uso |
 |---|---|
@@ -253,10 +243,9 @@ Puertos: `8080` (API, `/api/v1`) y `9000` (gestion: `/q/health/{live,ready,start
 | `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION` | Claves JWT (default `file:/etc/propuestas/jwt/*.pem`) |
 | `JWT_ISSUER` | Issuer de firma y verificacion |
 | `CORS_ORIGINS` | Origenes permitidos (lista separada por comas) |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP gRPC (default `http://localhost:4317`) |
-| `OTEL_SDK_DISABLED` | `true`/`false` (default `false` en prod) |
+| `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas sembradas; sin ellas quedan desactivadas |
 
-CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build -PexcludeKnownResiduals` (Spotless + tests de ambas aplicaciones), construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
+CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build -PexcludeKnownResiduals` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
 
 ---
 
@@ -268,6 +257,8 @@ core/build.gradle.kts             # Existing API, PostgreSQL, Flyway and domain
 core/src/main/java/ec/uce/propuestas/
 ├── common/        # RestApplication, ErrorPayload, GlobalExceptionMapper
 ├── usuario/       # Auth, JWT, audit and roles
+├── proyecto/  insumo/  apu/  plantilla/  presupuesto/  cronograma/   # Domain modules
+├── recalculo/     # Write-through recalculation on top of the motor
 ├── documento/     # Preflight, POST exportaciones and download ticket
 └── motor/         # Pure Java calculation engine
 core/src/main/resources/
@@ -277,6 +268,7 @@ core/src/test/     # Existing resource and domain test suites
 documentos/build.gradle.kts       # Separate Quarkus app, no DB/Flyway
 documentos/src/main/resources/application.yml  # Port 8081
 documentos/src/test/            # Separate startup and contract tests
+documentos-contract/             # Typed projections shared by both applications
 plans/                           # Implementation plans
 ```
 
@@ -296,7 +288,7 @@ planned and SUS pilot 1–2 is pending. Per-route status and open items:
 - **"How does X in the domain work?"** → `../thesis-docs/plan/domain/`
 - **"How does the API expose Y?"** → `../thesis-docs/plan/architecture/07-api-contract.md`
 - **"What migration adds table Z?"** → `core/src/main/resources/db/migration/`
-- **"What plan produced this file?"** → `plans/<NNN>-*.md`
-- **"How do I run tests locally?"** → `./gradlew test`
+- **"What plan produced this file?"** → `plans/<NNN>-*.md`; executed plans live only in the git history
+- **"How do I run tests locally?"** → `./gradlew test -PexcludeKnownResiduals` (needs Docker)
 
 For AI-assisted development: [`CLAUDE.md`](CLAUDE.md).
