@@ -13,6 +13,10 @@ quarkus:
     export:
       prometheus:
         path: /q/metrics
+  log:
+    console:
+      json:
+        enabled: false
 
 # Set MP_JWT_VERIFY_PUBLICKEY_LOCATION to the dedicated Core service public key.
 # Do not configure an empty key location: without a key, auth fails closed and health remains available.
@@ -26,6 +30,10 @@ mp:
 
 "%prod":
   quarkus:
+    log:
+      console:
+        json:
+          enabled: true
     management:
       enabled: true
       port: 9000
