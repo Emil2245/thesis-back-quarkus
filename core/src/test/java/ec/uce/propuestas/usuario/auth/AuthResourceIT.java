@@ -471,4 +471,126 @@ class AuthResourceIT {
                 .extract()
                 .path("accessToken");
     }
+
+    // =========================================================================
+    // Cambio de correo
+    // =========================================================================
+
+    @Test
+    void cambio_de_correo_se_aplica_al_confirmar_y_cierra_las_sesiones() {
+        registrarYVerificar("nora@ex.com", "Nora", "Pass1234");
+        TokenResponse sesion = login("nora@ex.com");
+        String raw = pedirCambioEmail(sesion.accessToken(), "nora.nueva@ex.com");
+
+        // Hasta confirmar, el correo anterior sigue valiendo y el nuevo no.
+        login("nora@ex.com");
+        intentarLogin("nora.nueva@ex.com").statusCode(401);
+
+        verificar(raw).statusCode(204);
+
+        login("nora.nueva@ex.com");
+        intentarLogin("nora@ex.com").statusCode(401);
+        refrescar(sesion.refreshToken()).statusCode(401);
+        verificar(raw).statusCode(410).body("codigo", equalTo("token-invalido-o-expirado"));
+    }
+
+    @Test
+    void cambio_de_correo_ocupado_mientras_tanto_409_y_no_cambia_nada() {
+        registrarYVerificar("olga@ex.com", "Olga", "Pass1234");
+        String raw = pedirCambioEmail(login("olga@ex.com").accessToken(), "disputado@ex.com");
+        mailbox.clear();
+        registrarYVerificar("disputado@ex.com", "Otra persona", "Pass1234");
+
+        verificar(raw).statusCode(409).body("codigo", equalTo("email-ya-registrado"));
+
+        login("olga@ex.com");
+    }
+
+    /** El correo se ocupa justo entre la comprobación y el UPDATE: decide la UNIQUE y el error es el mismo. */
+    @Test
+    void cambio_de_correo_ocupado_a_la_vez_409() throws Exception {
+        registrarYVerificar("sara@ex.com", "Sara", "Pass1234");
+        String raw = pedirCambioEmail(login("sara@ex.com").accessToken(), "carrera@ex.com");
+        try (Connection otra = ds.getConnection();
+                var hilo = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            otra.setAutoCommit(false);
+            try (Statement st = otra.createStatement()) {
+                st.executeUpdate(
+                        "INSERT INTO usuario (nombre, email, password_hash) VALUES ('X', 'carrera@ex.com', 'x')");
+            }
+            var respuesta = hilo.submit(() -> verificar(raw).extract());
+            long limite = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (contar("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                                    + "AND query ILIKE 'update usuario%'")
+                            == 0
+                    && System.nanoTime() < limite) {
+                Thread.sleep(20);
+            }
+            otra.commit();
+            assertEquals(409, respuesta.get().statusCode());
+            assertEquals("email-ya-registrado", respuesta.get().path("codigo"));
+        }
+        login("sara@ex.com");
+    }
+
+    /** Un segundo pedido anula el enlace del primero: solo vale el último correo indicado. */
+    @Test
+    void cambio_de_correo_repetido_anula_el_enlace_anterior() {
+        registrarYVerificar("pia@ex.com", "Pía", "Pass1234");
+        String acceso = login("pia@ex.com").accessToken();
+        String primero = pedirCambioEmail(acceso, "errata@ex.com");
+        String segundo = pedirCambioEmail(acceso, "pia.nueva@ex.com");
+
+        verificar(primero).statusCode(410);
+        verificar(segundo).statusCode(204);
+        login("pia.nueva@ex.com");
+    }
+
+    private String pedirCambioEmail(String acceso, String nuevo) {
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + acceso)
+                .body(new PerfilActualizarRequest("Nombre", nuevo))
+                .put("/api/v1/perfil")
+                .then()
+                .statusCode(200);
+        return mailbox.entregas().stream()
+                .filter(e -> e.destinatario().equals(nuevo))
+                .reduce((a, b) -> b)
+                .orElseThrow()
+                .tokenRaw();
+    }
+
+    private io.restassured.response.ValidatableResponse verificar(String token) {
+        return given().contentType(JSON)
+                .body(new VerificarEmailRequest(token))
+                .post("/api/v1/auth/verificar-email")
+                .then();
+    }
+
+    private io.restassured.response.ValidatableResponse refrescar(String refreshToken) {
+        return given().contentType(JSON)
+                .body(new RefreshRequest(refreshToken))
+                .post("/api/v1/auth/refresh")
+                .then();
+    }
+
+    private io.restassured.response.ValidatableResponse intentarLogin(String email) {
+        return given().contentType(JSON)
+                .body(new LoginRequest(email, "Pass1234", false))
+                .post("/api/v1/auth/login")
+                .then();
+    }
+
+    private TokenResponse login(String email) {
+        return intentarLogin(email).statusCode(200).extract().as(TokenResponse.class);
+    }
+
+    private long contar(String sql) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement();
+                var rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
 }

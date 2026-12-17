@@ -146,13 +146,30 @@ public class TokenService {
 
     @Transactional
     public Long consumeOneTimeToken(String rawToken, TipoToken expectedTipo) {
+        TokenUsuario tu = consumeOneTimeToken(rawToken, Set.of(expectedTipo));
+        return tu == null ? null : tu.usuario.id;
+    }
+
+    /** Gasta un token de cualquiera de los tipos indicados; {@code null} si no es utilizable. */
+    @Transactional
+    public TokenUsuario consumeOneTimeToken(String rawToken, Set<TipoToken> expectedTipos) {
         String hash = sha256Hex(rawToken);
         TokenUsuario tu = TokenUsuario.find("tokenHash", hash).firstResult();
-        if (tu == null || tu.tipo != expectedTipo || tu.expiraEn.isBefore(Instant.now()) || tu.usadoEn != null) {
+        if (tu == null
+                || !expectedTipos.contains(tu.tipo)
+                || tu.expiraEn.isBefore(Instant.now())
+                || tu.usadoEn != null) {
             return null;
         }
         tu.usadoEn = Instant.now();
-        return tu.usuario.id;
+        return tu;
+    }
+
+    /** Gasta los tokens pendientes de ese tipo: solo debe valer el último que se emita. */
+    @Transactional
+    public void invalidarPendientes(Long usuarioId, TipoToken tipo) {
+        TokenUsuario.update(
+                "usadoEn = ?1 WHERE usuario.id = ?2 AND tipo = ?3 AND usadoEn IS NULL", Instant.now(), usuarioId, tipo);
     }
 
     /** Returns the most recent TokenUsuario for the given user/type (may be null). */

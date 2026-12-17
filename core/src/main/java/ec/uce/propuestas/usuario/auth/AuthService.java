@@ -1,7 +1,9 @@
 package ec.uce.propuestas.usuario.auth;
 
 import ec.uce.propuestas.common.ErrorPayload;
+import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.usuario.TipoToken;
+import ec.uce.propuestas.usuario.TokenUsuario;
 import ec.uce.propuestas.usuario.Usuario;
 import ec.uce.propuestas.usuario.UsuarioRepository;
 import ec.uce.propuestas.usuario.audit.EventoLogActividad;
@@ -16,7 +18,9 @@ import jakarta.ws.rs.core.Response;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
@@ -87,13 +91,37 @@ public class AuthService {
 
     @Transactional
     public void verificarEmail(String rawToken) {
-        Long uid = tokenService.consumeOneTimeToken(rawToken, TipoToken.VERIFICACION_EMAIL);
-        if (uid == null) {
+        TokenUsuario token = tokenService.consumeOneTimeToken(
+                rawToken, Set.of(TipoToken.VERIFICACION_EMAIL, TipoToken.CAMBIO_EMAIL));
+        if (token == null) {
             throw error(410, "token-invalido-o-expirado", "Token inválido o expirado");
         }
-        Usuario u = usuarioRepo.findById(uid);
+        Usuario u = token.usuario;
+        if (token.tipo == TipoToken.CAMBIO_EMAIL) {
+            aplicarCambioEmail(u, token.emailDestino);
+        }
         u.emailVerificado = true;
-        LOG.infof("Email verificado: usuario id=%d", uid);
+        LOG.infof("Email verificado: usuario id=%d", u.id);
+    }
+
+    /** El JWT identifica al usuario por correo: al cambiarlo se cierran las sesiones abiertas. */
+    private void aplicarCambioEmail(Usuario u, String nuevo) {
+        if (usuarioRepo.isEmailTaken(nuevo)) {
+            throw emailOcupado();
+        }
+        u.email = nuevo;
+        try {
+            usuarioRepo.flush();
+        } catch (ConstraintViolationException e) {
+            // Otra transacción ocupó el correo entre la comprobación y el UPDATE (UNIQUE usuario.email).
+            throw emailOcupado();
+        }
+        tokenService.revokeAllRefreshTokensForUser(u.id);
+    }
+
+    private static ProblemaException emailOcupado() {
+        return ProblemaException.conflicto(
+                "email-ya-registrado", "El correo ya está en uso por otra cuenta; su correo actual no cambia");
     }
 
     @Transactional
@@ -280,6 +308,7 @@ public class AuthService {
         u.nombre = req.nombre();
         if (emailChanged) {
             // D-03: New email requires re-verification; account keeps operating with old email
+            tokenService.invalidarPendientes(u.id, TipoToken.CAMBIO_EMAIL);
             Instant expiresAt = Instant.now().plus(tokenService.verificacionTtl());
             String raw = tokenService.issueOneTimeToken(
                     u, TipoToken.CAMBIO_EMAIL, tokenService.verificacionTtl(), req.email());
