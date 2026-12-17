@@ -47,7 +47,7 @@ public class PlantillaProyectoAdminResource {
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("25") int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > PAGE_SIZE_MAX) {
             throw new ProblemaException(

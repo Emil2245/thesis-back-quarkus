@@ -251,7 +251,7 @@ public class AdminBaseCentralResource {
 
     private static void validarPaginacion(int page, int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > PAGE_SIZE_MAX) {
             throw new ProblemaException(

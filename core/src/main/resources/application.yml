@@ -2,6 +2,10 @@ quarkus:
   application:
     name: propuestas-api
 
+  # Idioma de los mensajes de Bean Validation, sin depender de la JVM ni de Accept-Language.
+  default-locale: es
+  locales: es
+
   # Core only reads already confirmed private objects; it never writes them.
   s3:
     devservices:

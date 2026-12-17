@@ -178,4 +178,22 @@ class ValorReferenciaAdminResourceIT {
             }
         }
     }
+
+    @Test
+    void campos_en_blanco_explican_el_motivo_en_espanol() throws Exception {
+        String admin = Plan037TestSupport.registrarSuperAdmin(ds, mailbox, "p41-mensajes@ex.com");
+        for (var caso : Map.of("valor", "El valor", "descripcion", "La descripción", "fuente", "La fuente")
+                .entrySet()) {
+            Map<String, Object> cuerpo =
+                    new java.util.HashMap<>(Map.of("valor", "1", "descripcion", "D", "fuente", "F"));
+            cuerpo.put(caso.getKey(), " ");
+            given().header("Authorization", "Bearer " + admin)
+                    .contentType(JSON)
+                    .body(cuerpo)
+                    .put("/api/v1/admin/valores-referencia/CLAVE")
+                    .then()
+                    .statusCode(400)
+                    .body("mensaje", org.hamcrest.Matchers.startsWith(caso.getValue()));
+        }
+    }
 }

@@ -47,17 +47,17 @@ public class LogActividadResource {
         Instant desdeInstant = parseInstant(desde);
         Instant hastaInstant = parseInstant(hasta);
         if (desdeInstant != null && hastaInstant != null && desdeInstant.isAfter(hastaInstant)) {
-            throw ProblemaException.validacion("rango-fechas-invalido");
+            throw ProblemaException.validacion("La fecha desde no puede ser posterior a la fecha hasta");
         }
         return service.listar(new LogActividadFiltros(actorPublicId, evento, desdeInstant, hastaInstant, page, size));
     }
 
     private static void validarPaginacion(int page, int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > 200) {
-            throw ProblemaException.validacion("tamano-pagina-invalido");
+            throw ProblemaException.validacion("El parámetro size debe estar entre 1 y 200");
         }
     }
 
@@ -66,10 +66,11 @@ public class LogActividadResource {
             return;
         }
         if (evento.length() > 60) {
-            throw ProblemaException.validacion("evento-largo");
+            throw ProblemaException.validacion("El evento no puede exceder 60 caracteres");
         }
         if (!EVENTO_SEGURO.matcher(evento).matches()) {
-            throw ProblemaException.validacion("evento-formato-invalido");
+            throw ProblemaException.validacion(
+                    "El evento solo admite minúsculas, números, puntos, guiones y guiones bajos");
         }
     }
 
@@ -80,7 +81,7 @@ public class LogActividadResource {
         try {
             return Instant.parse(raw);
         } catch (DateTimeParseException ex) {
-            throw ProblemaException.validacion("parametro-invalido");
+            throw ProblemaException.validacion("Fecha inválida: use el formato 2026-01-31T00:00:00Z");
         }
     }
 }

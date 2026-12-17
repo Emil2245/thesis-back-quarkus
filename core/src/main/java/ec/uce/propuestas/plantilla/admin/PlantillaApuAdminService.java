@@ -43,14 +43,14 @@ public class PlantillaApuAdminService {
     @Transactional
     public PlantillaApu crear(PlantillaSistemaCrearRequest request) {
         if (request == null || request.nombre() == null || request.nombre().isBlank()) {
-            throw ProblemaException.validacion("nombre-requerido");
+            throw ProblemaException.validacion("El nombre es obligatorio");
         }
         if (request.nombre().length() > 200) {
             throw ProblemaException.validacion("nombre excede 200 caracteres");
         }
         Apu apu = apuRepository
                 .findByPublicId(request.desdeApuId())
-                .orElseThrow(() -> ProblemaException.validacion("apu-origen-no-encontrado"));
+                .orElseThrow(() -> ProblemaException.validacion("El APU de origen no existe"));
 
         PlantillaApu plantilla = new PlantillaApu();
         plantilla.nombre = request.nombre().trim();
@@ -74,7 +74,7 @@ public class PlantillaApuAdminService {
         }
         if (nombrePresente) {
             if (nombre == null || nombre.isBlank()) {
-                throw ProblemaException.validacion("nombre-requerido");
+                throw ProblemaException.validacion("El nombre es obligatorio");
             }
             if (nombre.length() > 200) {
                 throw ProblemaException.validacion("nombre excede 200 caracteres");

@@ -75,7 +75,7 @@ public class ValorReferenciaAdminResource {
 
     private static void validarPaginacion(int page, int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > PAGE_SIZE_MAX) {
             throw new ProblemaException(
@@ -85,7 +85,7 @@ public class ValorReferenciaAdminResource {
 
     private static void validarClave(String clave) {
         if (clave == null || clave.isBlank()) {
-            throw ProblemaException.validacion("clave-requerida");
+            throw ProblemaException.validacion("La clave es obligatoria");
         }
         if (clave.length() > CLAVE_MAX) {
             throw new ProblemaException(400, "clave-excedida", "La clave no puede exceder 50 caracteres");

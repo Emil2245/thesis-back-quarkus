@@ -80,4 +80,19 @@ class ErrorContractIT {
                 .body("codigo", equalTo("validacion"))
                 .body("mensaje", equalTo("Identificador público inválido: se requiere UUIDv7"));
     }
+
+    /** Bean Validation responde en español aunque el navegador o la JVM estén en otro idioma. */
+    @Test
+    void los_mensajes_de_validacion_salen_en_espanol() {
+        for (String idioma : new String[] {"en-US,en;q=0.9", "es-EC"}) {
+            given().contentType("application/json")
+                    .header("Accept-Language", idioma)
+                    .body("{\"email\":\"a@ex.com\",\"password\":\"\"}")
+                    .post("/api/v1/auth/login")
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("no debe estar vacío"));
+        }
+    }
 }

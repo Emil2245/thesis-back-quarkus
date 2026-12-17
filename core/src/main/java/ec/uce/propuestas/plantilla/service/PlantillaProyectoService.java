@@ -233,7 +233,7 @@ public class PlantillaProyectoService {
     @Transactional
     public PlantillaProyecto crearSistemaDesdeProyecto(UUID proyectoPublicId, String nombre, String descripcion) {
         if (nombre == null || nombre.isBlank()) {
-            throw ProblemaException.validacion("nombre-requerido");
+            throw ProblemaException.validacion("El nombre es obligatorio");
         }
         if (nombre.trim().length() > 200) {
             throw ProblemaException.validacion("nombre excede 200 caracteres");
@@ -241,7 +241,7 @@ public class PlantillaProyectoService {
         Proyecto proyecto = proyectoRepository
                 .find("publicId", proyectoPublicId)
                 .firstResultOptional()
-                .orElseThrow(() -> ProblemaException.validacion("proyecto-origen-no-encontrado"));
+                .orElseThrow(() -> ProblemaException.validacion("El proyecto de origen no existe"));
 
         PlantillaProyecto plantilla = new PlantillaProyecto();
         plantilla.tipo = PlantillaApu.Tipo.SISTEMA;
