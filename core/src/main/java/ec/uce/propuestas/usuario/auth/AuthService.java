@@ -160,6 +160,9 @@ public class AuthService {
             throw error(401, "token-invalido-o-expirado", "Refresh token inválido o expirado");
         }
         Usuario u = optUser.get();
+        if (!u.activo) {
+            throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
+        }
 
         // Rotate: revoke old, issue new
         var optNewRaw = tokenService.rotateRefreshToken(rawRefreshToken);
