@@ -2036,4 +2036,50 @@ class ApuResourceIT {
                 .patch("/api/v1/apus/" + apuId)
                 .then();
     }
+
+    /** Los APUs de demostración llegan sin secciones: la primera fila crea la suya y recalcula. */
+    @Test
+    void agregar_detalle_crea_la_seccion_que_falta_y_recalcula() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "sin-seccion@ex.com");
+        String proyectoId = crearProyecto(token);
+        String presupuestoId = insertarPresupuesto(proyectoId);
+        String material = crearInsumo(token, proyectoId, "MAT-1", "MATERIAL", "Arena", "m3", 10.0);
+        String equipo = crearInsumo(token, proyectoId, "EQ-1", "EQUIPO", "Mezcladora", "h", 4.0);
+        String apuId = crearApu(token, presupuestoId, "SIN-SEC");
+        Long apuInterno = internalApuId(apuId);
+        insertarRubroVinculado(presupuestoId, apuInterno, "1", "SIN-SEC");
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate("DELETE FROM apu_seccion WHERE apu_id = " + apuInterno);
+        }
+
+        agregarDetalle(token, apuId, Map.of("seccionTipo", "MATERIAL", "insumoId", material, "cantidad", 2))
+                .statusCode(201)
+                .body("secciones.size()", is(1))
+                .body("secciones[0].tipo", equalTo("MATERIAL"))
+                .body("secciones[0].orden", is(3));
+        agregarDetalle(
+                        token,
+                        apuId,
+                        Map.of("seccionTipo", "EQUIPO", "insumoId", equipo, "cantidad", 1, "rendimiento", 0.5))
+                .statusCode(201)
+                .body("secciones.tipo", equalTo(List.of("EQUIPO", "MATERIAL")))
+                .body("secciones.orden", equalTo(List.of(1, 3)));
+
+        // 2 × 10 + 1 × 4 × 0,5 = 22, propagado al rubro (cantidad 1).
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "22.000000", scalar("SELECT costo_directo::text FROM apu WHERE id = " + apuInterno));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                scalar("SELECT trunc(costo_total, 2)::text FROM apu WHERE id = " + apuInterno),
+                scalar("SELECT trunc(precio_total, 2)::text FROM rubro WHERE apu_id = " + apuInterno));
+    }
+
+    private io.restassured.response.ValidatableResponse agregarDetalle(
+            String token, String apuId, Map<String, Object> cuerpo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .post("/api/v1/apus/" + apuId + "/detalles")
+                .then();
+    }
 }

@@ -171,7 +171,7 @@ public class ApuCrudService {
 
         ApuSeccion seccion = seccionRepository
                 .findByApuYTipo(apuId, req.seccionTipo())
-                .orElseThrow(() -> ProblemaException.noEncontrado("Sección no encontrada para el tipo indicado"));
+                .orElseGet(() -> crearSeccion(apuId, req.seccionTipo()));
         ApuDetalle d = new ApuDetalle();
         d.seccionId = seccion.id;
         d.insumoId = insumo.id;
@@ -381,7 +381,7 @@ public class ApuCrudService {
 
         ApuSeccion seccion = seccionRepository
                 .findByApuYTipo(apuId, req.seccionTipo())
-                .orElseThrow(() -> ProblemaException.noEncontrado("Sección no encontrada para el tipo indicado"));
+                .orElseGet(() -> crearSeccion(apuId, req.seccionTipo()));
 
         ApuDetalle d = new ApuDetalle();
         d.seccionId = seccion.id;
@@ -579,14 +579,9 @@ public class ApuCrudService {
     }
 
     private void crearSecciones(Apu apu) {
-        short orden = 1;
         for (SeccionTipo tipo :
                 List.of(SeccionTipo.EQUIPO, SeccionTipo.MANO_OBRA, SeccionTipo.MATERIAL, SeccionTipo.TRANSPORTE)) {
-            ApuSeccion s = new ApuSeccion();
-            s.apuId = apu.id;
-            s.tipo = tipo;
-            s.orden = orden++;
-            seccionRepository.persist(s);
+            crearSeccion(apu.id, tipo);
         }
         // fila HM, primera del bloque M (decisión §17 #9)
         ApuSeccion equipo =
@@ -597,6 +592,16 @@ public class ApuCrudService {
         hm.orden = 1;
         hm.esHerramientaMenor = true;
         detalleRepository.persist(hm);
+    }
+
+    /** Sección vacía en su posición fija 1..4 (M, N, O, P); los APUs de demostración no las traen todas. */
+    private ApuSeccion crearSeccion(Long apuId, SeccionTipo tipo) {
+        ApuSeccion s = new ApuSeccion();
+        s.apuId = apuId;
+        s.tipo = tipo;
+        s.orden = (short) (tipo.ordinal() + 1);
+        seccionRepository.persist(s);
+        return s;
     }
 
     private ApuDetalle resolverDetalle(Long apuId, Long detalleId) {
