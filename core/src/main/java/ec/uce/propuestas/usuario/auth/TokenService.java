@@ -90,13 +90,16 @@ public class TokenService {
         return Optional.of(rawNew);
     }
 
+    /** Revoca el token y devuelve su usuario; vacío si no existe o ya estaba revocado. */
     @Transactional
-    public void revokeRefreshToken(String rawToken) {
+    public Optional<Long> revokeRefreshToken(String rawToken) {
         String hash = sha256Hex(rawToken);
         RefreshToken rt = RefreshToken.find("tokenHash", hash).firstResult();
-        if (rt != null && rt.revocadoEn == null) {
-            rt.revocadoEn = Instant.now();
+        if (rt == null || rt.revocadoEn != null) {
+            return Optional.empty();
         }
+        rt.revocadoEn = Instant.now();
+        return Optional.of(rt.usuario.id);
     }
 
     @Transactional

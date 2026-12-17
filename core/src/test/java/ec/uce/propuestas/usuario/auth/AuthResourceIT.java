@@ -546,6 +546,38 @@ class AuthResourceIT {
         login("pia.nueva@ex.com");
     }
 
+    // =========================================================================
+    // Cierre de sesión y refresco
+    // =========================================================================
+
+    @Test
+    void logout_revoca_el_refresh_aunque_el_acceso_haya_caducado() {
+        registrarYVerificar("quim@ex.com", "Quim", "Pass1234");
+        TokenResponse sesion = login("quim@ex.com");
+        String caducado = io.smallrye.jwt.build.Jwt.issuer("https://propuestas-api.local")
+                .upn("quim@ex.com")
+                .groups("USUARIO")
+                .issuedAt(1_000_000_000L)
+                .expiresAt(1_000_003_600L)
+                .sign();
+        given().header("Authorization", "Bearer " + caducado)
+                .get("/api/v1/perfil")
+                .then()
+                .statusCode(401);
+
+        logout(sesion.refreshToken(), caducado).statusCode(204);
+
+        refrescar(sesion.refreshToken()).statusCode(401);
+    }
+
+    /** La respuesta es la misma exista o no el token, y un token desconocido no escribe en la bitácora. */
+    @Test
+    void logout_no_revela_si_el_token_existia() throws Exception {
+        long antes = contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'");
+        logout("no-existe", null).statusCode(204);
+        assertEquals(antes, contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'"));
+    }
+
     private String pedirCambioEmail(String acceso, String nuevo) {
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + acceso)
@@ -572,6 +604,12 @@ class AuthResourceIT {
                 .body(new RefreshRequest(refreshToken))
                 .post("/api/v1/auth/refresh")
                 .then();
+    }
+
+    private io.restassured.response.ValidatableResponse logout(String refreshToken, String acceso) {
+        var peticion = given().contentType(JSON).body(new RefreshRequest(refreshToken));
+        if (acceso != null) peticion.header("Authorization", "Bearer " + acceso);
+        return peticion.post("/api/v1/auth/logout").then();
     }
 
     private io.restassured.response.ValidatableResponse intentarLogin(String email) {

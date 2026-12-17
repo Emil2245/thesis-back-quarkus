@@ -66,10 +66,11 @@ public class AuthResource {
         return Response.ok(svc.refresh(r.refreshToken())).build();
     }
 
-    // POST /auth/logout
+    // POST /auth/logout — la credencial es el propio refresh token: debe poder
+    // revocarse aunque el access token haya caducado.
     @POST
     @Path("/logout")
-    @jakarta.annotation.security.RolesAllowed({"USUARIO", "SUPER_ADMIN"})
+    @PermitAll
     public Response logout(@Valid RefreshRequest r) {
         svc.logout(r.refreshToken());
         return Response.noContent().build();

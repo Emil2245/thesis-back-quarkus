@@ -205,15 +205,14 @@ public class AuthService {
                 newAccessToken, tokenService.accessTokenTtlSeconds(), optNewRaw.get(), toUsuarioResponse(u));
     }
 
+    /** Un token desconocido o ya revocado no se distingue en la respuesta ni escribe en la bitácora. */
     @Transactional
     public void logout(String rawRefreshToken) {
-        Long usuarioId = tokenService
-                .findUsuarioByRefreshToken(rawRefreshToken)
-                .map(usuario -> usuario.id)
-                .orElse(null);
-        tokenService.revokeRefreshToken(rawRefreshToken);
-        LOG.info("Logout: refresh token revocado");
-        logActividadService.emitir(usuarioId, EventoLogActividad.AUTH_LOGOUT, "auth", null, Map.of("resultado", "ok"));
+        tokenService.revokeRefreshToken(rawRefreshToken).ifPresent(usuarioId -> {
+            LOG.info("Logout: refresh token revocado");
+            logActividadService.emitir(
+                    usuarioId, EventoLogActividad.AUTH_LOGOUT, "auth", null, Map.of("resultado", "ok"));
+        });
     }
 
     // -----------------------------------------------------------------------
