@@ -43,6 +43,33 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
         return count("usuarioId = :usuarioId", Parameters.with("usuarioId", usuarioId));
     }
 
+    /**
+     * Borra el proyecto con todas sus versiones, cronogramas e insumos propios.
+     * {@code rubro.apu_id} y {@code apu_detalle.insumo_id} son RESTRICT, así que la
+     * cascada desde {@code proyecto} falla: los capítulos (con sus rubros) salen antes
+     * que los APUs y las versiones antes que la base de insumos. El bloqueo inicial es
+     * el mismo que toman las ediciones del presupuesto.
+     *
+     * @return {@code false} si otra transacción ya lo había borrado.
+     */
+    public boolean eliminarConContenido(Long proyectoId) {
+        var em = getEntityManager();
+        if (em.createNativeQuery("select id from proyecto where id = ?1 for update")
+                .setParameter(1, proyectoId)
+                .getResultList()
+                .isEmpty()) {
+            return false;
+        }
+        for (String sql : List.of(
+                "delete from capitulo where presupuesto_id in (select id from presupuesto where proyecto_id = ?1)",
+                "delete from presupuesto where proyecto_id = ?1",
+                "delete from proyecto where id = ?1")) {
+            em.createNativeQuery(sql).setParameter(1, proyectoId).executeUpdate();
+        }
+        em.clear();
+        return true;
+    }
+
     /** Valida propiedad (RNF-05): devuelve vacío si el proyecto no es del usuario. */
     public Optional<Proyecto> findByIdYPropietario(Long id, Long usuarioId) {
         return find(

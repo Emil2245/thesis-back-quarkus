@@ -222,4 +222,141 @@ class ProyectoResourceIT {
                 .statusCode(404)
                 .body("codigo", equalTo("no-encontrado"));
     }
+
+    /** Borrar un proyecto con todo su contenido no puede chocar con las FK RESTRICT ni tocar otros datos. */
+    @Test
+    void eliminar_proyecto_completo_borra_solo_lo_suyo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "borrar@ex.com");
+        String proyectoA = crearProyecto(token, "A");
+        String proyectoB = crearProyecto(token, "B");
+        poblar(token, proyectoA);
+        poblar(token, proyectoB);
+        ejecutar("INSERT INTO base_insumos (nombre, tipo) VALUES ('Central borrado', 'CENTRAL')");
+        ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
+                + "SELECT id, 'C-1', 'MATERIAL', 'Cemento central', 'kg', 1 FROM base_insumos WHERE tipo = 'CENTRAL'");
+        Map<String, Long> antes = conteos();
+
+        given().header("Authorization", "Bearer " + token)
+                .when()
+                .delete("/api/v1/proyectos/" + proyectoA)
+                .then()
+                .statusCode(204);
+
+        // Los dos proyectos tenían el mismo contenido: queda exactamente la mitad.
+        Map<String, Long> despues = conteos();
+        antes.forEach((tabla, n) -> {
+            org.junit.jupiter.api.Assertions.assertTrue(n > 0 && n % 2 == 0, tabla + " debe estar poblada: " + n);
+            org.junit.jupiter.api.Assertions.assertEquals(n / 2, despues.get(tabla), tabla);
+        });
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1L,
+                contar("SELECT count(*) FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                        + "WHERE b.tipo = 'CENTRAL'"));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1L,
+                contar("SELECT count(*) FROM log_actividad WHERE evento = 'proyecto.eliminado' "
+                        + "AND entidad_public_id = '" + proyectoA + "'"));
+        given().header("Authorization", "Bearer " + token)
+                .when()
+                .get("/api/v1/proyectos/" + proyectoA)
+                .then()
+                .statusCode(404);
+        given().header("Authorization", "Bearer " + token)
+                .when()
+                .delete("/api/v1/proyectos/" + proyectoB)
+                .then()
+                .statusCode(204);
+    }
+
+    private static final java.util.List<String> TABLAS_DEL_PROYECTO = java.util.List.of(
+            "proyecto",
+            "parametros_proyecto",
+            "firmante",
+            "base_insumos WHERE tipo = 'PROYECTO'",
+            "insumo WHERE codigo <> 'C-1'",
+            "presupuesto",
+            "capitulo",
+            "rubro",
+            "apu",
+            "apu_seccion",
+            "apu_detalle",
+            "cronograma",
+            "actividad");
+
+    private Map<String, Long> conteos() throws Exception {
+        Map<String, Long> n = new java.util.LinkedHashMap<>();
+        for (String tabla : TABLAS_DEL_PROYECTO) {
+            n.put(tabla, contar("SELECT count(*) FROM " + tabla));
+        }
+        return n;
+    }
+
+    /** Insumo propio, APU con fila, capítulo, rubro, cronograma, firmante y una segunda versión. */
+    private void poblar(String token, String proyectoId) throws Exception {
+        String insumo = crear(
+                token,
+                "/proyectos/" + proyectoId + "/insumos",
+                Map.of(
+                        "codigo", "M-1",
+                        "tipo", "MATERIAL",
+                        "descripcion", "Arena",
+                        "unidad", "m3",
+                        "precioUnitario", 10),
+                "id");
+        String v1 = given().header("Authorization", "Bearer " + token)
+                .get("/api/v1/proyectos/" + proyectoId + "/presupuestos")
+                .path("[0].presupuestoId");
+        String apu = crear(
+                token,
+                "/presupuestos/" + v1 + "/apus",
+                Map.of("codigo", "A-1", "descripcion", "Excavación", "unidad", "m3"),
+                "id");
+        crear(
+                token,
+                "/apus/" + apu + "/detalles",
+                Map.of("seccionTipo", "MATERIAL", "insumoId", insumo, "cantidad", 2),
+                "id");
+        String capitulo =
+                crear(token, "/presupuestos/" + v1 + "/capitulos", Map.of("descripcion", "Obra"), "capitulos[0].id");
+        crear(
+                token,
+                "/presupuestos/" + v1 + "/capitulos/" + capitulo + "/rubros",
+                Map.of("apuId", apu, "cantidad", 3),
+                "presupuestoId");
+        crear(token, "/presupuestos/" + v1 + "/cronograma", Map.of("unidadTiempo", "MES", "numeroPeriodos", 4), "id");
+        crear(
+                token,
+                "/proyectos/" + proyectoId + "/firmantes",
+                Map.of("nombre", "Ana", "cargo", "Directora", "rol", "APROBADO", "orden", 1),
+                "id");
+        crear(token, "/proyectos/" + proyectoId + "/presupuestos", Map.of("origenId", v1), "presupuestoId");
+    }
+
+    private String crear(String token, String ruta, Map<String, Object> cuerpo, String campo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .when()
+                .post("/api/v1" + ruta)
+                .then()
+                .statusCode(201)
+                .extract()
+                .path(campo);
+    }
+
+    private void ejecutar(String sql) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate(sql);
+        }
+    }
+
+    private long contar(String sql) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
 }
