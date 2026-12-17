@@ -533,6 +533,33 @@ class AuthResourceIT {
         login("sara@ex.com");
     }
 
+    /** El enlace de restablecer se envió al correo anterior: tras el cambio ya no debe abrir la cuenta. */
+    @Test
+    void cambio_de_correo_anula_los_enlaces_de_restablecer_pendientes() {
+        registrarYVerificar("tere@ex.com", "Tere", "Pass1234");
+        String cambio = pedirCambioEmail(login("tere@ex.com").accessToken(), "tere.nueva@ex.com");
+        given().contentType(JSON)
+                .body(new RecuperarPasswordRequest("tere@ex.com"))
+                .post("/api/v1/auth/recuperar")
+                .then()
+                .statusCode(202);
+        String reset = mailbox.entregas().stream()
+                .filter(e -> e.tipo().equals("reset"))
+                .findFirst()
+                .orElseThrow()
+                .tokenRaw();
+
+        verificar(cambio).statusCode(204);
+
+        given().contentType(JSON)
+                .body(new RestablecerPasswordRequest(reset, "NewPass99", "NewPass99"))
+                .post("/api/v1/auth/restablecer")
+                .then()
+                .statusCode(410)
+                .body("codigo", equalTo("token-invalido-o-expirado"));
+        login("tere.nueva@ex.com");
+    }
+
     /** Un segundo pedido anula el enlace del primero: solo vale el último correo indicado. */
     @Test
     void cambio_de_correo_repetido_anula_el_enlace_anterior() {

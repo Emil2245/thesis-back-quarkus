@@ -117,6 +117,8 @@ public class AuthService {
             throw emailOcupado();
         }
         tokenService.revokeAllRefreshTokensForUser(u.id);
+        // Los enlaces de restablecer pendientes se enviaron al correo anterior.
+        tokenService.invalidarPendientes(u.id, TipoToken.RESET_PASSWORD);
     }
 
     private static ProblemaException emailOcupado() {
