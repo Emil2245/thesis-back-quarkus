@@ -21,6 +21,7 @@ tests {
 
   test("Forma JSON estable con porComponente, totalGeneral, ivaReferencial, totalConIva", function() {
     expect(res.body).to.have.property("porComponente");
+    expect(res.body).to.have.property("costoIndirecto");
     expect(res.body).to.have.property("totalGeneral");
     expect(res.body).to.have.property("ivaReferencial");
     expect(res.body).to.have.property("totalConIva");
