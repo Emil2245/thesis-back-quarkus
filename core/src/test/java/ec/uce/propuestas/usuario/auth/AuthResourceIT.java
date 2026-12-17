@@ -578,6 +578,38 @@ class AuthResourceIT {
         assertEquals(antes, contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'"));
     }
 
+    @Test
+    void refresco_simultaneo_deja_un_solo_token_valido() throws Exception {
+        registrarYVerificar("rita@ex.com", "Rita", "Pass1234");
+        for (int ronda = 0; ronda < 5; ronda++) {
+            String refresh = login("rita@ex.com").refreshToken();
+            int n = 8;
+            var salida = new java.util.concurrent.CountDownLatch(1);
+            try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(n)) {
+                var respuestas = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+                for (int i = 0; i < n; i++) {
+                    respuestas.add(hilos.submit(() -> {
+                        salida.await();
+                        return refrescar(refresh).extract().statusCode();
+                    }));
+                }
+                salida.countDown();
+                int ok = 0;
+                for (var r : respuestas) {
+                    int estado = r.get();
+                    if (estado == 200) ok++;
+                    else assertEquals(401, estado);
+                }
+                assertEquals(1, ok, "solo una petición puede ganar");
+            }
+            assertEquals(1, contar("SELECT count(*) FROM refresh_token WHERE revocado_en IS NULL"));
+            try (Connection con = ds.getConnection();
+                    Statement st = con.createStatement()) {
+                st.executeUpdate("DELETE FROM refresh_token");
+            }
+        }
+    }
+
     private String pedirCambioEmail(String acceso, String nuevo) {
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + acceso)

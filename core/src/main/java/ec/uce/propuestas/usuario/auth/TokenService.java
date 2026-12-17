@@ -72,11 +72,16 @@ public class TokenService {
     @Transactional
     public Optional<String> rotateRefreshToken(String rawOld) {
         String hashOld = sha256Hex(rawOld);
-        RefreshToken old = RefreshToken.find("tokenHash", hashOld).firstResult();
-        if (old == null || old.revocadoEn != null || old.expiraEn.isBefore(Instant.now())) {
+        // El UPDATE condicionado decide en la base quién gasta el token: de varias peticiones
+        // simultáneas (también en réplicas distintas) solo una ve una fila modificada.
+        int gastados = RefreshToken.update(
+                "revocadoEn = ?1 WHERE tokenHash = ?2 AND revocadoEn IS NULL AND expiraEn > ?1",
+                Instant.now(),
+                hashOld);
+        if (gastados == 0) {
             return Optional.empty();
         }
-        old.revocadoEn = Instant.now();
+        RefreshToken old = RefreshToken.find("tokenHash", hashOld).firstResult();
 
         // Determine original TTL by expiry span; approximate with recordado TTL (best effort)
         Duration originalSpan = Duration.between(old.createdAt, old.expiraEn);
