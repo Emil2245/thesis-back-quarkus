@@ -163,7 +163,7 @@ public class BasesPersonalesResource {
     public ImportResultadoResponse importarInsumos(@PathParam("id") String id, InsumoImportForm form)
             throws IOException {
         BaseInsumos base = basePropia(id);
-        byte[] contenido = java.nio.file.Files.readAllBytes(form.archivo.uploadedFile());
+        byte[] contenido = InsumoImportForm.leerArchivo(form);
         return importacion.importarCsv(base.id, contenido);
     }
 

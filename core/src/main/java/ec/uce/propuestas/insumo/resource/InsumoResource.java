@@ -141,7 +141,7 @@ public class InsumoResource {
     public ImportResultadoResponse importar(@PathParam("proyectoId") String proyectoId, InsumoImportForm form)
             throws IOException {
         ProyectoYBase contexto = resolverProyectoYBase(proyectoId);
-        byte[] contenido = java.nio.file.Files.readAllBytes(form.archivo.uploadedFile());
+        byte[] contenido = InsumoImportForm.leerArchivo(form);
         return importacion.importarCsv(contexto.base().id, contenido);
     }
 

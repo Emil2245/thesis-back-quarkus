@@ -2,6 +2,7 @@ package ec.uce.propuestas.insumo.resource;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.http.ContentType.JSON;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -129,5 +130,81 @@ class ImportacionInsumoCsvIT {
                 .post("/api/v1/auth/login");
         login.then().statusCode(200);
         return login.path("accessToken");
+    }
+
+    /** Un archivo ilegible es culpa del archivo: 400 con el motivo, nunca 500, en las tres rutas de importación. */
+    @Test
+    void archivo_invalido_da_400_con_el_motivo() {
+        String token = registrarSuperAdmin("admin-csv@ex.com");
+        String central = crear(token, "/admin/bases-centrales", Map.of("nombre", "Base CSV"));
+        String personal = crear(token, "/bases-personales", Map.of("nombre", "Personal CSV"));
+        String proyecto = crear(
+                token,
+                "/proyectos",
+                Map.of(
+                        "nombreProyecto", "P",
+                        "anio", 2026,
+                        "plazoEjecucion", 6,
+                        "plazoUnidad", "MES",
+                        "direccionInstitucional", "GAD"));
+        Map<byte[], String> casos = new java.util.LinkedHashMap<>();
+        casos.put(new byte[0], "El archivo está vacío");
+        casos.put("codigo,descripcion,unidad,precio\n".getBytes(UTF_8), "El archivo no contiene filas de datos");
+        casos.put("a,b\n1,2\n".getBytes(UTF_8), "falta la columna 'codigo'");
+        casos.put(
+                "codigo,descripcion,unidad,precio\nM-1,\"sin cerrar,kg,1\n".getBytes(UTF_8),
+                "El archivo no es un CSV válido");
+        casos.put(
+                "codigo,descripcion,tipo,precio\nMO-1,Peón,MO,3\n"
+                        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+                "El archivo no está en UTF-8");
+
+        for (String ruta : java.util.List.of(
+                "/admin/bases-centrales/" + central + "/insumos/import",
+                "/admin/bases-centrales/" + central + "/insumos/import?soloValidar=true",
+                "/bases-personales/" + personal + "/insumos/importar",
+                "/proyectos/" + proyecto + "/insumos/importar")) {
+            casos.forEach((csv, motivo) -> given().header("Authorization", "Bearer " + token)
+                    .multiPart("archivo", "insumos.csv", csv, "text/csv")
+                    .post("/api/v1" + ruta)
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", org.hamcrest.Matchers.containsString(motivo)));
+            given().header("Authorization", "Bearer " + token)
+                    .multiPart("tipo", "MATERIAL")
+                    .post("/api/v1" + ruta)
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("Archivo CSV requerido"));
+        }
+    }
+
+    /** Lo que no cabe en la columna es un error de su fila; el resto del archivo se importa. */
+    @Test
+    void codigo_o_precio_que_no_caben_son_error_de_fila() {
+        String token = registrarSuperAdmin("admin-largo@ex.com");
+        String base = crear(token, "/admin/bases-centrales", Map.of("nombre", "Base largo"));
+        importar(
+                        token,
+                        base,
+                        "codigo,descripcion,unidad,precio\n" + "X".repeat(51) + ",Largo,kg,1\n"
+                                + "M-1,Caro,kg,123456789\nM-2,Arena,m3,5\n")
+                .body("creados", equalTo(1))
+                .body("errores", hasSize(2))
+                .body("errores[0].campo", equalTo("codigo"))
+                .body("errores[1].campo", equalTo("precio"));
+    }
+
+    private String crear(String token, String ruta, Map<String, Object> cuerpo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .post("/api/v1" + ruta)
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
     }
 }

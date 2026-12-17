@@ -1,5 +1,6 @@
 package ec.uce.propuestas.insumo.service;
 
+import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.insumo.dto.ErrorFila;
 import ec.uce.propuestas.insumo.dto.ImportResultadoResponse;
 import ec.uce.propuestas.insumo.dto.InsumoCrearRequest;
@@ -46,9 +47,18 @@ public class ImportacionInsumoService {
     @Inject
     LogActividadService logActividadService;
 
+    /** Lee el CSV; un archivo ilegible es un 400 con el motivo del parser. */
+    public static List<FilaInsumo> leerFilas(byte[] contenido) {
+        try {
+            return CsvInsumoParser.parse(contenido);
+        } catch (IllegalArgumentException e) {
+            throw ProblemaException.validacion(e.getMessage());
+        }
+    }
+
     @Transactional
     public ImportResultadoResponse importarCsv(Long baseId, byte[] contenido) {
-        List<FilaInsumo> filas = CsvInsumoParser.parse(contenido);
+        List<FilaInsumo> filas = leerFilas(contenido);
         int creados = 0;
         int actualizados = 0;
         int sinCambios = 0;
