@@ -22,7 +22,6 @@ dependencies {
     implementation(libs.quarkus.rest.jackson)
     implementation(libs.quarkus.smallrye.health)
     implementation(libs.quarkus.micrometer.registry.prometheus)
-    implementation(libs.quarkus.opentelemetry)
     implementation(libs.quarkus.logging.json)
     implementation(libs.quarkus.smallrye.jwt.build)
     implementation(libs.quarkus.hibernate.validator)

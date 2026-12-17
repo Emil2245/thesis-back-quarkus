@@ -31,9 +31,6 @@
     mailer:
       mock: true
       from: noreply@test.local
-    otel:
-      sdk:
-        disabled: ${OTEL_SDK_DISABLED:true}
     hibernate-orm:
       statistics:
         enabled: true
