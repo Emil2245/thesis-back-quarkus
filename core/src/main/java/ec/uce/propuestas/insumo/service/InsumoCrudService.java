@@ -2,6 +2,7 @@ package ec.uce.propuestas.insumo.service;
 
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.common.ReglaPrecio;
 import ec.uce.propuestas.insumo.dto.InsumoCrearRequest;
 import ec.uce.propuestas.insumo.dto.InsumoEditarRequest;
 import ec.uce.propuestas.insumo.dto.InsumoResponse;
@@ -92,6 +93,16 @@ public class InsumoCrudService {
      */
     @Transactional
     public InsumoResponse actualizar(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
+        return actualizar(baseId, insumoPublicId, req, true);
+    }
+
+    /** El CSV sí puede traer un precio nuevo con hasta 6 decimales. */
+    InsumoResponse actualizarDesdeImportacion(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
+        return actualizar(baseId, insumoPublicId, req, false);
+    }
+
+    private InsumoResponse actualizar(
+            Long baseId, UUID insumoPublicId, InsumoEditarRequest req, boolean limitarDecimales) {
         Insumo e = validarExistencia(baseId, insumoPublicId);
         BaseInsumos base = baseInsumosRepository.findById(e.baseId);
         TreeSet<Long> proyectosBloqueados = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(e.id));
@@ -100,6 +111,9 @@ public class InsumoCrudService {
         }
         for (Long proyectoId : proyectosBloqueados) {
             apuRepository.lockProyectoCi(proyectoId);
+        }
+        if (limitarDecimales) {
+            ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
         }
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());

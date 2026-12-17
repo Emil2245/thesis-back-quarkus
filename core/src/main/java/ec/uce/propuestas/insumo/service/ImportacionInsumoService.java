@@ -88,7 +88,7 @@ public class ImportacionInsumoService {
                         && e.precioUnitario.compareTo(f.precioUnitario()) == 0) {
                     sinCambios++;
                 } else {
-                    crud.actualizar(
+                    crud.actualizarDesdeImportacion(
                             baseId,
                             e.publicId,
                             new InsumoEditarRequest(f.descripcion(), f.unidad(), f.precioUnitario()));

@@ -11,6 +11,7 @@ import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.common.ReglaPrecio;
 import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.common.dto.Page;
 import ec.uce.propuestas.insumo.entity.Insumo;
@@ -449,6 +450,8 @@ public class ApuCrudService {
             } else {
                 BigDecimal v = req.precioOverride().get();
                 if (v.signum() <= 0) throw ProblemaException.validacion("precioOverride debe ser mayor a 0");
+                Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
+                ReglaPrecio.validarDecimales(v, calculoService.precioEfectivo(d, tipo, insumo));
                 escribirOverride(d, tipo, v);
             }
         }

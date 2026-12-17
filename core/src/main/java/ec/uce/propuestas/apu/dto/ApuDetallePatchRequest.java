@@ -1,5 +1,6 @@
 package ec.uce.propuestas.apu.dto;
 
+import ec.uce.propuestas.common.ReglaPrecio;
 import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -7,8 +8,9 @@ import org.openapitools.jackson.nullable.JsonNullable;
 /**
  * PATCH de una fila. {@code precioOverride} presente = setea override; null = hereda.
  *
- * <p>Plan 014 T4 — {@code @Digits(integer=8, fraction=2)} valida la precisión
- * del override monetario. La restricción de la BD ({@code NUMERIC(14,6)}
+ * <p>Plan 014 T4 — {@code @Digits(integer=8, fraction=6)} valida la precisión
+ * del override monetario; {@link ReglaPrecio#validarDecimales} limita a 2 los
+ * decimales cuando el precio cambia. La restricción de la BD ({@code NUMERIC(14,6)}
  * ⇒ 8 dígitos enteros como máximo) limita el integer a 8; usar
  * {@code integer=12} aceptaría valores que la BD rechazaría.
  *
@@ -28,5 +30,11 @@ import org.openapitools.jackson.nullable.JsonNullable;
 public record ApuDetallePatchRequest(
         JsonNullable<BigDecimal> cantidad,
         JsonNullable<BigDecimal> rendimiento,
-        @Digits(integer = 8, fraction = 2) JsonNullable<BigDecimal> precioOverride,
+
+        @Digits(
+                integer = ReglaPrecio.ENTEROS,
+                fraction = ReglaPrecio.DECIMALES_GUARDADOS,
+                message = ReglaPrecio.MENSAJE_DIGITOS)
+        JsonNullable<BigDecimal> precioOverride,
+
         JsonNullable<Integer> orden) {}

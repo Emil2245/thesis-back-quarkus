@@ -119,7 +119,9 @@ intermedios; las 3 dp visibles son formato). Plan 015 retiró el descuento por A
 existen y la aritmética es `CI = CD × %CI`, `CT = CD + CI`. `@Digits` solo en los campos
 monetarios de DTO del catálogo cerrado (`ApuDetallePatchRequest.precioOverride`,
 `InsumoCrearRequest.precioUnitario`, `InsumoEditarRequest.precioUnitario`); nunca en
-campos de entidad, cantidades, rendimientos ni porcentajes.
+campos de entidad, cantidades, rendimientos ni porcentajes. Un precio escrito a mano admite
+2 decimales; el CSV conserva 6, y al editar se acepta un precio guardado con más de 2 solo si
+no cambia (`common/ReglaPrecio`).
 
 **Baseline del motor:** **45 tests = 42 verdes + 2 rojos aceptados** (GM-19 `-$6.95`,
 GM-20 cap. 1 `-$0.84`; Plan 014, causa sin diagnosticar) **+ 1 omitido** (GM-24
