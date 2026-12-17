@@ -4,7 +4,10 @@
 - **Propósito:** demos con datos realistas, pruebas manuales en Bruno y desarrollo de los módulos APU/presupuesto/cronograma.
 - **Source of truth:** `thesis-docs/plan/quality/04-poblamiento-bd.md`,
   `thesis-docs/plan/architecture/06-database-schema.md`,
-  fixtures del motor en `src/test/resources/motor/fixtures/`.
+  fixtures del motor en `core/src/test/resources/motor/fixtures/`.
+- **Registro histórico:** las secciones «Context» a §7 conservan el plan y los conteos del
+  2026-08-02, anteriores a las migraciones V005–V026 y a la separación en módulos
+  (hoy `src/main/` es `core/src/main/`).
 
 ---
 
