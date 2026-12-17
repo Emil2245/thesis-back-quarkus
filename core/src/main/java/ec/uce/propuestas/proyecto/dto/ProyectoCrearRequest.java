@@ -1,6 +1,7 @@
 package ec.uce.propuestas.proyecto.dto;
 
 import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
 public record ProyectoCrearRequest(
@@ -10,6 +11,9 @@ public record ProyectoCrearRequest(
         @NotNull @Min(2000) @Max(2200) Short anio,
         LocalDate fechaInicio,
         @NotNull @Min(1) Short plazoEjecucion,
-        @NotNull String plazoUnidad,
+
+        @NotNull @Pattern(regexp = "(?i)SEMANA|MES", message = "La unidad del plazo debe ser SEMANA o MES")
+        String plazoUnidad,
+
         @NotBlank @Size(max = 200) String direccionInstitucional,
         @Size(max = 200) String subdireccionInstitucional) {}

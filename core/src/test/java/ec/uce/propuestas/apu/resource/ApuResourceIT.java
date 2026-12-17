@@ -2009,4 +2009,31 @@ class ApuResourceIT {
 
         org.junit.jupiter.api.Assertions.assertEquals(List.of(1, 2, 3), ordenSeccion(token, apuId, 1));
     }
+
+    @Test
+    void patch_cabecera_con_texto_que_no_cabe_devuelve_400() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "patch-largo@ex.com");
+        String presupuestoId = insertarPresupuesto(crearProyecto(token));
+        String apuId = crearApu(token, presupuestoId, "LARGO-1");
+
+        patchCabecera(token, apuId, Map.of("codigo", "X".repeat(21)))
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"))
+                .body("mensaje", equalTo("El código no puede exceder 20 caracteres"));
+        patchCabecera(token, apuId, Map.of("unidad", "u".repeat(11)))
+                .statusCode(400)
+                .body("mensaje", equalTo("La unidad no puede exceder 10 caracteres"));
+        patchCabecera(token, apuId, Map.of("codigo", "X".repeat(20), "unidad", "u".repeat(10)))
+                .statusCode(200)
+                .body("codigo", equalTo("X".repeat(20)));
+    }
+
+    private io.restassured.response.ValidatableResponse patchCabecera(
+            String token, String apuId, Map<String, Object> cuerpo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .patch("/api/v1/apus/" + apuId)
+                .then();
+    }
 }

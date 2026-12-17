@@ -359,4 +359,36 @@ class ProyectoResourceIT {
             return rs.getLong(1);
         }
     }
+
+    @Test
+    void plazo_con_unidad_desconocida_devuelve_400() {
+        String token = AuthSupport.registrarConToken(mailbox, "plazo@ex.com");
+        String id = crearProyecto(token, "Plazo");
+        Map<String, Object> cuerpo = new java.util.HashMap<>(Map.of(
+                "nombreProyecto", "X",
+                "anio", 2026,
+                "plazoEjecucion", 6,
+                "plazoUnidad", "QUINCENA",
+                "direccionInstitucional", "GAD"));
+        for (String metodo : new String[] {"POST", "PUT"}) {
+            given().contentType(JSON)
+                    .header("Authorization", "Bearer " + token)
+                    .body(cuerpo)
+                    .request(metodo, "/api/v1/proyectos" + (metodo.equals("PUT") ? "/" + id : ""))
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("La unidad del plazo debe ser SEMANA o MES"));
+        }
+        // En la edición, la unidad en blanco sigue significando «no cambiar»; en ambas se admiten minúsculas.
+        for (String unidad : new String[] {"", "semana"}) {
+            cuerpo.put("plazoUnidad", unidad);
+            given().contentType(JSON)
+                    .header("Authorization", "Bearer " + token)
+                    .body(cuerpo)
+                    .put("/api/v1/proyectos/" + id)
+                    .then()
+                    .statusCode(200);
+        }
+    }
 }
