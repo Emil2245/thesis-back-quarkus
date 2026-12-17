@@ -21,7 +21,7 @@ COPY --chown=185 --from=build /src/documentos/build/quarkus-app/lib/ /deployment
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/*.jar /deployments/
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/app/ /deployments/app/
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/quarkus/ /deployments/quarkus/
-EXPOSE 8081
+EXPOSE 8081 9000
 USER 185
 ENV QUARKUS_PROFILE=prod \
     JAVA_OPTS_APPEND="-XX:MaxRAMPercentage=75 -Djava.util.logging.manager=org.jboss.logmanager.LogManager" \

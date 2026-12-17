@@ -9,6 +9,10 @@ quarkus:
   s3:
     devservices:
       enabled: false
+  micrometer:
+    export:
+      prometheus:
+        path: /q/metrics
 
 # Set MP_JWT_VERIFY_PUBLICKEY_LOCATION to the dedicated Core service public key.
 # Do not configure an empty key location: without a key, auth fails closed and health remains available.
@@ -19,6 +23,15 @@ mp:
       audiences: documentos
       clock:
         skew: 0
+
+"%prod":
+  quarkus:
+    management:
+      enabled: true
+      port: 9000
+      host: 0.0.0.0
+    shutdown:
+      timeout: 20s
 
 "%test":
   quarkus:
