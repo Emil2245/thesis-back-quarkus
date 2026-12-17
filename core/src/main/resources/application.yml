@@ -103,6 +103,11 @@ app:
     # Plan 014 T3 — display global (decimales de dinero / porcentaje). Override por env.
     precision: ${DISPLAY_PRECISION:2}
     precision-porcentaje: ${DISPLAY_PRECISION_PORCENTAJE:4}
+  seed:
+    # Claves de las cuentas que siembra V004. Sin clave válida, en %prod la cuenta se desactiva al arrancar.
+    admin-password: ${SEED_ADMIN_PASSWORD:}
+    john-password: ${SEED_JOHN_PASSWORD:}
+    ana-password: ${SEED_ANA_PASSWORD:}
 
 "%dev":
   smallrye:

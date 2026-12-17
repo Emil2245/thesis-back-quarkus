@@ -92,6 +92,11 @@ Hashes bcrypt generados y verificados con el classpath real de Quarkus
 lo que hace `PasswordService.verify`). Ver §6 para el procedimiento de
 regeneración.
 
+> **Claves públicas:** al arrancar, Core reemplaza estas claves por las de
+> `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD` y `SEED_ANA_PASSWORD` si están
+> definidas. En el perfil prod, la cuenta que conserve la clave pública y no
+> tenga una clave válida queda desactivada (`CuentasSembradas`).
+
 > **IDs 1 y 2:** la BD se recrea desde cero antes de aplicar migraciones, así
 > que la secuencia de `usuario` asigna 1 y 2 en orden de inserción. Los demás
 > IDs de la seed **no** se fijan explícitamente (IDENTITY); se referencian por

@@ -68,6 +68,33 @@ class ExportPostFlowIT {
     }
 
     @Test
+    void sameKeyAfterExpiryIsAClearConflictAndANewKeyExportsAgain() throws Exception {
+        var f = PresupuestoExportFixture.fixture(ds, mailbox, true);
+        when(uploads.upload(any(ExportUploadV1.class))).thenAnswer(inv -> stored(inv.getArgument(0)));
+        String path = f.path() + "/exportaciones";
+        Response first = post(f.token(), path, KEY, "{\"formato\":\"pdf\"}");
+        assertEquals(200, first.statusCode(), first.asString());
+        try (var db = ds.getConnection();
+                var expire = db.prepareStatement("UPDATE documento_exportacion"
+                        + " SET uploaded_at = now() - INTERVAL '24 hours' WHERE operation_id = ?")) {
+            expire.setObject(1, UUID.fromString(first.jsonPath().getString("operationId")));
+            assertEquals(1, expire.executeUpdate());
+        }
+        Response expired = post(f.token(), path, KEY, "{\"formato\":\"pdf\"}");
+        assertEquals(409, expired.statusCode(), expired.asString());
+        assertEquals("exportacion-expirada", expired.jsonPath().getString("codigo"));
+        assertFalse(expired.asString().contains("/documentos/descargas/"));
+        assertEquals(
+                404,
+                given().get(first.jsonPath().getString("downloadUrl")).statusCode(),
+                "el ticket previo tampoco entrega el archivo vencido");
+        verify(uploads, times(1)).upload(any(ExportUploadV1.class));
+        Response renewed = post(f.token(), path, "01900000-0000-7000-8000-000000000078", "{\"formato\":\"pdf\"}");
+        assertEquals(200, renewed.statusCode(), renewed.asString());
+        verify(uploads, times(2)).upload(any(ExportUploadV1.class));
+    }
+
+    @Test
     void uncertainUploadMustReconcileBeforeTicket() throws Exception {
         var f = PresupuestoExportFixture.fixture(ds, mailbox, true);
         when(uploads.upload(any(ExportUploadV1.class))).thenThrow(new UploadUncertainException("lost response"));

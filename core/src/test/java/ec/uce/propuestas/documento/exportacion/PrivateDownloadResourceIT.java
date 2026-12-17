@@ -1,12 +1,14 @@
 package ec.uce.propuestas.documento.exportacion;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ec.uce.propuestas.common.ProblemaException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -89,15 +91,15 @@ class PrivateDownloadResourceIT {
     @AfterEach
     void cleanup() throws SQLException {
         try (Connection db = dataSource.getConnection()) {
-            delete(
+            execute(
                     db,
                     "DELETE FROM documento_descarga_ticket WHERE exportacion_id IN"
                             + " (SELECT id FROM documento_exportacion WHERE usuario_id = ?)",
                     userId);
-            delete(db, "DELETE FROM documento_exportacion WHERE usuario_id = ?", userId);
-            delete(db, "DELETE FROM presupuesto WHERE id = ?", budgetId);
-            delete(db, "DELETE FROM proyecto WHERE id = ?", projectId);
-            delete(db, "DELETE FROM usuario WHERE id = ?", userId);
+            execute(db, "DELETE FROM documento_exportacion WHERE usuario_id = ?", userId);
+            execute(db, "DELETE FROM presupuesto WHERE id = ?", budgetId);
+            execute(db, "DELETE FROM proyecto WHERE id = ?", projectId);
+            execute(db, "DELETE FROM usuario WHERE id = ?", userId);
         }
     }
 
@@ -225,6 +227,39 @@ class PrivateDownloadResourceIT {
     }
 
     @Test
+    void expiredExportIsNotServedEvenIfTheObjectStillExists() throws SQLException {
+        when(reader.read(any())).thenReturn(BYTES);
+        String token = tickets.issue(userId, uploaded.operationId()).token();
+        try (Connection db = dataSource.getConnection()) {
+            // El ticket sigue vigente: solo vence la exportación.
+            execute(
+                    db,
+                    "UPDATE documento_exportacion SET uploaded_at = now() - INTERVAL '24 hours' WHERE usuario_id = ?",
+                    userId);
+        }
+        given().when()
+                .get("/api/v1/documentos/descargas/" + token)
+                .then()
+                .statusCode(404)
+                .body("codigo", equalTo("no-encontrado"))
+                .header("Cache-Control", "no-store");
+        verify(reader, times(0)).read(any());
+    }
+
+    @Test
+    void objectAlreadyRemovedFromStorageIsAClearNotFound() {
+        when(reader.read(any())).thenThrow(ProblemaException.noEncontrado("El archivo ya no está disponible"));
+        given().when()
+                .get("/api/v1/documentos/descargas/"
+                        + tickets.issue(userId, uploaded.operationId()).token())
+                .then()
+                .statusCode(404)
+                .body("codigo", equalTo("no-encontrado"))
+                .body("mensaje", equalTo("El archivo ya no está disponible"))
+                .header("Cache-Control", "no-store");
+    }
+
+    @Test
     void invalidTicketNeverReadsStorage() {
         given().when()
                 .get("/api/v1/documentos/descargas/invalid")
@@ -235,7 +270,7 @@ class PrivateDownloadResourceIT {
         verify(reader, times(0)).read(any());
     }
 
-    private static void delete(Connection db, String sql, long id) throws SQLException {
+    private static void execute(Connection db, String sql, long id) throws SQLException {
         try (PreparedStatement statement = db.prepareStatement(sql)) {
             statement.setLong(1, id);
             statement.executeUpdate();
