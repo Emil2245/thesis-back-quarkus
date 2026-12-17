@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
+import ec.uce.propuestas.common.ErrorPayload;
+import ec.uce.propuestas.common.ProblemaException;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Proxy;
 import java.net.InetAddress;
@@ -105,6 +107,28 @@ class CorePrivateObjectReaderTest {
         assertEquals(reads, calls.get());
     }
 
+    @Test
+    void missingObjectIsAClearNotFoundButOtherStorageErrorsStayInternal() throws Exception {
+        for (String[] fault : new String[][] {{"404", "NoSuchKey"}, {"404", "NoSuchBucket"}, {"403", "AccessDenied"}}) {
+            fail(Integer.parseInt(fault[0]), fault[1]);
+            var reader = new CorePrivateObjectReader(s3, "private-test");
+            if ("NoSuchKey".equals(fault[1])) {
+                var missing =
+                        assertThrows(ProblemaException.class, () -> reader.read(object(BYTES.length, checksum(BYTES))));
+                assertEquals(404, missing.getResponse().getStatus());
+                assertEquals(
+                        "El archivo ya no está disponible; genere una exportación nueva",
+                        ((ErrorPayload) missing.getResponse().getEntity()).mensaje());
+            } else {
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> reader.read(object(BYTES.length, checksum(BYTES))),
+                        fault[1]);
+            }
+            stop();
+        }
+    }
+
     private static DownloadTicketService.ConfirmedObject formattedObject(String mediaType, String filename)
             throws Exception {
         return new DownloadTicketService.ConfirmedObject(
@@ -121,6 +145,24 @@ class CorePrivateObjectReaderTest {
                 body.write(bytes);
             }
         });
+        connect();
+    }
+
+    private void fail(int status, String code) throws Exception {
+        byte[] error =
+                ("<Error><Code>" + code + "</Code><Message>x</Message></Error>").getBytes(StandardCharsets.UTF_8);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/xml");
+            exchange.sendResponseHeaders(status, error.length);
+            try (var body = exchange.getResponseBody()) {
+                body.write(error);
+            }
+        });
+        connect();
+    }
+
+    private void connect() {
         server.start();
         s3 = S3Client.builder()
                 .region(Region.US_EAST_1)

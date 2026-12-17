@@ -361,6 +361,18 @@ class CronogramaExportResourceIT {
                     .getString("downloadUrl")
                     .equals(replay.jsonPath().getString("downloadUrl")));
         }
+        // Pasadas 24 h la misma clave responde 409 claro, sin ticket ni nueva subida.
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.execute("UPDATE documento_exportacion SET uploaded_at = now() - INTERVAL '24 hours'");
+        }
+        var expired = given().header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", "018f0000-0000-7000-8000-000000000001")
+                .contentType("application/json")
+                .body("{\"formato\":\"xlsx\"}")
+                .post(route);
+        assertEquals(409, expired.statusCode(), expired.asString());
+        assertEquals("exportacion-expirada", expired.jsonPath().getString("codigo"));
         verify(uploads, times(3)).upload(any(ExportUploadV1.class));
     }
 
