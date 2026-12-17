@@ -672,4 +672,64 @@ class UsuarioAdminResourceIT {
         List<String> emails2 = resp2.path("items.email");
         assertEquals(emails, emails2);
     }
+
+    // =========================================================================
+    // Último administrador activo
+    // =========================================================================
+
+    @Test
+    void ultimo_administrador_activo_no_puede_quitarse_el_acceso() {
+        String token = bootstrapSuperAdmin();
+        UUID id = usuarioRepo.find("email", "super@ex.com").firstResult().publicId;
+        // Ni un administrador desactivado ni una invitación sin aceptar pueden entrar: no cuentan.
+        insertarUsuario("inactivo@ex.com", "Inactivo", Rol.SUPER_ADMIN, false, true);
+        insertarUsuario("invitado@ex.com", "Invitado", Rol.SUPER_ADMIN, true, false);
+
+        desactivar(token, id).statusCode(409).body("codigo", equalTo("ultimo-administrador"));
+        editar(token, id, Rol.SUPER_ADMIN, false).statusCode(409).body("codigo", equalTo("ultimo-administrador"));
+        editar(token, id, Rol.USUARIO, true).statusCode(409).body("codigo", equalTo("ultimo-administrador"));
+        given().header("Authorization", "Bearer " + token)
+                .delete("/api/v1/admin/usuarios/" + id)
+                .then()
+                .statusCode(409)
+                .body("codigo", equalTo("ultimo-administrador"));
+        // Cambiarse solo el nombre sí se puede, y la cuenta sigue operativa.
+        editar(token, id, Rol.SUPER_ADMIN, true).statusCode(200);
+        login("super@ex.com");
+
+        insertarUsuario("segundo@ex.com", "Segundo", Rol.SUPER_ADMIN, true, true);
+        desactivar(token, id).statusCode(200).body("activo", is(false));
+    }
+
+    /** Dos administradores que se desactivan mutuamente a la vez: uno de los dos debe quedar. */
+    @Test
+    void administradores_que_se_desactivan_a_la_vez_dejan_uno() throws Exception {
+        String a = bootstrapSuperAdmin();
+        insertarUsuario("segundo@ex.com", "Segundo", Rol.SUPER_ADMIN, true, true);
+        String b = login("segundo@ex.com");
+        UUID idA = usuarioRepo.find("email", "super@ex.com").firstResult().publicId;
+        UUID idB = usuarioRepo.find("email", "segundo@ex.com").firstResult().publicId;
+
+        try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var r1 = hilos.submit(() -> desactivar(a, idB).extract().statusCode());
+            var r2 = hilos.submit(() -> desactivar(b, idA).extract().statusCode());
+            assertEquals(
+                    List.of(200, 409),
+                    java.util.stream.Stream.of(r1.get(), r2.get()).sorted().toList());
+        }
+    }
+
+    private io.restassured.response.ValidatableResponse desactivar(String token, UUID id) {
+        return given().header("Authorization", "Bearer " + token)
+                .post("/api/v1/admin/usuarios/" + id + "/desactivar")
+                .then();
+    }
+
+    private io.restassured.response.ValidatableResponse editar(String token, UUID id, Rol rol, boolean activo) {
+        return given().header("Authorization", "Bearer " + token)
+                .contentType(JSON)
+                .body(Map.of("nombre", "Super Admin", "rol", rol.name(), "activo", activo))
+                .put("/api/v1/admin/usuarios/" + id)
+                .then();
+    }
 }
