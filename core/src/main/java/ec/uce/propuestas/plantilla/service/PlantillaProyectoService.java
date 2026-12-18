@@ -634,7 +634,10 @@ public class PlantillaProyectoService {
     }
 
     private Long insertarCapitulo(SnapshotProyectoMapper.SnapshotCapitulo snap, Long parentId, Long presupuestoId) {
-        return insertarCapituloNativo(presupuestoId, parentId, snap.item(), snap.descripcion(), snap.orden());
+        // El snapshot mínimo de V004 trae capítulos sin descripción (columna NOT NULL).
+        String descripcion =
+                snap.descripcion() == null || snap.descripcion().isBlank() ? "(sin descripción)" : snap.descripcion();
+        return insertarCapituloNativo(presupuestoId, parentId, snap.item(), descripcion, snap.orden());
     }
 
     /**
