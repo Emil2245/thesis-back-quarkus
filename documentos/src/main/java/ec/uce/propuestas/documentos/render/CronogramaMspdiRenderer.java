@@ -4,10 +4,12 @@ import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1;
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.MspdiRow;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.UUID;
 import javax.xml.XMLConstants;
@@ -63,7 +65,7 @@ public final class CronogramaMspdiRenderer {
             put(root, "LastSaved", now);
             put(root, "ScheduleFromStart", "true");
             put(root, "StartDate", date(start));
-            put(root, "FinishDate", date(start.plusDays(Math.max(1, p.periodCount() * 7L))));
+            put(root, "FinishDate", date(inicioPeriodo(start, p.timeUnit(), p.periodCount() + 1)));
             put(root, "CurrencyCode", "USD");
             put(root, "CurrencySymbolPosition", "1");
             put(root, "CalendarUID", "1");
@@ -128,27 +130,31 @@ public final class CronogramaMspdiRenderer {
                 put(task, "OutlineNumber", row.item());
                 put(task, "OutlineLevel", "1");
                 put(task, "Priority", "500");
-                put(task, "Start", date(start));
-                put(task, "Finish", date(start.plusDays(1)));
-                put(task, "Duration", "PT0H0M0S");
+                // Fechas y duración del primer al último período activo; los huecos quedan en Notes.
+                int primero = row.activePeriods().isEmpty() ? 1 : Collections.min(row.activePeriods());
+                int ultimo = row.activePeriods().isEmpty() ? 1 : Collections.max(row.activePeriods());
+                LocalDate inicio = inicioPeriodo(start, p.timeUnit(), primero);
+                LocalDate fin = inicioPeriodo(start, p.timeUnit(), ultimo + 1);
+                put(task, "Start", date(inicio));
+                put(task, "Finish", date(fin));
+                put(task, "Duration", "PT" + horasLaborables(inicio, fin) + "H0M0S");
                 put(task, "DurationFormat", "7");
                 put(task, "Work", "PT0H0M0S");
                 put(task, "FixedCost", decimal(row.unitPrice(), "0"));
                 put(task, "FixedCostAccrual", "3");
-                put(task, "PercentComplete", "100");
-                put(task, "PercentWorkComplete", "100");
+                // Es una planificación: nada está ejecutado todavía.
+                put(task, "PercentComplete", "0");
+                put(task, "PercentWorkComplete", "0");
                 put(task, "Cost", decimal(row.totalPrice(), "0"));
                 put(task, "OvertimeCost", "0");
                 put(task, "OvertimeWork", "PT0H0M0S");
-                put(task, "ActualStart", date(start));
-                put(task, "ActualFinish", date(start.plusDays(1)));
                 put(task, "ActualDuration", "PT0H0M0S");
-                put(task, "ActualCost", decimal(row.totalPrice(), "0"));
+                put(task, "ActualCost", "0");
                 put(task, "ActualOvertimeCost", "0");
                 put(task, "ActualWork", "PT0H0M0S");
                 put(task, "ActualOvertimeWork", "PT0H0M0S");
                 put(task, "RegularWork", "PT0H0M0S");
-                put(task, "ACWP", decimal(row.totalPrice(), "0"));
+                put(task, "ACWP", "0");
                 put(task, "CV", "0");
                 put(task, "ConstraintType", "0");
                 put(task, "CalendarUID", "1");
@@ -234,6 +240,19 @@ public final class CronogramaMspdiRenderer {
             throw new IllegalArgumentException("Invalid XML 1.0 character in cronograma projection");
         }
         return value;
+    }
+
+    /** Primer día del período {@code n} (1-based): semanas de 7 días o meses calendario. */
+    static LocalDate inicioPeriodo(LocalDate start, String timeUnit, int n) {
+        return "MES".equals(timeUnit) ? start.plusMonths(n - 1L) : start.plusWeeks(n - 1L);
+    }
+
+    /** Horas del calendario Standard (lunes a viernes, 8 h) entre {@code desde} y {@code hasta}, sin incluirlo. */
+    static long horasLaborables(LocalDate desde, LocalDate hasta) {
+        return desde.datesUntil(hasta)
+                        .filter(d -> d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY)
+                        .count()
+                * 8;
     }
 
     private static String date(LocalDate date) {
