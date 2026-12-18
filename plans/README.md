@@ -35,10 +35,9 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 - I-12 aún no está planificada.
 - Piloto SUS 1–2 sin ejecutar (sin participantes): `docs/tesis/piloto-sus/`.
 - Pendientes de la separación en microservicios: ver `separar-en-microservicios/README.md`.
-- `core/src/main/java/ec/uce/propuestas/plantilla/service/PlantillaProyectoService.java`
-  (~l. 359 y ~l. 379) usa `order by c.item` / `order by r.item` en SQL nativo: orden
-  lexicográfico (`"1.12" < "1.2"`). Resto del plan 042: ordenar en Java con el comparador
-  natural. Para detectar otros casos usar `grep -rniE "order by [a-z]*\.?item" core/src/main/java`.
+- ~~`PlantillaProyectoService` ordena por `item` en SQL (orden lexicográfico).~~ **Hecho
+  (verificado 2026-12-18):** el resultado se reordena en Java con `ItemJerarquico.ORDEN` en
+  raíces, hijos y rubros (`6a0439d`). Falta una prueba propia del orden del snapshot de plantilla.
 - Causa de los residuales GM-19/GM-20 sin diagnosticar (no se reabre el motor).
 
 ## Cómo añadir un plan

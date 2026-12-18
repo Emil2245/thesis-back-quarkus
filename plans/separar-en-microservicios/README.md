@@ -17,7 +17,7 @@ Son **dos servicios Quarkus en un build Gradle multiproyecto** (`core`, `documen
 ## Sigue pendiente
 
 1. Textos de la tesis que aún citan los GET retirados (se tratan como registro de lo evaluado).
-2. Verificaciones no ejecutadas: k6 sobre el flujo POST + `Idempotency-Key` + ticket y ejecución en vivo de Bruno y Playwright.
-3. Especificaciones técnicas DOCX: solo cubiertas por tests automáticos; falta una prueba con un APU que tenga ET (en la prueba local respondió 400 de negocio).
+2. ~~Verificaciones no ejecutadas: k6, Bruno y Playwright en vivo.~~ **Hecho (2026-12-18, etapas E4 y E5 en k3d):** `thesis-deploy` `tests/load/exportaciones.js` (k6 con clave de idempotencia y ticket), `tests/bruno.sh` (179 de 200; los 21 fallos son pruebas antiguas clasificadas) y el recorrido Playwright `pnpm e2e:k3d` del frontend.
+3. ~~DOCX de especificaciones técnicas sin prueba con un APU que tenga ET.~~ **Hecho (2026-12-18, E4):** `thesis-deploy` `tests/e2e-export.sh` crea la ET por API y comprueba el contenido del DOCX.
 4. GM-19 y GM-20: residuales aceptados (Plan 014), sin diagnóstico de causa.
-5. Regla de vencimiento en el despliegue real, pruebas con varias réplicas y fallos, IAM/TLS/Ingress reales y despliegue en AWS/producción (requiere autorización explícita).
+5. Hecho en k3d (2026-12-18): regla de vencimiento de RustFS (E2), varias réplicas y fallos parciales (E4, `tests/fallos-parciales.sh`), escalado, caídas y actualizaciones (E5). Sigue abierto: TLS e Ingress reales en OpenShift (AWS y producción quedaron fuera del alcance).
