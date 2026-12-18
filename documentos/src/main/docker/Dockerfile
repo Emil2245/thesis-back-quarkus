@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # Documentos is an independent Quarkus application; the build context is the repo root.
-FROM docker.io/library/eclipse-temurin:25-jdk AS build
+# Bases fijadas por digest; para actualizarlas se cambia la etiqueta y el digest.
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle/ gradle/
@@ -12,11 +13,13 @@ COPY documentos/src/ documentos/src/
 COPY documentos-contract/src/ documentos-contract/src/
 RUN ./gradlew --no-daemon :documentos:quarkusBuild -x :documentos:test -x :documentos:spotlessCheck
 
-FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24-6@sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7
 LABEL org.opencontainers.image.source="https://github.com/emil2245/thesis-back-quarkus" \
       org.opencontainers.image.title="propuestas-documentos"
 USER root
-RUN microdnf -y update ca-certificates && microdnf clean all
+# Correcciones de UBI posteriores a la base (glibc, OpenSSL, Python...). shadow-utils sobra en
+# ejecución; Python no se puede quitar: lo exigen crypto-policies, NSS y el JDK.
+RUN microdnf -y update && microdnf -y remove shadow-utils && microdnf clean all
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/lib/ /deployments/lib/
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/*.jar /deployments/
 COPY --chown=185 --from=build /src/documentos/build/quarkus-app/app/ /deployments/app/
