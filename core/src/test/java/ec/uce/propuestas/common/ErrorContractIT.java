@@ -95,4 +95,33 @@ class ErrorContractIT {
                     .body("mensaje", equalTo("no debe estar vacío"));
         }
     }
+
+    /** Sin cuerpo en un recurso con DTO obligatorio → 400 validacion, no 500 (público y con sesión). */
+    @Test
+    void sin_cuerpo_400_validacion() {
+        for (String ruta : new String[] {"/api/v1/auth/login", "/api/v1/auth/registro", "/api/v1/auth/logout"}) {
+            given().contentType(JSON)
+                    .when()
+                    .post(ruta)
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("El cuerpo de la petición debe ser un objeto JSON"));
+        }
+        String token = AuthSupport.registrarConToken(mailbox, "sincuerpo@ex.com");
+        given().header("Authorization", "Bearer " + token)
+                .contentType(JSON)
+                .when()
+                .post("/api/v1/proyectos")
+                .then()
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"));
+        given().header("Authorization", "Bearer " + token)
+                .contentType(JSON)
+                .when()
+                .put("/api/v1/perfil")
+                .then()
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"));
+    }
 }
