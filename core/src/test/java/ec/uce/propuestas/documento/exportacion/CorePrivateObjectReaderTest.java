@@ -129,6 +129,19 @@ class CorePrivateObjectReaderTest {
         }
     }
 
+    @Test
+    void unreachableStorageIsAClearUnavailableError() throws Exception {
+        serve(BYTES, new AtomicInteger());
+        server.stop(0);
+        server = null;
+        var reader = new CorePrivateObjectReader(s3, "private-test");
+        var down = assertThrows(ProblemaException.class, () -> reader.read(object(BYTES.length, checksum(BYTES))));
+        assertEquals(503, down.getResponse().getStatus());
+        assertEquals(
+                "almacenamiento-no-disponible",
+                ((ErrorPayload) down.getResponse().getEntity()).codigo());
+    }
+
     private static DownloadTicketService.ConfirmedObject formattedObject(String mediaType, String filename)
             throws Exception {
         return new DownloadTicketService.ConfirmedObject(

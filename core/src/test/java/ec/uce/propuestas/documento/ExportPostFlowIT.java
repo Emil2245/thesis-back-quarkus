@@ -185,7 +185,8 @@ class ExportPostFlowIT {
         when(uploads.upload(any(ExportUploadV1.class))).thenThrow(new UploadUncertainException("lost response"));
         when(uploads.reconcile(any(ExportUploadV1.class))).thenThrow(new UploadUncertainException("head unavailable"));
         Response failed = post(f.token(), f.path() + "/exportaciones", KEY, "{\"formato\":\"pdf\"}");
-        assertTrue(failed.statusCode() >= 500, failed.asString());
+        assertEquals(503, failed.statusCode(), failed.asString());
+        assertEquals("documentos-no-disponible", failed.jsonPath().getString("codigo"));
         assertFalse(failed.asString().contains("/documentos/descargas/"));
         assertEquals(
                 409,

@@ -78,6 +78,12 @@ public class CorePrivateObjectReader {
         } catch (NoSuchKeyException vencido) {
             // El almacenamiento ya borró el objeto (regla de vencimiento): no es un fallo del servidor.
             throw ProblemaException.noEncontrado("El archivo ya no está disponible; genere una exportación nueva");
+        } catch (software.amazon.awssdk.core.exception.SdkClientException unreachable) {
+            // No se llega al almacenamiento (caído o sin red): error claro; el ticket ya se consumió.
+            throw new ProblemaException(
+                    503,
+                    "almacenamiento-no-disponible",
+                    "El almacenamiento de documentos no está disponible. Exporte de nuevo en unos minutos");
         } catch (IOException | software.amazon.awssdk.core.exception.SdkException unreadable) {
             throw new IllegalStateException("Private export object read failed", unreadable);
         }

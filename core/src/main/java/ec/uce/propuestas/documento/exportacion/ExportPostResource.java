@@ -125,7 +125,15 @@ public class ExportPostResource {
             try {
                 stored = uploads.upload(upload);
             } catch (DocumentosExportClient.UploadUncertainException uncertain) {
-                stored = uploads.reconcile(upload);
+                try {
+                    stored = uploads.reconcile(upload);
+                } catch (DocumentosExportClient.UploadUncertainException unavailable) {
+                    // Documentos o el almacenamiento no responden: error claro y reintentable, no un 500 genérico.
+                    throw new ProblemaException(
+                            503,
+                            "documentos-no-disponible",
+                            "El servicio de documentos no está disponible. Intente de nuevo en unos minutos");
+                }
             }
             reservations.confirmUpload(
                     caller,
