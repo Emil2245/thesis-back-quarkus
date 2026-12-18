@@ -24,7 +24,10 @@ COPY --chown=185 --from=build /src/core/build/quarkus-app/app/ /deployments/app/
 COPY --chown=185 --from=build /src/core/build/quarkus-app/quarkus/ /deployments/quarkus/
 EXPOSE 8080 9000
 USER 185
+# Heap al 50 % del límite del contenedor: con 75 % (576 MiB de 768) el heap más metaspace, código,
+# hilos y memoria nativa superaban el límite y el kernel mataba el pod (OOMKilled) con 10
+# exportaciones pesadas simultáneas (E5, 2026-12-18).
 ENV QUARKUS_PROFILE=prod \
-    JAVA_OPTS_APPEND="-XX:MaxRAMPercentage=75 -Djava.util.logging.manager=org.jboss.logmanager.LogManager" \
+    JAVA_OPTS_APPEND="-XX:MaxRAMPercentage=50 -Djava.util.logging.manager=org.jboss.logmanager.LogManager" \
     JAVA_APP_JAR="/deployments/quarkus-run.jar"
 ENTRYPOINT [ "/opt/jboss/container/java/run/run-java.sh" ]
