@@ -101,10 +101,14 @@ public class InsumoResource {
             @PathParam("proyectoId") String proyectoId,
             @QueryParam("q") String q,
             @QueryParam("soloCentrales") boolean soloCentrales,
+            @QueryParam("soloLocales") boolean soloLocales,
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("25") int size) {
+        if (soloCentrales && soloLocales) {
+            throw ProblemaException.validacion("soloCentrales y soloLocales no pueden usarse a la vez");
+        }
         ProyectoYBase contexto = resolverProyectoYBase(proyectoId);
-        return catalogo.buscar(contexto.proyecto().id, q, soloCentrales, page, size);
+        return catalogo.buscar(contexto.proyecto().id, q, soloCentrales, soloLocales, page, size);
     }
 
     @POST

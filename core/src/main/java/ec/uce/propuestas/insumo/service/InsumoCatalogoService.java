@@ -17,6 +17,10 @@ import java.util.Map;
 /**
  * Selector multi-fuente de insumos (P-16/P-21): une la base CENTRAL con la base
  * PROYECTO del proyecto en una sola lista paginada y filtrable.
+ *
+ * <p>Fuentes: sin filtros, CENTRAL + PROYECTO (combinada); {@code soloCentrales}, solo las
+ * bases CENTRALES activas; {@code soloLocales}, solo la base PROYECTO. Las bases personales
+ * no entran al selector: llegan al proyecto copiándolas (P-17).</p>
  */
 @ApplicationScoped
 public class InsumoCatalogoService {
@@ -31,8 +35,11 @@ public class InsumoCatalogoService {
     BaseInsumosService baseInsumosService;
 
     public Page<InsumoBusquedaResponse> buscar(
-            Long proyectoId, String q, boolean soloCentrales, int pageIndex, int pageSize) {
-        List<BaseInsumos> bases = new ArrayList<>(baseInsumosRepository.listarCentralesActivas());
+            Long proyectoId, String q, boolean soloCentrales, boolean soloLocales, int pageIndex, int pageSize) {
+        List<BaseInsumos> bases = new ArrayList<>();
+        if (!soloLocales) {
+            bases.addAll(baseInsumosRepository.listarCentralesActivas());
+        }
         if (!soloCentrales && proyectoId != null) {
             bases.add(baseInsumosService.asegurarBaseProyecto(proyectoId));
         }
