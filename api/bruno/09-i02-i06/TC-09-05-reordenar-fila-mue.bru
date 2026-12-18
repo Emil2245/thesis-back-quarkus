@@ -31,7 +31,7 @@ tests {
 
   test("Fila MO ahora en posición 2 dentro de MANO_OBRA", function() {
     var detalle = res.body.secciones[1].detalles.find(function(d) {
-      return d.id === "{{filaMoId}}";
+      return d.id === bru.getVar("filaMoId");
     });
     expect(detalle).to.not.be.undefined;
     expect(detalle.orden).to.equal(2);

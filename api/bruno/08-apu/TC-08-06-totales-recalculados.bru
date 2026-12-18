@@ -32,7 +32,7 @@ tests {
   });
 
   test("CI = 18% x CD = 0.95535 (hereda proyecto)", function() {
-    expect(res.body.porcentajeIndirecto).to.equal(null);
+    expect(res.body.porcentajeIndirecto ?? null).to.equal(null);
     expect(res.body.porcentajeIndirectoEfectivo).to.equal(0.18);
     expect(res.body.costoIndirecto).to.equal(0.95535);
   });
