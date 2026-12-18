@@ -47,7 +47,9 @@ class ExportPostFlowIT {
         assertEquals(7, operation.version());
         String firstUrl = first.jsonPath().getString("downloadUrl");
         assertTrue(firstUrl.startsWith("/api/v1/documentos/descargas/"));
-        assertFalse(firstUrl.contains("s3"));
+        // Solo la ruta de Core con el ticket (base64url): nada del almacenamiento. Buscar «s3» en el
+        // texto fallaba al azar cuando el ticket aleatorio contenía esas dos letras.
+        assertTrue(firstUrl.matches("/api/v1/documentos/descargas/[A-Za-z0-9_-]+"), firstUrl);
         assertEquals("application/pdf", first.jsonPath().getString("mediaType"));
         assertEquals(CHECKSUM, first.jsonPath().getString("sha256"));
         assertEquals(10, first.jsonPath().getInt("sizeBytes"));
