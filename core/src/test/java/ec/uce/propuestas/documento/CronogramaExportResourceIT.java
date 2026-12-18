@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.uce.propuestas.documento.exportacion.DocumentosExportClient;
 import ec.uce.propuestas.documento.exportacion.RemoteExportUploadGateway;
 import ec.uce.propuestas.documentos.contract.ExportUploadV1;
 import ec.uce.propuestas.documentos.contract.StoredObjectV1;
@@ -374,6 +375,22 @@ class CronogramaExportResourceIT {
         assertEquals(409, expired.statusCode(), expired.asString());
         assertEquals("exportacion-expirada", expired.jsonPath().getString("codigo"));
         verify(uploads, times(3)).upload(any(ExportUploadV1.class));
+    }
+
+    /** Documentos caído o reiniciándose: 503 claro y reintentable, sin ticket (antes, 500 genérico). */
+    @Test
+    void documentosNoDisponibleDevuelve503SinTicket() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "post-503@ex.com");
+        String budgetId = armarEscenarioExportable(token);
+        when(uploads.upload(any(ExportUploadV1.class)))
+                .thenThrow(new DocumentosExportClient.UploadUncertainException("lost response"));
+        when(uploads.reconcile(any(ExportUploadV1.class)))
+                .thenThrow(new DocumentosExportClient.UploadUncertainException("head unavailable"));
+        Response failed = exportar(token, budgetId, "{\"formato\":\"xlsx\"}");
+        assertEquals(503, failed.statusCode(), failed.asString());
+        assertEquals("documentos-no-disponible", failed.jsonPath().getString("codigo"));
+        sinArchivo(failed);
+        verify(uploads, times(1)).reconcile(any(ExportUploadV1.class));
     }
 
     @Test
