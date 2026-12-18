@@ -43,6 +43,27 @@ de los titulares sembrados por V004).
    *helpers* que capturan tokens/UUIDv7 en variables runtime que los casos
    posteriores consumen.
 
+### Contra el clúster k3d
+
+`environments/k3d.bru` apunta a `http://propuestas.localhost:8090/api/v1` y no
+guarda claves: las lee del proceso (`BRU_U1_PASSWORD`, `BRU_U2_PASSWORD`,
+`BRU_ADMIN_PASSWORD` y los tokens de correo `BRU_U1_TOKEN_VERIFICACION`,
+`BRU_U2_TOKEN_VERIFICACION`, `BRU_U1_TOKEN_RESET`). El script
+`tests/bruno.sh` del repositorio de despliegue lo prepara todo: base de datos
+desechable, un pod de Core temporal, cuentas nuevas y tokens leídos de Mailpit.
+
+Fallos conocidos que no se corrigieron en la colección (corrida 2026-12-17):
+
+- Carpetas `01`–`04` (legado): suponen cuentas sembradas fijas, un enfriamiento
+  de reenvío sobre cuentas ya verificadas y la invalidación del JWT de acceso
+  tras el logout; el sistema no hace ninguna de las tres cosas y el contrato no
+  las exige.
+- Carpeta `05`: usa `http://localhost:8080/q/...`; en k3d `/q` no se publica.
+- `TC-06-06`, `TC-09-01b` y `TC-10-17`: el sistema exige `PUT /proyectos/{id}/ci`
+  y activar el CI individual (V017); el contrato aún describe el modo anterior.
+- Los bloques multipart deben declarar `body: multipartForm` y rutas
+  `@file(...)` relativas a la raíz de la colección.
+
 ## `09-i02-i06/` — Plan 005 / búsqueda, lote y detalle de plantillas
 
 La colección conserva los journeys previos de I-06 y añade, sin crear una
