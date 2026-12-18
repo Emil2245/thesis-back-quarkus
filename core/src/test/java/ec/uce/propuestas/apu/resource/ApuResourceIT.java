@@ -587,6 +587,15 @@ class ApuResourceIT {
                 .statusCode(400)
                 .body("codigo", equalTo("validacion"))
                 .body("mensaje", equalTo("El precio admite como máximo 8 dígitos enteros y 2 decimales"));
+        // Los ceros a la derecha no cuentan: así devuelve la API los precios.
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"codigo\":\"M-7\",\"tipo\":\"MATERIAL\",\"descripcion\":\"Arena\",\"unidad\":\"m3\","
+                        + "\"precioUnitario\":\"4.280000\"}")
+                .post("/api/v1/proyectos/" + proyectoId + "/insumos")
+                .then()
+                .statusCode(201)
+                .body("precioUnitario", is(4.28f));
     }
 
     private static void importarInsumo(String token, String proyectoId, String precio) {

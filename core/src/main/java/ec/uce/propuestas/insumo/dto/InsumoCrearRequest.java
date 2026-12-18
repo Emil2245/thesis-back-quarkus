@@ -18,4 +18,14 @@ public record InsumoCrearRequest(
         @NotNull
         @DecimalMin(value = "0.000001")
         @Digits(integer = ReglaPrecio.ENTEROS, fraction = ReglaPrecio.DECIMALES, message = ReglaPrecio.MENSAJE_DIGITOS)
-        BigDecimal precioUnitario) {}
+        BigDecimal precioUnitario) {
+
+    /** Los ceros a la derecha no son decimales: «4.280000», como lo devuelve la API, vale 4.28. */
+    public InsumoCrearRequest {
+        if (precioUnitario != null
+                && precioUnitario.scale() > ReglaPrecio.DECIMALES
+                && precioUnitario.stripTrailingZeros().scale() <= ReglaPrecio.DECIMALES) {
+            precioUnitario = precioUnitario.setScale(ReglaPrecio.DECIMALES);
+        }
+    }
+}
