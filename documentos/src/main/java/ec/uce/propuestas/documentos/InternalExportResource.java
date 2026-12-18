@@ -35,6 +35,9 @@ public class InternalExportResource {
     @Inject
     GeneracionMetrics metrics;
 
+    @Inject
+    LimiteGeneracion limite;
+
     @POST
     @io.smallrye.common.annotation.Blocking
     public StoredObjectV1 upload(ExportUploadV1 request) {
@@ -93,7 +96,7 @@ public class InternalExportResource {
         if (!Objects.equals(request.operationId(), serviceIdentity.getClaim("operationId"))) {
             throw new NotAuthorizedException("Bearer");
         }
-        return metrics.medir(request, () -> generate(request));
+        return limite.ejecutar(() -> metrics.medir(request, () -> generate(request)));
     }
 
     private static DocumentRenderService.Rendered generate(ExportUploadV1 request) {
