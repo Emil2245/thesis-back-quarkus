@@ -19,7 +19,7 @@ tests {
   });
 
   test("Es el proyecto creado", function() {
-    expect(res.body.id).to.equal(Number(bru.getVar("proyectoId")));
+    expect(res.body.id).to.equal(bru.getVar("proyectoId"));
     expect(res.body.nombreProyecto).to.equal("Puente Tulcán");
   });
 }

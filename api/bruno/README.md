@@ -19,16 +19,13 @@ de los titulares sembrados por V004).
 | [`07-insumo`](07-insumo/) | I-04 | `insumo` | activa | Plan 009 — CRUD + bases + CSV |
 | [`08-apu`](08-apu/) | I-05 | `apu` | activa | Plan 011 — CRUD + filas M/N/O/P + HM |
 | [`09-i02-i06`](09-i02-i06/) | I-06 + Plan 005 | `apu`/`insumo`/`plantilla`/`documento`/`presupuesto` | activa | Plan 08 + búsqueda FTS, lote de plantillas y owner-scope (41 requests; `TC-09-07c` DOCX por GET retirado en la etapa 05) |
-| **`10-presupuesto`** | **I-07 + Plan 005** | **`presupuesto`** | **activa · verificada (Plan 025 + Plan 005: 27/27 requests, 91/91 tests)** | Esta carpeta: P-28/P-29/P-30/P-31/P-32 + APU manual completo |
-| [`11-cronograma`](11-cronograma/) | I-10 | `cronograma` | activa (Plan 031 — preflight P-37) | Esta carpeta: preflight + UUIDv7 + owner-to-404 (18 requests). Las descargas `TC-31-05/06/07` por GET de bytes se retiraron en la etapa 05; la descarga va por `POST …/exportaciones` + ticket y requiere Documentos + S3 |
+| **`10-presupuesto`** | **I-07 + Plan 005** | **`presupuesto`** | **activa · 26/27 requests, 87/91 tests (2026-12-17); ver `TC-10-17` en «Limitaciones honestas»** | Esta carpeta: P-28/P-29/P-30/P-31/P-32 + APU manual completo |
+| [`11-cronograma`](11-cronograma/) | I-10 | `cronograma` | activa (Plan 031 — preflight P-37) | Esta carpeta: preflight + UUIDv7 + owner-to-404 (17 requests). Las descargas `TC-31-05/06/07` por GET de bytes se retiraron en la etapa 05; la descarga va por `POST …/exportaciones` + ticket y requiere Documentos + S3 |
 | [`12-admin`](12-admin/) | I-11 | panel Super-Admin | activa (Plan 040 — 16 requests) | Esta carpeta: P-38…P-42; ver la sección `12-admin/` más abajo. `TC-12-P42-01` exporta ET por `POST …/exportaciones` y requiere Documentos + S3 |
 
 > **Nota sobre los archivos legacy 01–05:** no se borran para conservar
 > auditoría; los planes I-06+I-07 (`06-proyecto/`, `07-insumo/`, `08-apu/`,
 > `09-i02-i06/`, `10-presupuesto/`) son los que cubren los flujos vigentes.
-> Los archivos `api/http/` (HTTP client JetBrains) son preexistencias
-> externas al Plan 025 y no se reportan como parte de su evidencia de
-> cierre; Bruno es la única herramienta vigente del backend.
 
 ## Cómo correr una colección
 
@@ -37,11 +34,35 @@ de los titulares sembrados por V004).
    ./gradlew --console=plain :core:quarkusDev
    ```
    Esperar a que arranque (mensaje `Listening on: http://localhost:8080`).
-2. Abrir Bruno CLI apuntando a esta carpeta (`api/bruno/`) y seleccionar
-   el environment `dev` (cargado desde `environments/dev.bru`).
-3. Ejecutar los casos en **orden secuencial** — los casos `00a…00e` son
+2. Desde la raíz del repositorio, ejecutar la colección con el environment `dev`
+   (`environments/dev.bru`):
+   ```bash
+   ( cd api/bruno && bru run 10-presupuesto/ --env dev )
+   ```
+3. Respetar el **orden secuencial** — los casos `00a…00e` son
    *helpers* que capturan tokens/UUIDv7 en variables runtime que los casos
    posteriores consumen.
+
+### Contra el clúster k3d
+
+`environments/k3d.bru` apunta a `http://propuestas.localhost:8090/api/v1` y no
+guarda claves: las lee del proceso (`BRU_U1_PASSWORD`, `BRU_U2_PASSWORD`,
+`BRU_ADMIN_PASSWORD` y los tokens de correo `BRU_U1_TOKEN_VERIFICACION`,
+`BRU_U2_TOKEN_VERIFICACION`, `BRU_U1_TOKEN_RESET`). El script
+`tests/bruno.sh` del repositorio de despliegue lo prepara todo: base de datos
+desechable, un pod de Core temporal, cuentas nuevas y tokens leídos de Mailpit.
+
+Fallos conocidos que no se corrigieron en la colección (corrida 2026-12-17):
+
+- Carpetas `01`–`04` (legado): suponen cuentas sembradas fijas, un enfriamiento
+  de reenvío sobre cuentas ya verificadas y la invalidación del JWT de acceso
+  tras el logout; el sistema no hace ninguna de las tres cosas y el contrato no
+  las exige.
+- Carpeta `05`: usa `http://localhost:8080/q/...`; en k3d `/q` no se publica.
+- `TC-06-06`, `TC-09-01b` y `TC-10-17`: el sistema exige `PUT /proyectos/{id}/ci`
+  y activar el CI individual (V017); el contrato aún describe el modo anterior.
+- Los bloques multipart deben declarar `body: multipartForm` y rutas
+  `@file(...)` relativas a la raíz de la colección.
 
 ## `09-i02-i06/` — Plan 005 / búsqueda, lote y detalle de plantillas
 
@@ -66,7 +87,7 @@ de listado/detalle.
 Cubre los procesos canónicos **P-28 (capítulos), P-29 (rubros), P-30
 (resumen), P-31 (versiones) y P-32 (validación de integridad)** del módulo
 `presupuesto` contra una base Postgres local sembrada por Flyway
-(`V001…V012`) y refrescada entre corridas.
+y refrescada entre corridas.
 
 ### Orden de ejecución
 
@@ -85,7 +106,7 @@ TC-10-02d  Eliminar subcapítulo (cascade)
 TC-10-03   Crear rubro P-29 (1:1 con APU)
 TC-10-04   Intentar duplicar APU en otro rubro → 409 D-09
 TC-10-05   Editar cantidad del rubro P-29
-TC-10-06   Resumen por componente P-30
+TC-10-06   Resumen por componente P-30 (incluye costoIndirecto)
 TC-10-07   Crear versión v2 vía deep copy P-31
 TC-10-08   Marcar v2 como vigente P-31
 TC-10-09   Comparar v1 vs v2 P-31 (lado a lado)
@@ -114,10 +135,13 @@ TC-10-19   APU manual sobre versión ajena → 404
 
 - `john@uce.edu.ec` y `ana@gmail.com` deben existir en la BD
   con la password `User123123` (semilla V004), y
-  `admin@uce.edu.ec` / `admin` como SUPER_ADMIN (V004). Si no, `00a`/`00b`
-  devolverán 401 y los casos autenticados fallarán en cascada.
-- Postgres limpio o cualquier BD con `V001…V012` aplicados (Flyway corre
-  al arrancar Quarkus).
+  `admin@uce.edu.ec` / `admin` como SUPER_ADMIN (V004). Si el backend
+  arrancó con `SEED_*_PASSWORD` o en perfil prod, esas claves ya no sirven:
+  pasar las vigentes con `--env-var` (`u1Password`, `u2Password`,
+  `adminPassword`). Con claves incorrectas `00a`/`00b` devuelven 401 (403 si
+  la cuenta está desactivada) y los casos autenticados fallan en cascada.
+- Postgres con todas las migraciones aplicadas (Flyway corre al arrancar
+  Quarkus).
 - **BD limpia (desechable) por corrida.** Los nombres y códigos de la
   colección son **deterministas** (`Plan025 demo`, `P-2026-P25`,
   `APU-P25-VACIO-01`): no hay sufijos aleatorios. Sobre una BD reutilizada,
@@ -186,6 +210,9 @@ compartido) y se capturan en runtime por los helpers:
   siembra por SQL nativo).
 - Los casos negativos (TC-10-13/14/15 y TC-10-18/19) usan UUIDs
   estáticos o capturados — no requieren BIGINT ni mutaciones ocultas.
+- **TC-10-17 falla hoy** con 409 `ci-individual-deshabilitado`: envía
+  `porcentajeIndirecto` y los proyectos nuevos no admiten CI por APU (V017).
+  Falta corregir el caso.
 - TC-10-16/17 cubren el flujo manual completo del Plan 005: el helper
   deriva el insumo desde la respuesta 201 y el POST agregado deriva el APU
   y rubro desde su respuesta 201.
@@ -199,7 +226,7 @@ compartido) y se capturan en runtime por los helpers:
 
 ## `12-admin/` — Plan 040
 
-Colección autocontenida de 16 requests en seis grupos: helpers `TC-12-00a..00e`, P-38, P-39, P-40, P-41 y P-42. Ejecutar secuencialmente con `( cd api/bruno && bru run 12-admin/ --env dev )` contra PostgreSQL 18 limpio + fast-jar y Flyway aplicado. Medición 2026-09-09: 16/16 requests y 27/27 tests JS, 0 fallos/errores/skips; reporter assertions 0/0 porque usa `tests {}` JS. Desde la etapa 05 (2026-11) `TC-12-P42-01` produce `documento.exportado` con `POST /documentos/especificaciones-tecnicas/{id}/exportaciones` (Idempotency-Key UUIDv7) en lugar del GET de bytes retirado; necesita Core + Documentos + S3 (FLoCI local). Ese cambio no se ha ejecutado contra un stack vivo. Usa `auth: inherit` en `folder.bru` y el environment compartido `environments/dev.bru`, sin comentarios.
+Colección autocontenida de 16 requests en seis grupos: helpers `TC-12-00a..00e`, P-38, P-39, P-40, P-41 y P-42. Ejecutar secuencialmente con `( cd api/bruno && bru run 12-admin/ --env dev )` contra PostgreSQL 18 limpio + fast-jar y Flyway aplicado. Medición 2026-09-09: 16/16 requests y 27/27 tests JS, 0 fallos/errores/skips; reporter assertions 0/0 porque usa `tests {}` JS. Desde la etapa 05 (2026-11) `TC-12-P42-01` produce `documento.exportado` con `POST /documentos/especificaciones-tecnicas/{id}/exportaciones` (Idempotency-Key UUIDv7) en lugar del GET de bytes retirado; necesita Core + Documentos + un S3 privado. Ese cambio no se ha ejecutado contra un stack vivo. Usa `auth: inherit` en `folder.bru` y el environment compartido `environments/dev.bru`, sin comentarios.
 
 Variables runtime: `p38UsuarioId`, `p39BaseId`, `p40ProyectoId`, `p40PresupuestoId`, `p40ApuId`, `p41ProyectoNuevoId` y `p41ProyectoViejoId`. Los helpers de login usan las variables seeded `u1*`/`u2*`; `adminEmail` y `adminPassword` ya traen el valor sembrado en `environments/dev.bru` (overridable con `--env-var`); `admin_access_token` se obtiene en `TC-12-00a`. Los IDs `p38*`, `p39*` y `p42*` se asignan con `bru.setVar` durante la ejecución y no necesitan declararse previamente en `dev.bru`.
 

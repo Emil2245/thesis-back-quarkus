@@ -627,6 +627,41 @@ class PlantillaProyectoServiceTest {
         assertNull(nuevo.tituloEt2);
     }
 
+    @Test
+    @Transactional
+    void TC_PP_34_aplicar_plantilla_sembrada_v004_con_capitulo_sin_descripcion() throws Exception {
+        Usuario alice = persistUsuario("alice-v004-cap@ex.com");
+        // Forma exacta de la plantilla sembrada 0401 en V004: capítulo sin descripción.
+        UUID plantillaPublicId;
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps =
+                        con.prepareStatement("INSERT INTO plantilla_proyecto (usuario_id, nombre, snapshot_estructura) "
+                                + "VALUES (?, ?, ?::jsonb) RETURNING public_id")) {
+            ps.setLong(1, alice.id);
+            ps.setString(2, "V004 con capítulo");
+            ps.setString(3, "{\"capitulos\":[{\"item\":\"1\",\"apus\":[{\"codigo\":\"REP-TR-001\"}]}]}");
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                plantillaPublicId = (UUID) rs.getObject(1);
+            }
+        }
+
+        ProyectoDesdePlantillaResponse out =
+                plantillaProyectoService.aplicar(plantillaPublicId, "Nuevo desde V004 con capítulo", alice.id);
+
+        Proyecto nuevo = proyectoRepository
+                .findByPublicIdAndOwnerScope(out.proyecto().id(), alice.id)
+                .orElseThrow();
+        Presupuesto presupuesto =
+                presupuestoRepository.findVigenteDeProyecto(nuevo.id).orElseThrow();
+        assertEquals(1L, contarCapitulosDe(presupuesto.id), "el capítulo del snapshot se crea");
+        Object descripcion = entityManager
+                .createNativeQuery("SELECT descripcion FROM capitulo WHERE presupuesto_id = :p")
+                .setParameter("p", presupuesto.id)
+                .getSingleResult();
+        assertEquals("(sin descripción)", descripcion, "descripción editable por defecto");
+    }
+
     // =========================================================================
     // D. Rollback — error intermedio deshace TODO el agregado
     // =========================================================================

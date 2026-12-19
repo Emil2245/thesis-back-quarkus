@@ -497,6 +497,135 @@ class ApuResourceIT {
                 .body("secciones[2].detalles[0].precioHeredado", is(true));
     }
 
+    /** La importación guarda 6 decimales: editar otro campo los conserva y un precio nuevo admite 2. */
+    @Test
+    void precio_importado_con_6_decimales_se_conserva_al_editar_la_descripcion() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "precio-6dp@ex.com");
+        String proyectoId = crearProyecto(token);
+        String presupuestoId = insertarPresupuesto(proyectoId);
+        importarInsumo(token, proyectoId, "4.123457");
+        String insumoId = scalar("SELECT public_id FROM insumo WHERE codigo = 'IMP-1'");
+        String apuId = crearApu(token, presupuestoId, "IMP-APU");
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("seccionTipo", "MATERIAL", "insumoId", insumoId, "cantidad", 1000))
+                .post("/api/v1/apus/" + apuId + "/detalles")
+                .then()
+                .statusCode(201);
+        insertarRubroVinculado(presupuestoId, internalApuId(apuId), "1", "IMP-APU");
+        String totalSql = "SELECT costo_total::text FROM apu WHERE public_id = '" + apuId + "'::uuid";
+        String precioSql = "SELECT precio_unitario::text FROM insumo WHERE codigo = 'IMP-1'";
+        String total = scalar(totalSql);
+
+        editarInsumo(token, proyectoId, insumoId, "Cemento gris", "4.123457")
+                .statusCode(200)
+                .body("descripcion", equalTo("Cemento gris"));
+
+        org.junit.jupiter.api.Assertions.assertEquals("4.123457", scalar(precioSql));
+        org.junit.jupiter.api.Assertions.assertEquals(total, scalar(totalSql));
+
+        for (String precio : List.of("4.123458", "4.123", "4.1234571")) {
+            editarInsumo(token, proyectoId, insumoId, "No se guarda", precio)
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", org.hamcrest.Matchers.containsString("2 decimales"));
+        }
+        org.junit.jupiter.api.Assertions.assertEquals("4.123457", scalar(precioSql));
+
+        editarInsumo(token, proyectoId, insumoId, "Cemento gris", "4.12").statusCode(200);
+        org.junit.jupiter.api.Assertions.assertEquals("4.120000", scalar(precioSql));
+
+        // Reimportar sí puede traer un precio nuevo con 6 decimales.
+        importarInsumo(token, proyectoId, "4.654321");
+        org.junit.jupiter.api.Assertions.assertEquals("4.654321", scalar(precioSql));
+    }
+
+    @Test
+    void precio_override_con_mas_de_2_decimales_solo_si_es_el_de_la_fila() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "override-6dp@ex.com");
+        String proyectoId = crearProyecto(token);
+        String presupuestoId = insertarPresupuesto(proyectoId);
+        importarInsumo(token, proyectoId, "4.123457");
+        String insumoId = scalar("SELECT public_id FROM insumo WHERE codigo = 'IMP-1'");
+        String apuId = crearApu(token, presupuestoId, "IMP-OV");
+        String detalleId = given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("seccionTipo", "MATERIAL", "insumoId", insumoId, "cantidad", 1000))
+                .post("/api/v1/apus/" + apuId + "/detalles")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("secciones[2].detalles[0].id");
+        String totalSql = "SELECT costo_total::text FROM apu WHERE public_id = '" + apuId + "'::uuid";
+        String total = scalar(totalSql);
+
+        editarOverride(token, apuId, detalleId, "4.123457").statusCode(200);
+        org.junit.jupiter.api.Assertions.assertEquals(total, scalar(totalSql));
+        // El segundo envío ya se compara con el precio propio de la fila.
+        editarOverride(token, apuId, detalleId, "4.123457").statusCode(200);
+        org.junit.jupiter.api.Assertions.assertEquals(total, scalar(totalSql));
+
+        editarOverride(token, apuId, detalleId, "4.123")
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"))
+                .body("mensaje", org.hamcrest.Matchers.containsString("2 decimales"));
+        org.junit.jupiter.api.Assertions.assertEquals(total, scalar(totalSql));
+        editarOverride(token, apuId, detalleId, "4.12").statusCode(200);
+    }
+
+    @Test
+    void crear_insumo_a_mano_admite_2_decimales_como_maximo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "crear-6dp@ex.com");
+        String proyectoId = crearProyecto(token);
+
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"codigo\":\"M-6\",\"tipo\":\"MATERIAL\",\"descripcion\":\"Arena\",\"unidad\":\"m3\","
+                        + "\"precioUnitario\":4.123}")
+                .post("/api/v1/proyectos/" + proyectoId + "/insumos")
+                .then()
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"))
+                .body("mensaje", equalTo("El precio admite como máximo 8 dígitos enteros y 2 decimales"));
+        // Los ceros a la derecha no cuentan: así devuelve la API los precios.
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"codigo\":\"M-7\",\"tipo\":\"MATERIAL\",\"descripcion\":\"Arena\",\"unidad\":\"m3\","
+                        + "\"precioUnitario\":\"4.280000\"}")
+                .post("/api/v1/proyectos/" + proyectoId + "/insumos")
+                .then()
+                .statusCode(201)
+                .body("precioUnitario", is(4.28f));
+    }
+
+    private static void importarInsumo(String token, String proyectoId, String precio) {
+        String csv = "codigo,tipo,descripcion,unidad,precio\nIMP-1,MATERIAL,Cemento,kg," + precio + "\n";
+        given().header("Authorization", "Bearer " + token)
+                .multiPart("archivo", "insumos.csv", csv.getBytes(), "text/csv")
+                .post("/api/v1/proyectos/" + proyectoId + "/insumos/importar")
+                .then()
+                .statusCode(200)
+                .body("errores.size()", is(0));
+    }
+
+    private static io.restassured.response.ValidatableResponse editarInsumo(
+            String token, String proyectoId, String insumoId, String descripcion, String precio) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"descripcion\":\"" + descripcion + "\",\"unidad\":\"kg\",\"precioUnitario\":" + precio + "}")
+                .put("/api/v1/proyectos/" + proyectoId + "/insumos/" + insumoId)
+                .then();
+    }
+
+    private static io.restassured.response.ValidatableResponse editarOverride(
+            String token, String apuId, String detalleId, String precio) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"precioOverride\":\"" + precio + "\"}")
+                .patch("/api/v1/apus/" + apuId + "/detalles/" + detalleId)
+                .then();
+    }
+
     @Test
     void mutaciones_apu_e_insumo_propagan_rubro_y_peso_sin_borrar_avance() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "p29-apu-insumo@ex.com");
@@ -2008,5 +2137,78 @@ class ApuResourceIT {
                 .body("codigo", equalTo("validacion"));
 
         org.junit.jupiter.api.Assertions.assertEquals(List.of(1, 2, 3), ordenSeccion(token, apuId, 1));
+    }
+
+    @Test
+    void patch_cabecera_con_texto_que_no_cabe_devuelve_400() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "patch-largo@ex.com");
+        String presupuestoId = insertarPresupuesto(crearProyecto(token));
+        String apuId = crearApu(token, presupuestoId, "LARGO-1");
+
+        patchCabecera(token, apuId, Map.of("codigo", "X".repeat(21)))
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"))
+                .body("mensaje", equalTo("El código no puede exceder 20 caracteres"));
+        patchCabecera(token, apuId, Map.of("unidad", "u".repeat(11)))
+                .statusCode(400)
+                .body("mensaje", equalTo("La unidad no puede exceder 10 caracteres"));
+        patchCabecera(token, apuId, Map.of("codigo", "X".repeat(20), "unidad", "u".repeat(10)))
+                .statusCode(200)
+                .body("codigo", equalTo("X".repeat(20)));
+    }
+
+    private io.restassured.response.ValidatableResponse patchCabecera(
+            String token, String apuId, Map<String, Object> cuerpo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .patch("/api/v1/apus/" + apuId)
+                .then();
+    }
+
+    /** Los APUs de demostración llegan sin secciones: la primera fila crea la suya y recalcula. */
+    @Test
+    void agregar_detalle_crea_la_seccion_que_falta_y_recalcula() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "sin-seccion@ex.com");
+        String proyectoId = crearProyecto(token);
+        String presupuestoId = insertarPresupuesto(proyectoId);
+        String material = crearInsumo(token, proyectoId, "MAT-1", "MATERIAL", "Arena", "m3", 10.0);
+        String equipo = crearInsumo(token, proyectoId, "EQ-1", "EQUIPO", "Mezcladora", "h", 4.0);
+        String apuId = crearApu(token, presupuestoId, "SIN-SEC");
+        Long apuInterno = internalApuId(apuId);
+        insertarRubroVinculado(presupuestoId, apuInterno, "1", "SIN-SEC");
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate("DELETE FROM apu_seccion WHERE apu_id = " + apuInterno);
+        }
+
+        agregarDetalle(token, apuId, Map.of("seccionTipo", "MATERIAL", "insumoId", material, "cantidad", 2))
+                .statusCode(201)
+                .body("secciones.size()", is(1))
+                .body("secciones[0].tipo", equalTo("MATERIAL"))
+                .body("secciones[0].orden", is(3));
+        agregarDetalle(
+                        token,
+                        apuId,
+                        Map.of("seccionTipo", "EQUIPO", "insumoId", equipo, "cantidad", 1, "rendimiento", 0.5))
+                .statusCode(201)
+                .body("secciones.tipo", equalTo(List.of("EQUIPO", "MATERIAL")))
+                .body("secciones.orden", equalTo(List.of(1, 3)));
+
+        // 2 × 10 + 1 × 4 × 0,5 = 22, propagado al rubro (cantidad 1).
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "22.000000", scalar("SELECT costo_directo::text FROM apu WHERE id = " + apuInterno));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                scalar("SELECT trunc(costo_total, 2)::text FROM apu WHERE id = " + apuInterno),
+                scalar("SELECT trunc(precio_total, 2)::text FROM rubro WHERE apu_id = " + apuInterno));
+    }
+
+    private io.restassured.response.ValidatableResponse agregarDetalle(
+            String token, String apuId, Map<String, Object> cuerpo) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(cuerpo)
+                .post("/api/v1/apus/" + apuId + "/detalles")
+                .then();
     }
 }

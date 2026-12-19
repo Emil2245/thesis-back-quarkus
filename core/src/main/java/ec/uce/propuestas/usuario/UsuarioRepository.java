@@ -43,6 +43,22 @@ public class UsuarioRepository implements PanacheRepositoryBase<Usuario, Long> {
     }
 
     /**
+     * Indica si el usuario es el único SUPER_ADMIN que puede entrar (activo y con el
+     * correo verificado; una invitación sin aceptar no cuenta). Bloquea esas filas hasta
+     * el fin de la transacción para que dos bajas simultáneas no se crucen.
+     */
+    @SuppressWarnings("unchecked")
+    public boolean esUltimoAdministradorActivo(Long usuarioId) {
+        List<Long> ids = getEntityManager()
+                .createNativeQuery(
+                        "select id from usuario where rol = 'SUPER_ADMIN' and activo and email_verificado "
+                                + "order by id for update",
+                        Long.class)
+                .getResultList();
+        return ids.equals(List.of(usuarioId));
+    }
+
+    /**
      * Plan 034 — Listado paginado admin con filtros opcionales.
      *
      * <p>El filtro {@code q} aplica un ILIKE seguro (con escape de

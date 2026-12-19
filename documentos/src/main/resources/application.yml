@@ -9,6 +9,21 @@ quarkus:
   s3:
     devservices:
       enabled: false
+  micrometer:
+    export:
+      prometheus:
+        path: /q/metrics
+  log:
+    console:
+      json:
+        enabled: false
+
+# Generaciones simultáneas por réplica (cada una arma el archivo entero en memoria) y espera máxima
+# por un turno antes de responder 503; menor que documentos.timeout de Core (20 s).
+documentos:
+  generacion:
+    concurrencia: ${DOCUMENTOS_GENERACION_CONCURRENCIA:2}
+    espera: ${DOCUMENTOS_GENERACION_ESPERA:PT15S}
 
 # Set MP_JWT_VERIFY_PUBLICKEY_LOCATION to the dedicated Core service public key.
 # Do not configure an empty key location: without a key, auth fails closed and health remains available.
@@ -19,6 +34,19 @@ mp:
       audiences: documentos
       clock:
         skew: 0
+
+"%prod":
+  quarkus:
+    log:
+      console:
+        json:
+          enabled: true
+    management:
+      enabled: true
+      port: 9000
+      host: 0.0.0.0
+    shutdown:
+      timeout: 20s
 
 "%test":
   quarkus:

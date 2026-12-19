@@ -72,11 +72,16 @@ public class TokenService {
     @Transactional
     public Optional<String> rotateRefreshToken(String rawOld) {
         String hashOld = sha256Hex(rawOld);
-        RefreshToken old = RefreshToken.find("tokenHash", hashOld).firstResult();
-        if (old == null || old.revocadoEn != null || old.expiraEn.isBefore(Instant.now())) {
+        // El UPDATE condicionado decide en la base quién gasta el token: de varias peticiones
+        // simultáneas (también en réplicas distintas) solo una ve una fila modificada.
+        int gastados = RefreshToken.update(
+                "revocadoEn = ?1 WHERE tokenHash = ?2 AND revocadoEn IS NULL AND expiraEn > ?1",
+                Instant.now(),
+                hashOld);
+        if (gastados == 0) {
             return Optional.empty();
         }
-        old.revocadoEn = Instant.now();
+        RefreshToken old = RefreshToken.find("tokenHash", hashOld).firstResult();
 
         // Determine original TTL by expiry span; approximate with recordado TTL (best effort)
         Duration originalSpan = Duration.between(old.createdAt, old.expiraEn);
@@ -90,13 +95,16 @@ public class TokenService {
         return Optional.of(rawNew);
     }
 
+    /** Revoca el token y devuelve su usuario; vacío si no existe o ya estaba revocado. */
     @Transactional
-    public void revokeRefreshToken(String rawToken) {
+    public Optional<Long> revokeRefreshToken(String rawToken) {
         String hash = sha256Hex(rawToken);
         RefreshToken rt = RefreshToken.find("tokenHash", hash).firstResult();
-        if (rt != null && rt.revocadoEn == null) {
-            rt.revocadoEn = Instant.now();
+        if (rt == null || rt.revocadoEn != null) {
+            return Optional.empty();
         }
+        rt.revocadoEn = Instant.now();
+        return Optional.of(rt.usuario.id);
     }
 
     @Transactional
@@ -146,13 +154,30 @@ public class TokenService {
 
     @Transactional
     public Long consumeOneTimeToken(String rawToken, TipoToken expectedTipo) {
+        TokenUsuario tu = consumeOneTimeToken(rawToken, Set.of(expectedTipo));
+        return tu == null ? null : tu.usuario.id;
+    }
+
+    /** Gasta un token de cualquiera de los tipos indicados; {@code null} si no es utilizable. */
+    @Transactional
+    public TokenUsuario consumeOneTimeToken(String rawToken, Set<TipoToken> expectedTipos) {
         String hash = sha256Hex(rawToken);
         TokenUsuario tu = TokenUsuario.find("tokenHash", hash).firstResult();
-        if (tu == null || tu.tipo != expectedTipo || tu.expiraEn.isBefore(Instant.now()) || tu.usadoEn != null) {
+        if (tu == null
+                || !expectedTipos.contains(tu.tipo)
+                || tu.expiraEn.isBefore(Instant.now())
+                || tu.usadoEn != null) {
             return null;
         }
         tu.usadoEn = Instant.now();
-        return tu.usuario.id;
+        return tu;
+    }
+
+    /** Gasta los tokens pendientes de ese tipo: solo debe valer el último que se emita. */
+    @Transactional
+    public void invalidarPendientes(Long usuarioId, TipoToken tipo) {
+        TokenUsuario.update(
+                "usadoEn = ?1 WHERE usuario.id = ?2 AND tipo = ?3 AND usadoEn IS NULL", Instant.now(), usuarioId, tipo);
     }
 
     /** Returns the most recent TokenUsuario for the given user/type (may be null). */

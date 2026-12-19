@@ -2,6 +2,10 @@ quarkus:
   application:
     name: propuestas-api
 
+  # Idioma de los mensajes de Bean Validation, sin depender de la JVM ni de Accept-Language.
+  default-locale: es
+  locales: es
+
   # Core only reads already confirmed private objects; it never writes them.
   s3:
     devservices:
@@ -21,8 +25,6 @@ quarkus:
 
   datasource:
     db-kind: postgresql
-    jdbc:
-      telemetry: true
     username: ${DB_USER:propuestas}
     password: ${DB_PASSWORD:propuestas}
     # jdbc.url is NOT set here so Dev Services activates in %test.
@@ -47,15 +49,6 @@ quarkus:
 
   smallrye-openapi:
     path: /q/openapi
-
-  otel:
-    sdk:
-      disabled: ${OTEL_SDK_DISABLED:false}
-    exporter:
-      otlp:
-        endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
-    resource:
-      attributes: service.namespace=propuestas
 
   micrometer:
     export:
@@ -114,6 +107,11 @@ app:
     # Plan 014 T3 — display global (decimales de dinero / porcentaje). Override por env.
     precision: ${DISPLAY_PRECISION:2}
     precision-porcentaje: ${DISPLAY_PRECISION_PORCENTAJE:4}
+  seed:
+    # Claves de las cuentas que siembra V004. Sin clave válida, en %prod la cuenta se desactiva al arrancar.
+    admin-password: ${SEED_ADMIN_PASSWORD:}
+    john-password: ${SEED_JOHN_PASSWORD:}
+    ana-password: ${SEED_ANA_PASSWORD:}
 
 "%dev":
   smallrye:
@@ -127,9 +125,6 @@ app:
         publickey:
           location: ${JWT_PUBLIC_KEY_LOCATION:file:.secrets/jwt/publicKey.pem}
   quarkus:
-    otel:
-      sdk:
-        disabled: ${OTEL_SDK_DISABLED:true}
     datasource:
       jdbc:
         url: ${DB_URL:jdbc:postgresql://localhost:5432/propuestas}

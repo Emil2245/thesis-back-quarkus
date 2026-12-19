@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{baseUrl}}/proyectos/{{proyectoId}}/insumos/importar
-  body: multipart-form
+  body: multipartForm
   auth: bearer
 }
 
@@ -15,7 +15,7 @@ auth:bearer {
 }
 
 body:multipart-form {
-  archivo: file://./api/bruno/07-insumo/insumos-ejemplo.csv
+  archivo: @file(07-insumo/insumos-ejemplo.csv)
   tipo: MATERIAL
 }
 

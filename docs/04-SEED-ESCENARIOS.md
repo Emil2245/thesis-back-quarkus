@@ -4,7 +4,10 @@
 - **Propósito:** demos con datos realistas, pruebas manuales en Bruno y desarrollo de los módulos APU/presupuesto/cronograma.
 - **Source of truth:** `thesis-docs/plan/quality/04-poblamiento-bd.md`,
   `thesis-docs/plan/architecture/06-database-schema.md`,
-  fixtures del motor en `src/test/resources/motor/fixtures/`.
+  fixtures del motor en `core/src/test/resources/motor/fixtures/`.
+- **Registro histórico:** las secciones «Context» a §7 conservan el plan y los conteos del
+  2026-08-02, anteriores a las migraciones V005–V026 y a la separación en módulos
+  (hoy `src/main/` es `core/src/main/`).
 
 ---
 
@@ -91,6 +94,11 @@ Hashes bcrypt generados y verificados con el classpath real de Quarkus
 (WildFly Elytron `ModularCrypt.decode` + `PasswordFactory.verify`, exactamente
 lo que hace `PasswordService.verify`). Ver §6 para el procedimiento de
 regeneración.
+
+> **Claves públicas:** al arrancar, Core reemplaza estas claves por las de
+> `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD` y `SEED_ANA_PASSWORD` si están
+> definidas. En el perfil prod, la cuenta que conserve la clave pública y no
+> tenga una clave válida queda desactivada (`CuentasSembradas`).
 
 > **IDs 1 y 2:** la BD se recrea desde cero antes de aplicar migraciones, así
 > que la secuencia de `usuario` asigna 1 y 2 en orden de inserción. Los demás

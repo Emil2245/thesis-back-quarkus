@@ -33,7 +33,7 @@ import java.util.UUID;
  * {@code USUARIO} reciben 403 sin pistas.
  *
  * <p>Decisiones deferidas explícitamente a I-12 (no se codifican):
- * self-delete, last-active SUPER_ADMIN, cambio de email admin y
+ * cambio de email admin y
  * bootstrap del primer SUPER_ADMIN (acta 032, decisiones 5/6/7).
  */
 @Path("/admin/usuarios")
@@ -138,7 +138,7 @@ public class UsuarioAdminResource {
 
     private static void validarPaginacion(int page, int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > PAGE_SIZE_MAX) {
             throw new ProblemaException(

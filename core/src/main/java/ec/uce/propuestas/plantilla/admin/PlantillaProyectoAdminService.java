@@ -57,7 +57,7 @@ public class PlantillaProyectoAdminService {
         }
         if (nombrePresente) {
             if (nombre == null || nombre.isBlank()) {
-                throw ProblemaException.validacion("nombre-requerido");
+                throw ProblemaException.validacion("El nombre es obligatorio");
             }
             if (nombre.trim().length() > 200) {
                 throw ProblemaException.validacion("nombre excede 200 caracteres");

@@ -47,7 +47,9 @@ class ExportPostFlowIT {
         assertEquals(7, operation.version());
         String firstUrl = first.jsonPath().getString("downloadUrl");
         assertTrue(firstUrl.startsWith("/api/v1/documentos/descargas/"));
-        assertFalse(firstUrl.contains("s3"));
+        // Solo la ruta de Core con el ticket (base64url): nada del almacenamiento. Buscar «s3» en el
+        // texto fallaba al azar cuando el ticket aleatorio contenía esas dos letras.
+        assertTrue(firstUrl.matches("/api/v1/documentos/descargas/[A-Za-z0-9_-]+"), firstUrl);
         assertEquals("application/pdf", first.jsonPath().getString("mediaType"));
         assertEquals(CHECKSUM, first.jsonPath().getString("sha256"));
         assertEquals(10, first.jsonPath().getInt("sizeBytes"));
@@ -65,6 +67,33 @@ class ExportPostFlowIT {
                         .statusCode());
         verify(uploads, times(1)).upload(any(ExportUploadV1.class));
         verify(uploads, never()).reconcile(any(ExportUploadV1.class));
+    }
+
+    @Test
+    void sameKeyAfterExpiryIsAClearConflictAndANewKeyExportsAgain() throws Exception {
+        var f = PresupuestoExportFixture.fixture(ds, mailbox, true);
+        when(uploads.upload(any(ExportUploadV1.class))).thenAnswer(inv -> stored(inv.getArgument(0)));
+        String path = f.path() + "/exportaciones";
+        Response first = post(f.token(), path, KEY, "{\"formato\":\"pdf\"}");
+        assertEquals(200, first.statusCode(), first.asString());
+        try (var db = ds.getConnection();
+                var expire = db.prepareStatement("UPDATE documento_exportacion"
+                        + " SET uploaded_at = now() - INTERVAL '24 hours' WHERE operation_id = ?")) {
+            expire.setObject(1, UUID.fromString(first.jsonPath().getString("operationId")));
+            assertEquals(1, expire.executeUpdate());
+        }
+        Response expired = post(f.token(), path, KEY, "{\"formato\":\"pdf\"}");
+        assertEquals(409, expired.statusCode(), expired.asString());
+        assertEquals("exportacion-expirada", expired.jsonPath().getString("codigo"));
+        assertFalse(expired.asString().contains("/documentos/descargas/"));
+        assertEquals(
+                404,
+                given().get(first.jsonPath().getString("downloadUrl")).statusCode(),
+                "el ticket previo tampoco entrega el archivo vencido");
+        verify(uploads, times(1)).upload(any(ExportUploadV1.class));
+        Response renewed = post(f.token(), path, "01900000-0000-7000-8000-000000000078", "{\"formato\":\"pdf\"}");
+        assertEquals(200, renewed.statusCode(), renewed.asString());
+        verify(uploads, times(2)).upload(any(ExportUploadV1.class));
     }
 
     @Test
@@ -158,7 +187,8 @@ class ExportPostFlowIT {
         when(uploads.upload(any(ExportUploadV1.class))).thenThrow(new UploadUncertainException("lost response"));
         when(uploads.reconcile(any(ExportUploadV1.class))).thenThrow(new UploadUncertainException("head unavailable"));
         Response failed = post(f.token(), f.path() + "/exportaciones", KEY, "{\"formato\":\"pdf\"}");
-        assertTrue(failed.statusCode() >= 500, failed.asString());
+        assertEquals(503, failed.statusCode(), failed.asString());
+        assertEquals("documentos-no-disponible", failed.jsonPath().getString("codigo"));
         assertFalse(failed.asString().contains("/documentos/descargas/"));
         assertEquals(
                 409,

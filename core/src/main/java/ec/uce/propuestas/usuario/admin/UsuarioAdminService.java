@@ -157,6 +157,9 @@ public class UsuarioAdminService {
         Usuario u = usuarioRepo
                 .findByPublicId(publicId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Usuario no encontrado"));
+        if (rol != Rol.SUPER_ADMIN || !activo) {
+            exigirOtroAdministrador(u);
+        }
         u.nombre = nombre;
         u.rol = rol;
         u.activo = activo;
@@ -173,6 +176,7 @@ public class UsuarioAdminService {
                 .findByPublicId(publicId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Usuario no encontrado"));
         if (u.activo) {
+            exigirOtroAdministrador(u);
             u.activo = false;
             Map<String, Object> detalle = new LinkedHashMap<>();
             detalle.put("origen", "admin");
@@ -205,15 +209,15 @@ public class UsuarioAdminService {
      * {@link ProblemaException} 409 con código
      * {@code usuario-con-proyectos-impedido} (decisión 20 del acta 032).
      *
-     * <p>Decisiones diferidas explícitamente a I-12 (no se codifican aquí):
-     * self-delete, last-active SUPER_ADMIN, cambio de email admin y
-     * bootstrap del primer SUPER_ADMIN.
+     * <p>El último SUPER_ADMIN activo no puede eliminarse
+     * ({@link #exigirOtroAdministrador}).
      */
     @Transactional
     public void eliminar(UUID publicId) {
         Usuario u = usuarioRepo
                 .findByPublicId(publicId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Usuario no encontrado"));
+        exigirOtroAdministrador(u);
         try {
             usuarioRepo.delete(u);
             usuarioRepo.flush();
@@ -223,6 +227,15 @@ public class UsuarioAdminService {
                         "usuario-con-proyectos-impedido", "El usuario tiene proyectos propios y no puede eliminarse");
             }
             throw ex;
+        }
+    }
+
+    /** 409 si la operación dejaría el sistema sin ningún administrador que pueda entrar. */
+    private void exigirOtroAdministrador(Usuario u) {
+        if (usuarioRepo.esUltimoAdministradorActivo(u.id)) {
+            throw ProblemaException.conflicto(
+                    "ultimo-administrador",
+                    "Es el último administrador activo: nombre a otro administrador antes de hacer este cambio");
         }
     }
 

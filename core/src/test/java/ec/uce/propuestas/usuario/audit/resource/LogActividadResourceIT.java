@@ -185,20 +185,20 @@ class LogActividadResourceIT {
                 .get("/api/v1/admin/logs")
                 .then()
                 .statusCode(400)
-                .body("mensaje", equalTo("tamano-pagina-invalido"));
+                .body("mensaje", equalTo("El parámetro size debe estar entre 1 y 200"));
         given().header("Authorization", "Bearer " + token)
                 .queryParam("evento", "a".repeat(61))
                 .get("/api/v1/admin/logs")
                 .then()
                 .statusCode(400)
-                .body("mensaje", equalTo("evento-largo"));
+                .body("mensaje", equalTo("El evento no puede exceder 60 caracteres"));
         given().header("Authorization", "Bearer " + token)
                 .queryParam("desde", "2026-09-09T00:00:00Z")
                 .queryParam("hasta", "2026-09-08T00:00:00Z")
                 .get("/api/v1/admin/logs")
                 .then()
                 .statusCode(400)
-                .body("mensaje", equalTo("rango-fechas-invalido"));
+                .body("mensaje", equalTo("La fecha desde no puede ser posterior a la fecha hasta"));
     }
 
     private String registrarSuperAdmin(String email) {
@@ -262,4 +262,21 @@ class LogActividadResourceIT {
     }
 
     private record Actor(Long id, UUID publicId) {}
+
+    @Test
+    void los_filtros_invalidos_explican_el_motivo_en_espanol() {
+        String token = registrarSuperAdmin("logs-mensajes@ex.com");
+        Map.<String, Map.Entry<String, Object>>of(
+                        "El parámetro page no puede ser negativo", Map.entry("page", -1),
+                        "El evento solo admite minúsculas, números, puntos, guiones y guiones bajos",
+                                Map.entry("evento", "inseguro<<"),
+                        "Fecha inválida: use el formato 2026-01-31T00:00:00Z", Map.entry("desde", "ayer"))
+                .forEach((mensaje, filtro) -> given().header("Authorization", "Bearer " + token)
+                        .queryParam(filtro.getKey(), filtro.getValue())
+                        .get("/api/v1/admin/logs")
+                        .then()
+                        .statusCode(400)
+                        .body("codigo", equalTo("validacion"))
+                        .body("mensaje", equalTo(mensaje)));
+    }
 }

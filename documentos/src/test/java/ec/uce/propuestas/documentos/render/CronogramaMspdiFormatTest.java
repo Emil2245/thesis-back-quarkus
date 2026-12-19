@@ -3,6 +3,7 @@ package ec.uce.propuestas.documentos.render;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1;
@@ -153,9 +154,12 @@ class CronogramaMspdiFormatTest {
             String startText = start.getTextContent();
             // xsd:dateTime con o sin zona — el writer emite 'Z' (UTC) por lo que
             // basta verificar que empieza con la fecha del proyecto.
-            assertTrue(
-                    startText.startsWith("2026-01-01T"),
-                    "StartDate del proyecto (comienza con 2026-01-01T): " + startText);
+            // La primera tarea arranca en el período 1, es decir, en la fecha de inicio del proyecto.
+            if (i == 0) {
+                assertTrue(
+                        startText.startsWith("2026-01-01T"),
+                        "StartDate del proyecto (comienza con 2026-01-01T): " + startText);
+            }
             encontroStart = true;
         }
         assertTrue(encontroStart, "al menos un Task con Start");
@@ -318,6 +322,33 @@ class CronogramaMspdiFormatTest {
         } finally {
             xsdStream.close();
         }
+    }
+
+    @Test
+    void TC_P37_50_mspdi_fechas_y_duracion_desde_periodos_activos_sin_avance_real() throws Exception {
+        Document doc = parsearXxeSafe(CronogramaMspdiRenderer.renderizar(proyeccionBase()));
+        // Inicio jueves 2026-01-01, semanas: R1 en 1–2 y R2 en 3–4, diez días laborables cada uno.
+        String[][] esperado = {
+            {"2026-01-01T00:00:00Z", "2026-01-15T00:00:00Z", "PT80H0M0S"},
+            {"2026-01-15T00:00:00Z", "2026-01-29T00:00:00Z", "PT80H0M0S"}
+        };
+        var tareas = doc.getElementsByTagNameNS(NAMESPACE_2007, "Task");
+        assertEquals(2, tareas.getLength());
+        for (int i = 0; i < 2; i++) {
+            var t = tareas.item(i);
+            assertEquals(esperado[i][0], buscarHijo(t, "Start").getTextContent(), "Start de la tarea " + i);
+            assertEquals(esperado[i][1], buscarHijo(t, "Finish").getTextContent(), "Finish de la tarea " + i);
+            assertEquals(esperado[i][2], buscarHijo(t, "Duration").getTextContent(), "Duration de la tarea " + i);
+            assertEquals("0", buscarHijo(t, "PercentComplete").getTextContent(), "planificación sin avance real");
+            assertEquals("0", buscarHijo(t, "ActualCost").getTextContent());
+            assertNull(buscarHijo(t, "ActualStart"), "sin inicio real");
+        }
+        var project = doc.getElementsByTagNameNS(NAMESPACE_2007, "Project").item(0);
+        assertEquals("2026-01-29T00:00:00Z", buscarHijo(project, "FinishDate").getTextContent());
+        assertEquals(
+                java.time.LocalDate.parse("2026-02-28"),
+                CronogramaMspdiRenderer.inicioPeriodo(java.time.LocalDate.parse("2026-01-31"), "MES", 2),
+                "los meses son de calendario");
     }
 
     private static Document parsearXxeSafe(byte[] bytes) throws Exception {

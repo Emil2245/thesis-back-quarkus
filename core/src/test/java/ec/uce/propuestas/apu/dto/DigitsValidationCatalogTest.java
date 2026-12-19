@@ -12,7 +12,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * TDD T4 — Catálogo cerrado de {@code @Digits(integer=8, fraction=2)}.
+ * TDD T4 — Catálogo cerrado de {@code @Digits}: 8 enteros y, en la creación
+ * manual, 2 decimales. Las ediciones aceptan 6 en el DTO porque pueden devolver un
+ * precio importado sin cambios; {@code ReglaPrecio} limita a 2 los nuevos.
  *
  * <p>Verifica que cada campo del catálogo cerrado lleva la anotación y
  * que campos no monetarios (cantidad, rendimiento, porcentajes) NO la llevan.
@@ -29,19 +31,20 @@ class DigitsValidationCatalogTest {
      * Catálogo cerrado. Cada tupla: (Clase DTO record, nombre del campo
      * anotado, descripción textual).
      */
-    private record CatalogEntry(Class<?> recordType, String fieldName, String descripcion) {}
+    private record CatalogEntry(Class<?> recordType, String fieldName, int decimales, String descripcion) {}
 
     private static final List<CatalogEntry> CATALOG = List.of(
-            new CatalogEntry(ApuDetallePatchRequest.class, "precioOverride", "ApuDetallePatchRequest.precioOverride"),
-            new CatalogEntry(InsumoCrearRequest.class, "precioUnitario", "InsumoCrearRequest.precioUnitario"),
-            new CatalogEntry(InsumoEditarRequest.class, "precioUnitario", "InsumoEditarRequest.precioUnitario"));
+            new CatalogEntry(
+                    ApuDetallePatchRequest.class, "precioOverride", 6, "ApuDetallePatchRequest.precioOverride"),
+            new CatalogEntry(InsumoCrearRequest.class, "precioUnitario", 2, "InsumoCrearRequest.precioUnitario"),
+            new CatalogEntry(InsumoEditarRequest.class, "precioUnitario", 6, "InsumoEditarRequest.precioUnitario"));
 
     @Test
-    void catalog_fields_have_digits_integer_8_fraction_2() throws Exception {
+    void catalog_fields_have_digits_integer_8_and_expected_fraction() throws Exception {
         for (CatalogEntry entry : CATALOG) {
             Digits d = findDigitsOnRecordComponent(entry.recordType(), entry.fieldName());
             assertEquals(8, d.integer(), entry.descripcion() + " @Digits.integer");
-            assertEquals(2, d.fraction(), entry.descripcion() + " @Digits.fraction");
+            assertEquals(entry.decimales(), d.fraction(), entry.descripcion() + " @Digits.fraction");
         }
     }
 

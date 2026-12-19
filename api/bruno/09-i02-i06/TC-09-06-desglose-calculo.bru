@@ -30,11 +30,11 @@ tests {
     expect(res.body.secciones[3].tipo).to.equal("TRANSPORTE");
   });
 
-  test("Parámetros efectivos presentes (hm, ciDefault, ciAplicado, descuento)", function() {
+  test("Parámetros efectivos presentes (hm, ciDefault, ciAplicado; descuento retirado)", function() {
     expect(res.body.parametros).to.have.property("hm");
     expect(res.body.parametros).to.have.property("ciDefault");
     expect(res.body.parametros).to.have.property("ciAplicado");
-    expect(res.body.parametros).to.have.property("descuento");
+    expect(res.body.parametros).to.not.have.property("descuento");
   });
 
   test("Resultados a precisión natural — el motor no aplica redondeo intermedio", function() {
@@ -55,10 +55,10 @@ tests {
     expect(seccion).to.have.property("resultado");
   });
 
-  test("Resumen con cd / cdAjustado / ci / ct", function() {
+  test("Resumen con cd / ci / ct; cdAjustado retirado", function() {
     expect(res.body.resumen).to.have.property("cd");
-    expect(res.body.resumen).to.have.property("cdAjustado");
-    expect(res.body.resumen).to.have.property("operacionCdAjustado");
+    expect(res.body.resumen).to.not.have.property("cdAjustado");
+    expect(res.body.resumen).to.not.have.property("operacionCdAjustado");
     expect(res.body.resumen).to.have.property("ci");
     expect(res.body.resumen).to.have.property("ct");
   });

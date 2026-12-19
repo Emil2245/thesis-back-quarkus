@@ -4,10 +4,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record ValorReferenciaRequest(
-        @NotBlank(message = "valor-requerido") @Size(max = 100)
+        @NotBlank(message = "El valor es obligatorio") @Size(max = 100)
         String valor,
 
-        @NotBlank(message = "descripcion-requerida") String descripcion,
+        @NotBlank(message = "La descripción es obligatoria") String descripcion,
 
-        @NotBlank(message = "fuente-requerida") @Size(max = 200)
+        @NotBlank(message = "La fuente es obligatoria") @Size(max = 200)
         String fuente) {}

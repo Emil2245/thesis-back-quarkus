@@ -2,6 +2,7 @@ package ec.uce.propuestas.insumo.resource;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.http.ContentType.JSON;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -12,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ec.uce.propuestas.support.AuthSupport;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -647,5 +649,85 @@ class InsumoResourceIT {
                 .then()
                 .statusCode(404)
                 .body("codigo", equalTo("no-encontrado"));
+    }
+
+    // =====================================================================
+    // Selector multi-fuente: combinada / soloCentrales / soloLocales
+    // =====================================================================
+
+    private void sembrarCentral(String nombre, String... codigos) throws Exception {
+        try (Connection con = ds.getConnection();
+                PreparedStatement base = con.prepareStatement(
+                        "INSERT INTO base_insumos (nombre, tipo, archivada) VALUES (?, 'CENTRAL', FALSE) RETURNING id")) {
+            base.setString(1, nombre);
+            long baseId;
+            try (ResultSet rs = base.executeQuery()) {
+                rs.next();
+                baseId = rs.getLong(1);
+            }
+            for (String codigo : codigos) {
+                try (PreparedStatement ins = con.prepareStatement(
+                        "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
+                                + "VALUES (?, ?, 'MATERIAL', 'Cemento central', 'kg', 1.000000)")) {
+                    ins.setLong(1, baseId);
+                    ins.setString(2, codigo);
+                    ins.executeUpdate();
+                }
+            }
+        }
+    }
+
+    private ValidatableResponse selector(String token, String proyecto, String query) {
+        return given().header("Authorization", "Bearer " + token)
+                .when()
+                .get("/api/v1/proyectos/" + proyecto + "/insumos/selector" + query)
+                .then();
+    }
+
+    @Test
+    void TC_P16_selector_filtra_por_fuente_combinada_central_y_local() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "selector-fuente@ex.com");
+        String proyecto = crearProyecto(token);
+        sembrarCentral("Base IESS selector", "C-001", "C-002");
+        crearInsumo(token, proyecto, "L-002", "MATERIAL", "Cemento local", "kg", 2.0);
+        crearInsumo(token, proyecto, "L-001", "MATERIAL", "Arena local", "m3", 3.0);
+
+        // Sin parámetros: combinada, ordenada por código (compatibilidad hacia atrás).
+        selector(token, proyecto, "")
+                .statusCode(200)
+                .body("total", is(4))
+                .body("items.codigo", contains("C-001", "C-002", "L-001", "L-002"));
+
+        selector(token, proyecto, "?soloCentrales=true")
+                .statusCode(200)
+                .body("total", is(2))
+                .body("items.codigo", contains("C-001", "C-002"))
+                .body("items.fuente", contains("CENTRAL", "CENTRAL"));
+
+        selector(token, proyecto, "?soloLocales=true")
+                .statusCode(200)
+                .body("total", is(2))
+                .body("items.codigo", contains("L-001", "L-002"))
+                .body("items.fuente", contains("PROYECTO", "PROYECTO"));
+
+        // Búsqueda por texto y paginación quedan dentro de la base local.
+        selector(token, proyecto, "?soloLocales=true&q=cemento")
+                .statusCode(200)
+                .body("total", is(1))
+                .body("items.codigo", contains("L-002"));
+        selector(token, proyecto, "?soloLocales=true&page=1&size=1")
+                .statusCode(200)
+                .body("total", is(2))
+                .body("items.codigo", contains("L-002"));
+    }
+
+    @Test
+    void TC_P16_selector_soloCentrales_y_soloLocales_a_la_vez_devuelve_400() {
+        String token = AuthSupport.registrarConToken(mailbox, "selector-400@ex.com");
+        String proyecto = crearProyecto(token);
+
+        selector(token, proyecto, "?soloCentrales=true&soloLocales=true")
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"));
     }
 }

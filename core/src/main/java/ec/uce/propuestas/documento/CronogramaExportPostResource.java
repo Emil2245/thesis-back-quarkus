@@ -106,7 +106,15 @@ public class CronogramaExportPostResource {
             try {
                 stored = uploads.upload(upload);
             } catch (DocumentosExportClient.UploadUncertainException uncertain) {
-                stored = uploads.reconcile(upload);
+                try {
+                    stored = uploads.reconcile(upload);
+                } catch (DocumentosExportClient.UploadUncertainException unavailable) {
+                    // Igual que ExportPostResource: Documentos o el almacenamiento no responden.
+                    throw new ProblemaException(
+                            503,
+                            "documentos-no-disponible",
+                            "El servicio de documentos no está disponible. Intente de nuevo en unos minutos");
+                }
             }
             reservations.confirmUpload(
                     caller,

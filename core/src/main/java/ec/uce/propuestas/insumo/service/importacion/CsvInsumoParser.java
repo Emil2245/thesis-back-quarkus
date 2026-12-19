@@ -3,7 +3,10 @@ package ec.uce.propuestas.insumo.service.importacion;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,7 +31,9 @@ public final class CsvInsumoParser {
     private static final CSVFormat FORMAT =
             CSVFormat.DEFAULT.builder().setIgnoreEmptyLines(true).setTrim(true).build();
 
+    private static final int CODIGO_MAX = 50;
     private static final int UNIDAD_MAX = 10;
+    private static final int PRECIO_ENTEROS_MAX = 8;
 
     private CsvInsumoParser() {}
 
@@ -40,7 +45,15 @@ public final class CsvInsumoParser {
         if (csv == null || csv.length == 0) {
             throw new IllegalArgumentException("El archivo está vacío");
         }
-        String contenido = new String(csv, StandardCharsets.UTF_8);
+        String contenido;
+        try {
+            contenido = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(ByteBuffer.wrap(csv))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("El archivo no está en UTF-8: guárdelo como «CSV UTF-8»");
+        }
         List<FilaInsumo> filas = new ArrayList<>();
         Set<String> vistos = new HashSet<>();
         try (CSVParser parser = FORMAT.parse(new StringReader(contenido))) {
@@ -58,8 +71,8 @@ public final class CsvInsumoParser {
                         celda(r, cols, "precio"),
                         vistos));
             }
-        } catch (IOException | IllegalStateException e) {
-            throw new IllegalArgumentException("Archivo ilegible o columnas incorrectas: " + e.getMessage());
+        } catch (IOException | UncheckedIOException | IllegalStateException e) {
+            throw new IllegalArgumentException("El archivo no es un CSV válido: revise las comillas sin cerrar");
         }
         if (filas.isEmpty()) {
             throw new IllegalArgumentException("El archivo no contiene filas de datos");
@@ -111,6 +124,9 @@ public final class CsvInsumoParser {
         if (isBlank(codigo)) {
             return FilaInsumo.error("codigo", "Código requerido");
         }
+        if (codigo.length() > CODIGO_MAX) {
+            return FilaInsumo.error("codigo", "Código excede " + CODIGO_MAX + " caracteres");
+        }
         if (isBlank(descripcion)) {
             return FilaInsumo.error("descripcion", "Descripción requerida");
         }
@@ -132,6 +148,9 @@ public final class CsvInsumoParser {
         }
         if (precioDec.compareTo(BigDecimal.ZERO) <= 0) {
             return FilaInsumo.error("precio", "Precio debe ser mayor a 0");
+        }
+        if ((long) precioDec.precision() - precioDec.scale() > PRECIO_ENTEROS_MAX) {
+            return FilaInsumo.error("precio", "Precio excede " + PRECIO_ENTEROS_MAX + " dígitos enteros");
         }
         String unidadFinal;
         if (TipoInsumo.esUnidadFijaH(tipo)) {

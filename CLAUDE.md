@@ -119,7 +119,9 @@ intermedios; las 3 dp visibles son formato). Plan 015 retiró el descuento por A
 existen y la aritmética es `CI = CD × %CI`, `CT = CD + CI`. `@Digits` solo en los campos
 monetarios de DTO del catálogo cerrado (`ApuDetallePatchRequest.precioOverride`,
 `InsumoCrearRequest.precioUnitario`, `InsumoEditarRequest.precioUnitario`); nunca en
-campos de entidad, cantidades, rendimientos ni porcentajes.
+campos de entidad, cantidades, rendimientos ni porcentajes. Un precio escrito a mano admite
+2 decimales; el CSV conserva 6, y al editar se acepta un precio guardado con más de 2 solo si
+no cambia (`common/ReglaPrecio`).
 
 **Baseline del motor:** **45 tests = 42 verdes + 2 rojos aceptados** (GM-19 `-$6.95`,
 GM-20 cap. 1 `-$0.84`; Plan 014, causa sin diagnosticar) **+ 1 omitido** (GM-24
@@ -133,8 +135,9 @@ del usuario: un único example workbook, sin auditorías exhaustivas per-rubro.
 | Módulo / paquete (`ec.uce.propuestas.…`) | Planes | Invariantes vigentes |
 |---|---|---|
 | `recalculo` | 020 | Interfaz `recalcular(Alcance)` con `Alcance = Version \| Apu \| Insumo` (sealed). `Motor` se invoca **estáticamente, nunca por CDI**. `VersionSnapshotBuilder` queda en `recalculo/internal` (no es seam). Cada mutación de presupuesto cierra con `recalcular(new Alcance.Version(id))` tras `flush()`. |
-| `presupuesto` (`dto`, `resource`, `service`) | 021–025 | `ProyectoService.crear` auto-crea `presupuesto(version=1, es_vigente=true)` en la misma transacción. Capítulos: numeración jerárquica en backend, renumeración atómica en dos pasadas (aparcar con prefijo `~<id>` + `flush()`, luego asignar) por `UNIQUE (presupuesto_id, item)`. Rubros: D-09, cantidad > 0. `totalGeneral` sale de `presupuesto.total` (incluye CI y rounding de frontera). Versionado: deep copy transaccional con UUIDv7 frescos, lock pesimista de la fila `proyecto`, índice único parcial `ux_presupuesto_vigente`; la vigente no se elimina (409 `version-vigente-protegida`). Validación P-32 sin entidad JPA `Actividad`/`Cronograma` (SQL nativo acotado). |
+| `presupuesto` (`dto`, `resource`, `service`) | 021–025 | `ProyectoService.crear` auto-crea `presupuesto(version=1, es_vigente=true)` en la misma transacción. Capítulos: numeración jerárquica en backend, renumeración atómica en dos pasadas (aparcar con prefijo `~<id>` + `flush()`, luego asignar) por `UNIQUE (presupuesto_id, item)`. Rubros: D-09, cantidad > 0. `totalGeneral` sale de `presupuesto.total` (incluye CI y rounding de frontera). Resumen P-30: `costoIndirecto` es línea propia y `Σ porComponente + costoIndirecto == totalGeneral`. Versionado: deep copy transaccional con UUIDv7 frescos, lock pesimista de la fila `proyecto`, índice único parcial `ux_presupuesto_vigente`; la vigente no se elimina (409 `version-vigente-protegida`). Validación P-32 sin entidad JPA `Actividad`/`Cronograma` (SQL nativo acotado). |
 | `cronograma` | 026–031 | Configuración, actividades/segmentos, vistas y curva S; preflight P-37 antes de exportar. |
+| `usuario.auth` | 004 | `CuentasSembradas` reemplaza al arrancar las claves públicas de V004 (`SEED_*_PASSWORD`) o, en prod, desactiva la cuenta. Login y refresh de una cuenta inactiva → 403 `cuenta-desactivada`. |
 | `usuario.audit` | 033, 038, 039 | `LogActividadService.emitir` es `@Transactional(MANDATORY)`; el evento D-13 se emite **solo tras éxito** y dentro de la transacción de la operación; catálogo cerrado `EventoLogActividad`; sin PII, BIGINT ni secretos en `detalle`. `proyecto.duplicado` sigue sin productor (P-09 no existe). |
 | `usuario.admin`, `plantilla.admin`, `proyecto.admin`, bases centrales | 034–037 | Todo bajo `@RolesAllowed("SUPER_ADMIN")`. Invitación: token 72 h (`TokenService`) y contraseña temporal descartada tras hashear; borrar usuario con proyectos → 409 `usuario-con-proyectos-impedido`. `GET/PUT /proyectos/parametros-sistema` cambia solo proyectos nuevos (`parametros_proyecto` se materializa al crear). |
 | `insumo`, `plantilla`, `apu` (búsqueda y bases) | 041–044 | Orden natural de `item` (no `ORDER BY item` de SQL); bases PERSONAL y plantillas de proyecto SISTEMA. |
@@ -147,7 +150,9 @@ nunca sale en DTOs); errores canónicos `validacion` / `no-encontrado` / `confli
 *gateways* de render y los *writers* XLSX/PDF/MSPDI de Core ya no existen (sin POI/OpenPDF
 en Core). La única descarga es `POST /documentos/{documento}/{id}/exportaciones` (captura
 en Core → render y subida privada en Documentos → ticket de Core); `documento.exportado`
-lo emite `ExportReservationService.finalizeAudit`/`finalizeCronogramaAudit`.
+lo emite `ExportReservationService.finalizeAudit`/`finalizeCronogramaAudit`. Core no borra
+objetos: deja de entregarlos a las 24 h y el borrado físico es una regla de vencimiento del
+almacenamiento (ver `README.md`).
 
 **Regla de modificación del Motor (Plan 014, 2026-08-28):**
 - **`Motor.calcularApu()` y `internal/CalculadorFila.java`:** el guard "do
@@ -196,7 +201,6 @@ siguiendo el patrón de `plans/006`. Cada cambio debe:
 ./gradlew :documentos:test                                # independent service
 ./gradlew --console=plain :core:quarkusDev                 # Core live reload
 ./gradlew --console=plain :documentos:quarkusDev           # Documentos
-./gradlew :core:build -Dquarkus.native.enabled=true -Dquarkus.native.container-build=true
 ```
 
 Expected motor test count (post-Plan 015, 2026-09-01): **45 tests totales**
@@ -235,10 +239,10 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
   @GeneratedValue(strategy = GenerationType.IDENTITY)` to map to Postgres
   `BIGINT GENERATED ALWAYS AS IDENTITY`. **Do not use `PanacheEntity`** —
   its default sequence-based ID does not match the schema and startup
-  fails under `hibernate-orm.database.generation: validate`.
+  fails under `hibernate-orm.schema-management.strategy: validate`.
 - **Migrations**: `V{NNN}__{snake}.sql`. Never edit an applied migration;
   add a new one.
-- **Secrets**: Core development keys are local under `.secrets/jwt/`; test
+- **Secrets**: Core development keys are local under `core/.secrets/jwt/`; test
   fixtures are under `core/src/test/resources/jwt/`. Ignored legacy keys in
   `src/main/resources/META-INF/resources/` are not part of either module and
   must not be moved or committed. Never commit production keys. `.env.example`
@@ -264,29 +268,28 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
   `quarkus.datasource.jdbc.url` under `%dev:` and `%prod:` only. Leaving
   it at global level, even as an env-var default, deactivates Dev
   Services for `%test`.
-- **JWT key location must be `META-INF/resources/privateKey.pem`** in
-  YAML, not bare `privateKey.pem`. The bare form fails with
-  `MalformedURLException` at runtime.
+- **JWT key locations need a scheme**: `file:…` (dev, prod) or `classpath:…`
+  (tests). A bare `privateKey.pem` fails with `MalformedURLException` at runtime.
 - **`PanacheEntity` extends fails schema `validate`.** Always
   `PanacheEntityBase` + `@GeneratedValue(IDENTITY)`.
 - **The IESS insumos CSV has no `codigo` column** and empty `unidad` on
   MO/EQ rows. Current V003 seed generates synthetic codes and
   substitutes `'h'` per schema CHECK. If real vendor codes matter,
-  source upstream and write `V004__reseed_insumos.sql`.
+  source upstream and write a new migration.
 - **The EMELNORTE APU fixture has empty `secciones` and null `codigo`**
   — GM-24 is `@Disabled` for this reason. Not a code fix.
 - **Workbook `precioUnitario` is 2dp rounded, `precioTotal` is
   `cantidad × precioUnitario_2dp`.** Motor computes at 6dp. This is the
   GM-19/20 open question. Do not "fix" by adding tolerance.
-- **A local Windows Postgres on :5432 shadows Dev Services** in dev mode
-  (not in tests — tests use container URL directly). If `quarkus:dev`
-  fails with auth errors, either stop the local service or set the DB
-  env vars to match it.
+- **`quarkusDev` has no Dev Services** (`%dev` fixes `jdbc.url`, default
+  `localhost:5432`) and runs inside the module: it reads `core/.env` and
+  `core/.secrets/`, not the repo root ones. Without keys, login answers 500.
+  Setup in `README.md`.
 - **`gradlew` sometimes ships without the executable bit** — `chmod +x gradlew`
   if `./gradlew` says "permission denied" on WSL/macOS.
-- **Gradle outputs to `build/`, not `target/`** — the fast-jar lives at
-  `build/quarkus-app/quarkus-run.jar` and the native binary at `build/*-runner`.
-  Dockerfiles and `.dockerignore` already point at `build/`.
+- **Gradle outputs to `build/`, not `target/`** — the fast-jars live at
+  `{core,documentos}/build/quarkus-app/quarkus-run.jar`. The build context of both
+  Dockerfiles is the repo root.
 
 ## What NOT to do
 
@@ -297,7 +300,7 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
 - Do not use `double` or `float` in any file that participates in cost
   arithmetic.
 - Do not log tokens, passwords (raw or hashed), or PII (RNF-08).
-- Do not add dependencies to `build.gradle.kts` without a plan authorizing it.
+- Do not add dependencies to any `build.gradle.kts` without a plan authorizing it.
 - Do not run destructive git commands (`push --force`, `reset --hard`,
   `clean -fd`) without explicit user request.
 - Do not silently work around fixture bugs in `thesis-docs`. Report them

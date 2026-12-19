@@ -111,7 +111,9 @@ public class ProyectoService {
             throw ProblemaException.validacion("No se puede eliminar un proyecto FINALIZADO");
         }
         UUID eliminadoId = p.publicId;
-        proyectoRepository.delete(p);
+        if (!proyectoRepository.eliminarConContenido(p.id)) {
+            throw ProblemaException.noEncontrado("Proyecto no encontrado");
+        }
         logActividadService.emitir(usuarioId, EventoLogActividad.PROYECTO_ELIMINADO, "proyecto", eliminadoId, Map.of());
     }
 

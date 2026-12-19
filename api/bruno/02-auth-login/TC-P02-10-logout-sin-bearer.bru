@@ -21,7 +21,7 @@ body:json {
 }
 
 tests {
-  test("Status 401 Unauthorized", function() {
-    expect(res.status).to.equal(401);
+  test("Status 204: no exige acceso vigente ni revela si el token existía", function() {
+    expect(res.status).to.equal(204);
   });
 }

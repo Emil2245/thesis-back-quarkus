@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.quarkus.rest)
     implementation(libs.quarkus.rest.jackson)
     implementation(libs.quarkus.smallrye.health)
+    implementation(libs.quarkus.micrometer.registry.prometheus)
+    implementation(libs.quarkus.logging.json)
     implementation(libs.quarkus.smallrye.jwt)
     implementation(libs.quarkus.hibernate.validator)
     implementation(libs.quarkus.config.yaml)

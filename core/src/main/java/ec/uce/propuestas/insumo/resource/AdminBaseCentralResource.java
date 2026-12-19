@@ -15,7 +15,6 @@ import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.BaseInsumosService;
 import ec.uce.propuestas.insumo.service.ImportacionInsumoService;
 import ec.uce.propuestas.insumo.service.InsumoCrudService;
-import ec.uce.propuestas.insumo.service.importacion.CsvInsumoParser;
 import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import jakarta.annotation.security.RolesAllowed;
@@ -35,7 +34,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -232,12 +230,9 @@ public class AdminBaseCentralResource {
             throws IOException {
         UUID publicId = UuidV7.parse(id);
         BaseInsumos base = baseInsumosService.obtenerCentralPorPublicId(publicId);
-        if (form == null || form.archivo == null) {
-            throw ProblemaException.validacion("Archivo CSV requerido");
-        }
-        byte[] contenido = Files.readAllBytes(form.archivo.uploadedFile());
+        byte[] contenido = InsumoImportForm.leerArchivo(form);
         if (soloValidar) {
-            CsvInsumoParser.parse(contenido);
+            ImportacionInsumoService.leerFilas(contenido);
             return new ImportResultadoResponse(0, 0, 0, List.of());
         }
         ImportResultadoResponse response = importacionInsumoService.importarCsv(base.id, contenido);
@@ -256,7 +251,7 @@ public class AdminBaseCentralResource {
 
     private static void validarPaginacion(int page, int size) {
         if (page < 0) {
-            throw ProblemaException.validacion("pagina-invalida");
+            throw ProblemaException.validacion("El parámetro page no puede ser negativo");
         }
         if (size < 1 || size > PAGE_SIZE_MAX) {
             throw new ProblemaException(
