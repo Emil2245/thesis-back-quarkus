@@ -42,8 +42,8 @@ Do NOT invent English translations. The following terms are canonical:
 | `HM` / `herramienta menor` | minor tools row in EQUIPO section |
 | `base_insumos` | insumo catalog (CENTRAL or PROYECTO scope) |
 | `plantilla_apu` | APU template (SISTEMA or PERSONAL) |
-| `descuento` | **Retirado por APU** (Plan 015). Sobrevive solo como **FORMA 1** (mutación de las columnas base de los insumos elegibles copiados a la base PROYECTO; **MO exenta**, reversible, regulada por `parametros_sistema.rango_descuento_min/max`) y **FORMA 2** (edición atómica de un insumo ya PROYECTO). |
-| `FORMA 1` / `FORMA 2` | mutually exclusive — FORMA 1 = mutación de la base PROYECTO (`InsumoCrudService.editar` sobre base PROYECTO) con MO exenta; FORMA 2 = edición atómica de un insumo ya PROYECTO. Nunca “monto absoluto”. |
+| `descuento` | **Retirado por APU** (Plan 015). **FORMA 1** (descuento global: mutación de las columnas base de los insumos elegibles copiados a la base PROYECTO; MO exenta): **no implementada** — solo existen los parámetros `parametros_sistema.rango_descuento_min/max`; trabajo futuro. **FORMA 2** (edición atómica de un insumo ya PROYECTO): operativa. |
+| `FORMA 1` / `FORMA 2` | mutually exclusive — FORMA 1 = mutación global de la base PROYECTO con MO exenta (**no implementada**, trabajo futuro); FORMA 2 = edición atómica de un insumo ya PROYECTO (`InsumoCrudService.editar` sobre base PROYECTO). Nunca “monto absoluto”. |
 | `%CI` / `porcentaje_indirecto` | indirect-cost percentage |
 | `CD`, `CD_ajustado`, `CI`, `CT` | `CD` costo directo; `CI = CD × %CI` indirecto; `CT = CD + CI` total. `CD_ajustado` es solo sinónimo interno de `CD` (el campo `costoDirectoAjustado` y `cdAjustado` de `ApuCalculoResumen` se retiraron en Plan 015). |
 
@@ -91,7 +91,7 @@ Authoritative decisions. Do not restate. Look up when in doubt:
 | D-01 | Password ≥8 chars, ≥1 letter, ≥1 number. Email-verify token TTL **24h**. Reenvío cooldown **60s**. |
 | D-02 | JWT access token **60 min**. Refresh token **30 days** if "recordar sesión" true, else browser-session only. |
 | D-03 | Password change → revoke ALL refresh tokens. Email change → re-verify new email; account operable on old email until verified. |
-| D-08 | Auxiliar APU cannot be modified/deleted if referenced (RESTRICT). |
+| D-08 | Superada (N04 §2; no-links, Plan 014): un APU nunca referencia a otro. |
 | D-09 | Rubro ↔ APU is 1:1 per presupuesto version (UNIQUE constraint on `rubro.apu_id`). |
 | D-11 | Super-Admin invitation token TTL **72h**. Never temporary passwords. |
 | D-12 | Central `base_insumos` are ARCHIVED (`archivada=true`), never deleted. Only exception to the no-soft-delete rule. |
@@ -256,7 +256,7 @@ ruta, pendientes, cómo añadir un plan).
 1. Si un plan aplica, léelo completo. Los planes ejecutados se retiraron; su evidencia está
    en el código, las pruebas y el historial git.
 2. **No edites código de una forma que los planes vigentes no autoricen**: sigue un plan
-   existente o escribe uno nuevo (`plans/045-*.md`, numeración monótona).
+   existente o escribe uno nuevo (`plans/046-*.md`, numeración monótona).
 3. Al terminar, actualiza `plans/README.md`; toca este archivo solo si cambia un invariante.
 
 Los planes deben ser ejecutables por un modelo menos capaz: rutas, extractos de código,

@@ -1,8 +1,10 @@
 # 045 — Límite de intentos de inicio de sesión
 
-**Estado:** ABIERTO (anotado el 2026-12-19, tras el despliegue en OpenShift).
+**Estado:** DESCARTADO para la tesis (2026-12-19, decisión del autor: no es prioridad). Se conserva como
+trabajo futuro; no ejecutar sin una nueva decisión. Solo existe este documento: no hay código.
 **Origen:** `thesis-docs/plan/architecture/10-recorte-y-microservicios-k3d-openshift.md` §17
-(«Pendiente») y `11-plan-por-etapas-k3d.md` §3.2, que lo marcaba como «necesario antes de publicar».
+(«Pendiente») y `11-plan-por-etapas-k3d.md` §3.2, que lo marcaba como «necesario antes de publicar»;
+el doc 11 §3.2 ya lo marca como descartado.
 
 ## Contexto
 

@@ -1,5 +1,7 @@
 # Plan 02 — Módulo `insumo` (P-13…P-18)
 
+> **HISTÓRICO (2026-12-19):** guía de trabajo ya ejecutada; no describe el estado actual. El estado vigente está en `CLAUDE.md`, `plans/README.md` y en thesis-docs `plan/architecture/10-recorte-y-microservicios-k3d-openshift.md` y `11-plan-por-etapas-k3d.md`. FORMA 1 (descuento global) no está implementada (trabajo futuro).
+
 > **Nota (limpieza de documentación, 2026-11):** los documentos que este archivo cita por nombre (`docs/modulos/README.md`, `estado-actual.md`, `planes-para-estar-al-dia/`, `plans/015-…`, `docs/00-ESTADO-ACTUAL.md`) se retiraron; su contenido sigue en el historial git. Los hitos vigentes están en `CLAUDE.md` y `plans/README.md`.
 
 - Playbook auto-conductor. Implementa `docs/modulos/README.md`. No crea

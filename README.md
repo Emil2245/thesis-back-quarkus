@@ -1,4 +1,4 @@
-# propuestas-api
+# thesis-back-quarkus (Core + Documentos)
 
 Gradle multiproject with `:core` (API, PostgreSQL/Flyway, business rules),
 `:documentos` (independent service, no database: renders documents and stores them in a
@@ -221,16 +221,16 @@ Environment variables (see `.env.example`):
 
 ![CI](https://github.com/emil2245/thesis-back-quarkus/actions/workflows/ci.yml/badge.svg)
 
-Imagen OCI multi-stage (Gradle + Java 25 en el build, runtime UBI9 OpenJDK 25 (x86-64-v2; UBI10 exige x86-64-v3 y el clúster de laboratorio no lo soporta), usuario 185):
+Imagen OCI multi-stage (Gradle + Java 25 en el build, runtime UBI9 OpenJDK 25 (x86-64-v2: se mantiene por compatibilidad; UBI10 exige x86-64-v3, motivo histórico en el plan 031), usuario 185):
 
 ```bash
-podman build -f core/src/main/docker/Dockerfile -t propuestas-api:dev .
+podman build -f core/src/main/docker/Dockerfile -t propuestas-core:dev .
 podman build -f documentos/src/main/docker/Dockerfile -t propuestas-documentos:dev .
 scripts/gen-jwt-keys.sh /tmp/jwt && chmod 644 /tmp/jwt/*   # solo para pruebas locales
 podman run --rm --network host --read-only --tmpfs /tmp \
   -v /tmp/jwt:/etc/propuestas/jwt:ro,Z \
   -e DB_URL=jdbc:postgresql://localhost:5436/propuestas -e DB_USER=postgres -e DB_PASSWORD=postgres \
-  propuestas-api:dev
+  propuestas-core:dev
 ```
 
 Puertos en prod: Core `8080` (API, `/api/v1`), Documentos `8081` (interno) y, en ambos, `9000` (gestión: `/q/health/{live,ready,started}`, `/q/metrics`). Los dos escriben sus registros en JSON. Documentos publica además el timer `documentos_generacion_seconds`, con las etiquetas `documento`, `formato` y `resultado`; no incluye la subida a S3.

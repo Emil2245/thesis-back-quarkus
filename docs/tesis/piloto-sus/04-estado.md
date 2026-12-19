@@ -3,6 +3,7 @@
 **Corte:** 2026-09-09 · **Estado dual:** DONE técnico / piloto SUS 1–2 pendiente.
 
 - Implementación backend y cinco artefactos del piloto preparados; Plan 040 e I-11 técnico cerrados.
+  (Nota 2026-12-19: hoy se conservan cuatro — 00, 02, 03 y 04; `01-cuestionario-brooke-es.md` se retiró en `da6fd21` y sigue en el historial git.)
 - ☐ Piloto ejecutado con 1–2 participantes.
 - ☐ Puntajes o tiempos registrados.
 

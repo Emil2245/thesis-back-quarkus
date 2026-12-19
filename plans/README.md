@@ -16,7 +16,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`006-motor-consolidacion-fix.md`](006-motor-consolidacion-fix.md) | Plantilla de «plan de corrección del motor» (la cita `CLAUDE.md`). |
 | [`014-motor-precision-no-links.md`](014-motor-precision-no-links.md) | Regla de redondeo workbook-consistent y sus condiciones de parada. |
 | [`separar-en-microservicios/README.md`](separar-en-microservicios/README.md) | Decisiones y pendientes de la separación Core + Documentos. |
-| [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **ABIERTO**: `/auth/login` sin límite de intentos con la aplicación ya pública en OpenShift. |
+| [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **DESCARTADO** (2026-12-19): límite de intentos en `/auth/login`; queda como trabajo futuro, no se ejecuta. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -29,12 +29,13 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | 032–040 | Panel Super-Admin y log D-13 (I-11) | Técnicamente DONE; piloto SUS pendiente (`docs/tesis/piloto-sus/04-estado.md`). |
 | 041–044 | Usos de insumo, orden natural de `item`, bases personales y plantillas de proyecto | |
 | búsquedas de plantilla 001–005 | FTS paginada, seed de plantillas, aplicación en lote, APU manual | Contrato en `07-api-contract.md`. |
-| `separar-en-microservicios` 01–05 | Core + Documentos, POST + ticket | Verificado en local; los GET de bytes están retirados. |
+| `separar-en-microservicios` 01–05 | Core + Documentos, POST + ticket | Desplegado y probado en k3d (E0–E7) y en OpenShift Developer Sandbox (2026-12-19); los GET de bytes están retirados. |
 
 ## Pendientes
 
 - I-12 aún no está planificada.
-- **045 — límite de intentos de inicio de sesión** (abierto 2026-12-19): ver el plan.
+- ~~**045 — límite de intentos de inicio de sesión**~~ **Descartado (2026-12-19):** trabajo futuro;
+  se conserva el plan, sin código.
 - Piloto SUS 1–2 sin ejecutar (sin participantes): `docs/tesis/piloto-sus/`.
 - Pendientes de la separación en microservicios: ver `separar-en-microservicios/README.md`.
 - ~~`PlantillaProyectoService` ordena por `item` en SQL (orden lexicográfico).~~ **Hecho
