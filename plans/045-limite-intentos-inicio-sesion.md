@@ -1,6 +1,10 @@
 # 045 — Límite de intentos de inicio de sesión
 
-**Estado:** ABIERTO (anotado el 2026-12-19, tras el despliegue en OpenShift).
+**Estado:** HECHO (2026-12-19). Implementado con la propuesta tal cual (5 fallos en 15 min bloquean
+15 min, por correo, sin contador por IP): `LimiteIntentosService`, migración `V027`, configurable con
+`AUTH_LOGIN_MAX_FALLOS`, `AUTH_LOGIN_VENTANA` y `AUTH_LOGIN_BLOQUEO`. Pruebas: `LimiteIntentosIT` (7).
+Suite completa: 1098 pruebas, 0 fallos. Verificado en OpenShift con 2 réplicas de Core: 401 ×5 y luego
+429 con `Retry-After`.
 **Origen:** `thesis-docs/plan/architecture/10-recorte-y-microservicios-k3d-openshift.md` §17
 («Pendiente») y `11-plan-por-etapas-k3d.md` §3.2, que lo marcaba como «necesario antes de publicar».
 
@@ -21,7 +25,7 @@ inexistente y clave incorrecta (verificación ficticia contra `DUMMY_HASH`): eso
 contador en memoria por réplica no limita nada (cada intento puede caer en otra). El estado tiene
 que estar en PostgreSQL.
 
-## Propuesta (a confirmar por el autor antes de implementar)
+## Propuesta (aplicada; el autor pidió implementarla el 2026-12-19)
 
 - Contador **por correo normalizado**: tras **5 fallos en 15 min**, `429 demasiados-intentos` con
   `Retry-After` durante 15 min, **aunque la clave sea correcta**. Un login correcto antes del
