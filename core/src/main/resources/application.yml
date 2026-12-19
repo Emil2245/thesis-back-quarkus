@@ -103,6 +103,11 @@ app:
     refresh-ttl-recordado: P30D
     refresh-ttl-sesion: PT12H     # generous session upper bound; client discards on close
     reenvio-cooldown: PT60S
+    # Plan 045: tras max-fallos fallos dentro de la ventana, el correo queda bloqueado (429).
+    login:
+      max-fallos: ${AUTH_LOGIN_MAX_FALLOS:5}
+      ventana: ${AUTH_LOGIN_VENTANA:PT15M}
+      bloqueo: ${AUTH_LOGIN_BLOQUEO:PT15M}
   display:
     # Plan 014 T3 — display global (decimales de dinero / porcentaje). Override por env.
     precision: ${DISPLAY_PRECISION:2}
