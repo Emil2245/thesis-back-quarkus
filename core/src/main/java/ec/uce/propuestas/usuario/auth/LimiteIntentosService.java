@@ -1,8 +1,8 @@
 package ec.uce.propuestas.usuario.auth;
 
 import ec.uce.propuestas.common.ErrorPayload;
+import io.quarkus.hibernate.orm.panache.Panache;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.WebApplicationException;
@@ -32,9 +32,6 @@ public class LimiteIntentosService {
 
     private static final Logger LOG = Logger.getLogger(LimiteIntentosService.class);
 
-    @Inject
-    EntityManager em;
-
     @ConfigProperty(name = "app.auth.login.max-fallos", defaultValue = "5")
     int maxFallos;
 
@@ -47,7 +44,7 @@ public class LimiteIntentosService {
     /** Lanza 429 si el correo está bloqueado ahora. */
     @Transactional
     public void verificarNoBloqueado(String email) {
-        var filas = em.createNativeQuery(
+        var filas = em().createNativeQuery(
                         "SELECT bloqueado_hasta FROM intento_inicio_sesion WHERE email = :email AND bloqueado_hasta > now()")
                 .setParameter("email", clave(email))
                 .getResultList();
@@ -64,8 +61,7 @@ public class LimiteIntentosService {
     @Transactional(Transactional.TxType.REQUIRES_NEW)
     public boolean registrarFallo(String email) {
         // El UPSERT toma el candado de la fila: dos réplicas a la vez no se pisan la cuenta.
-        Number fallos = (Number) em.createNativeQuery(
-                        """
+        Number fallos = (Number) em().createNativeQuery("""
                         INSERT INTO intento_inicio_sesion AS i (email, fallos, ventana_inicio)
                         VALUES (:email, 1, now())
                         ON CONFLICT (email) DO UPDATE SET
@@ -79,8 +75,7 @@ public class LimiteIntentosService {
                 .setParameter("ventana", (double) ventana.toSeconds())
                 .getSingleResult();
         if (fallos.intValue() < maxFallos) return false;
-        em.createNativeQuery(
-                        """
+        em().createNativeQuery("""
                         UPDATE intento_inicio_sesion
                         SET bloqueado_hasta = now() + make_interval(secs => :bloqueo), fallos = 0, ventana_inicio = now()
                         WHERE email = :email
@@ -96,7 +91,7 @@ public class LimiteIntentosService {
     /** Un inicio de sesión correcto borra la cuenta de fallos. */
     @Transactional
     public void limpiar(String email) {
-        em.createNativeQuery("DELETE FROM intento_inicio_sesion WHERE email = :email")
+        em().createNativeQuery("DELETE FROM intento_inicio_sesion WHERE email = :email")
                 .setParameter("email", clave(email))
                 .executeUpdate();
     }
@@ -115,6 +110,11 @@ public class LimiteIntentosService {
 
     long bloqueoSegundos() {
         return bloqueo.toSeconds();
+    }
+
+    // Como los repositorios Panache: sin inyectar, para que los perfiles de prueba sin ORM arranquen.
+    private static EntityManager em() {
+        return Panache.getEntityManager();
     }
 
     private static String clave(String email) {

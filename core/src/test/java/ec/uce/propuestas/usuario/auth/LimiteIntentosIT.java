@@ -36,7 +36,8 @@ class LimiteIntentosIT {
     @Test
     void cinco_fallos_bloquean_incluso_con_la_clave_correcta() {
         registrarYVerificar("lia@ex.com");
-        for (int i = 0; i < 5; i++) login("lia@ex.com", MALA).statusCode(401).body("codigo", equalTo("credenciales-invalidas"));
+        for (int i = 0; i < 5; i++)
+            login("lia@ex.com", MALA).statusCode(401).body("codigo", equalTo("credenciales-invalidas"));
 
         login("lia@ex.com", CLAVE)
                 .statusCode(429)
@@ -70,7 +71,8 @@ class LimiteIntentosIT {
     @Test
     void mayusculas_cuentan_como_el_mismo_correo() {
         registrarYVerificar("eva@ex.com");
-        for (int i = 0; i < 5; i++) login(i % 2 == 0 ? "EVA@ex.com" : "eva@EX.com", MALA).statusCode(401);
+        for (int i = 0; i < 5; i++)
+            login(i % 2 == 0 ? "EVA@ex.com" : "eva@EX.com", MALA).statusCode(401);
         login("eva@ex.com", CLAVE).statusCode(429);
     }
 
