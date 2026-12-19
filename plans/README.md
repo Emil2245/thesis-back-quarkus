@@ -16,7 +16,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`006-motor-consolidacion-fix.md`](006-motor-consolidacion-fix.md) | Plantilla de «plan de corrección del motor» (la cita `CLAUDE.md`). |
 | [`014-motor-precision-no-links.md`](014-motor-precision-no-links.md) | Regla de redondeo workbook-consistent y sus condiciones de parada. |
 | [`separar-en-microservicios/README.md`](separar-en-microservicios/README.md) | Decisiones y pendientes de la separación Core + Documentos. |
-| [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **ABIERTO**: `/auth/login` sin límite de intentos con la aplicación ya pública en OpenShift. |
+| [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **HECHO** (2026-12-19): 5 fallos en 15 min bloquean el correo 15 min (429 `demasiados-intentos`). |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -34,7 +34,6 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 ## Pendientes
 
 - I-12 aún no está planificada.
-- **045 — límite de intentos de inicio de sesión** (abierto 2026-12-19): ver el plan.
 - Piloto SUS 1–2 sin ejecutar (sin participantes): `docs/tesis/piloto-sus/`.
 - Pendientes de la separación en microservicios: ver `separar-en-microservicios/README.md`.
 - ~~`PlantillaProyectoService` ordena por `item` en SQL (orden lexicográfico).~~ **Hecho
