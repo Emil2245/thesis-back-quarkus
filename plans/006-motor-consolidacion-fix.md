@@ -3,7 +3,7 @@
 - **Status (2026-08-28 — cierre parcial USER-DECIDED):**
   **IMPLEMENTACIÓN APLICADA workbook-consistent (2026-08-28) — PARTIAL — CLOSED WITH DOCUMENTED IESS RESIDUAL.**
   La regla workbook-consistent de la frontera APU→Rubro quedó **aplicada** en `internal/Consolidador.java` (`precioUnitario = apu.costoTotal.setScale(2, DOWN)`; `precioTotal = cantidad × PU_2dp` retenido a escala 6 `HALF_UP`; agregación de totales de capítulo y `totalGeneral` desde esos `precioTotal` a escala 6; display canónico a 2 dp `HALF_UP` solo en presentación/assertion). `ConsolidadorFronteraTest` 5/5 verde; `MotorApuTest` 21/21 verde; `MotorPropiedadesTest` 5/5 verde. GM-21 sigue verde con allowlist de **11 entradas ≤ 0.03 a nivel PU** (atribuido a artefactos de redondeo manual del example workbook IESS).
-  **Residuo aceptado por el autor:** GM-19 actual `395108.37` vs esperado `395115.32` (delta `-$6.95`); GM-20 cap. 1 actual `158907.21` vs esperado `158908.05` (delta `-$0.84`). **No** se reabre el motor, **no** se cambian workbook, golden expected values, tolerancias ni fórmulas adicionales para cerrar este residual (preferencia del usuario: un único example workbook, no exhaustive per-rubro audit). Plan 014 queda con T2–T4 OPEN; este plan se reconcilia con el cierre parcial de Plan 02 (§6 Residual IESS; documento retirado, ver el historial git).
+  **Residuo aceptado por el autor:** GM-19 actual `395108.37` vs esperado `395115.32` (delta `-$6.95`); GM-20 cap. 1 actual `158907.21` vs esperado `158908.05` (delta `-$0.84`). **No** se reabre el motor, **no** se cambian workbook, golden expected values, tolerancias ni fórmulas adicionales para cerrar este residual (preferencia del usuario: un único example workbook, no exhaustive per-rubro audit). Plan 014 quedaba entonces con T2–T4 OPEN (ejecutados después; ver su cabecera); este plan se reconcilia con el cierre parcial de Plan 02 (§6 Residual IESS; documento retirado, ver el historial git).
   Decisión funcional cerrada (2026-08-19, N04-bis Kevin Andrade); corrección workbook-consistent (2026-08-28); implementación de código aplicada (2026-08-28); investigación histórica conservada debajo.
 - **Decisión funcional aprobada:** **Opción (a) workbook-consistent
   (corrección 2026-08-28)** — modificar `internal/Consolidador.java` para
@@ -27,7 +27,7 @@
   la frontera APU→Rubro cierra `precioUnitario` a 2 dp `DOWN` y deja
   `precioTotal` a escala 6 `HALF_UP`, y el display se rige
   por la config global `precisionDinero=2 / precisionPorcentaje=4`.
-- **Iteration:** I-02 (roadmap/01, semana 4) — implementación pendiente
+- **Iteration:** I-02 (roadmap/01, semana 4) — implementación aplicada 2026-08-28
   (autorizada por [Plan 014](./014-motor-precision-no-links.md), 2026-08-28)
 - **Depends on:** 005 (motor scaffold present in `2fe6c83`)
 - **Blocks (histórico):** the I-02 hito "GM api verdes" — cierre parcial USER-DECIDED 2026-08-28: `exactitud_calculo` queda **defendible con excepción documentada** (regla workbook-consistent aplicada; GM-19 `-$6.95` y GM-20 cap. 1 `-$0.84` aceptados; no exhaustive per-rubro audit).

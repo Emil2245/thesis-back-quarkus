@@ -86,8 +86,11 @@
 ## Quick path (TL;DR para el ejecutor)
 
 > **Estado 2026-08-28 (cierre parcial user-decided).** T1 EXECUTED; T2/T3/T4 OPEN.
+>
+> **Histórico (2026-12-19):** T2–T4 se ejecutaron después (ver la cabecera «Status»); esta
+> sección queda como registro del plan original.
 
-### Trabajo restante (T2, T3, T4) — sin scope creep
+### Trabajo restante (T2, T3, T4) — sin scope creep (histórico: ejecutado)
 
 1. **RED + GREEN T2** — no-links estructural (sin cambio aritmético):
    `SnapshotSinAuxiliaresTest` (reflexión sobre `ApuSnapshot`/`ApuCalculado`
