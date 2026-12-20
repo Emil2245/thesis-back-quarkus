@@ -46,6 +46,9 @@ public class AuthService {
     @Inject
     LogActividadService logActividadService;
 
+    @Inject
+    LimiteIntentosService limiteIntentos;
+
     @ConfigProperty(name = "app.privacidad.version", defaultValue = "2026-10")
     String politicaVersion;
 
@@ -156,18 +159,23 @@ public class AuthService {
 
     @Transactional
     public TokenResponse login(LoginRequest req) {
+        // Plan 045: un correo bloqueado responde 429 aunque la clave sea correcta, exista o no.
+        limiteIntentos.verificarNoBloqueado(req.email());
         var optUser = usuarioRepo.findByEmail(req.email());
 
         if (optUser.isEmpty()) {
             // Constant-time defence: run a dummy verify
             passwordService.verify(req.password(), DUMMY_HASH);
+            limiteIntentos.registrarFallo(req.email());
             throw error(401, "credenciales-invalidas", "Correo o contraseña incorrectos");
         }
 
         Usuario u = optUser.get();
         if (!passwordService.verify(req.password(), u.passwordHash)) {
+            limiteIntentos.registrarFallo(req.email());
             throw error(401, "credenciales-invalidas", "Correo o contraseña incorrectos");
         }
+        limiteIntentos.limpiar(req.email());
         if (!u.emailVerificado) {
             throw error(403, "email-no-verificado", "El correo no ha sido verificado");
         }
