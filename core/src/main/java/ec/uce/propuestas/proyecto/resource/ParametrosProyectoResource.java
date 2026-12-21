@@ -56,9 +56,7 @@ public class ParametrosProyectoResource {
     public ParametrosProyectoResponse editar(
             @PathParam("proyectoId") String proyectoId, @Valid ParametrosProyectoEditarRequest req) {
         UUID proyectoPublicId = UuidV7.parse(proyectoId);
-        return parametrosService
-                .actualizarParametrosLegado(usuarioId(), proyectoPublicId, req)
-                .parametros();
+        return proyectoCiService.guardarParametros(usuarioId(), proyectoPublicId, req);
     }
 
     @GET

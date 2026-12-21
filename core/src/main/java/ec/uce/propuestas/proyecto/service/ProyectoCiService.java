@@ -5,6 +5,8 @@ import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoCiRequest;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoCiRequest.PoliticaOverrides;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoCiResponse;
+import ec.uce.propuestas.proyecto.dto.ParametrosProyectoEditarRequest;
+import ec.uce.propuestas.proyecto.dto.ParametrosProyectoResponse;
 import ec.uce.propuestas.proyecto.entity.ParametrosProyecto;
 import ec.uce.propuestas.proyecto.entity.ParametrosSistema;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
@@ -16,7 +18,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.UUID;
 
-/** Transactional orchestration for project-level CI settings and affected APUs. */
+/** Transactional orchestration for project-level CI and HM settings and affected APUs. */
 @ApplicationScoped
 public class ProyectoCiService {
 
@@ -69,6 +71,21 @@ public class ProyectoCiService {
             recalculoService.recalcularCiProyecto(proyecto.id);
         }
         return respuesta(proyecto, parametros);
+    }
+
+    /**
+     * Guarda los parámetros generales y, si cambia el %HM, recalcula todas las versiones del
+     * proyecto en la misma transacción.
+     */
+    @Transactional
+    public ParametrosProyectoResponse guardarParametros(
+            Long usuarioId, UUID proyectoPublicId, ParametrosProyectoEditarRequest request) {
+        ParametrosProyectoCambio cambio =
+                parametrosService.actualizarParametrosLegado(usuarioId, proyectoPublicId, request);
+        if (cambio.porcentajeHerramientaMenorCambio()) {
+            recalculoService.recalcularHmProyecto(proyectoService.validarPropietario(usuarioId, proyectoPublicId).id);
+        }
+        return cambio.parametros();
     }
 
     private ParametrosProyectoCiResponse respuesta(Proyecto proyecto, ParametrosProyecto parametros) {
