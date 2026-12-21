@@ -2,6 +2,7 @@ package ec.uce.propuestas.cronograma.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.cronograma.service.AvancePatchCalculos.ResultadoMap;
@@ -53,19 +54,19 @@ class AvancePatchCalculosTest {
     }
 
     @Test
-    void distribucion_uniforme_redondea_base_half_up_y_aplica_residual_firmado() {
+    void distribucion_uniforme_trunca_la_base_y_reparte_el_resto_entre_los_ultimos() {
+        // 10000 / 6 = 1666, resto 4
         Map<String, String> out = AvancePatchCalculos.distribucionUniforme(bd("1.0000"), List.of(1, 2, 3, 4, 5, 6), 6);
-        for (int i = 1; i <= 5; i++) {
-            assertEquals("0.1667", out.get(Integer.toString(i)));
+        for (int i = 1; i <= 6; i++) {
+            assertEquals(i <= 2 ? "0.1666" : "0.1667", out.get(Integer.toString(i)));
         }
-        assertEquals("0.1665", out.get("6"));
     }
 
     @Test
-    void distribucion_uniforme_ordena_periodos_y_deja_residual_en_el_maximo() {
+    void distribucion_uniforme_ordena_periodos_y_deja_el_resto_en_los_ultimos() {
         Map<String, String> out = AvancePatchCalculos.distribucionUniforme(bd("1.0000"), List.of(6, 1, 4, 2, 5, 3), 6);
-        assertEquals("0.1665", out.get("6"));
-        assertEquals("0.1667", out.get("5"));
+        assertEquals("0.1667", out.get("6"));
+        assertEquals("0.1666", out.get("1"));
     }
 
     @Test
@@ -175,13 +176,12 @@ class AvancePatchCalculosTest {
     }
 
     @Test
-    void redimensionar_usa_la_misma_base_half_up_y_residual_firmado() {
+    void redimensionar_usa_el_mismo_reparto_truncado() {
         Map<String, String> actual = mapaPares("1", "1.0000");
         ResultadoMap r = AvancePatchCalculos.redimensionar(actual, 1, 1, 2, 7, 7);
-        for (int i = 2; i <= 6; i++) {
-            assertEquals("0.1667", r.mapa().get(Integer.toString(i)));
+        for (int i = 2; i <= 7; i++) {
+            assertEquals(i <= 3 ? "0.1666" : "0.1667", r.mapa().get(Integer.toString(i)));
         }
-        assertEquals("0.1665", r.mapa().get("7"));
     }
 
     @Test
@@ -301,5 +301,57 @@ class AvancePatchCalculosTest {
         Map<String, String> r =
                 AvancePatchCalculos.reescalar(mapaPares("1", "1.0000", "2", "1.0000", "3", "0.0000"), bd("3"), bd("1"));
         assertEquals(mapaPares("1", "0.3333", "2", "0.3334", "3", "0.0000"), r);
+    }
+
+    // H-3.1 — ningún período negativo y suma exacta
+
+    @Test
+    void distribucion_por_defecto_de_un_peso_pequeno_no_deja_periodos_negativos() {
+        // Rubro de 2.625 USD sobre 388 502.625 en 12 meses: peso 0.0007, siete períodos con 0.0001.
+        Map<String, String> r = AvancePatchCalculos.distribucionPorDefecto(bd("0.0007"), 12);
+        assertSinNegativosYSuma(r, "0.0007");
+        assertEquals("0.0000", r.get("5"));
+        assertEquals("0.0001", r.get("6"));
+        assertEquals("0.0001", r.get("12"));
+    }
+
+    @Test
+    void repartir_cualquier_peso_en_cualquier_numero_de_periodos_nunca_da_negativos() {
+        for (int unidades = 1; unidades <= 130; unidades++) {
+            BigDecimal peso = BigDecimal.valueOf(unidades, 4);
+            for (int n : new int[] {1, 2, 3, 7, 12, 24, 52, 120, 520}) {
+                assertSinNegativosYSuma(AvancePatchCalculos.distribucionPorDefecto(peso, n), peso.toPlainString());
+                assertSinNegativosYSuma(
+                        AvancePatchCalculos.redimensionar(Map.of("1", peso.toPlainString()), 1, 1, 1, n, n)
+                                .mapa(),
+                        peso.toPlainString());
+            }
+        }
+    }
+
+    @Test
+    void reescalar_a_un_peso_pequeno_no_deja_periodos_negativos() {
+        Map<String, String> mapa = AvancePatchCalculos.distribucionPorDefecto(bd("12.0000"), 12);
+        for (int unidades = 1; unidades <= 130; unidades++) {
+            BigDecimal peso = BigDecimal.valueOf(unidades, 4);
+            assertSinNegativosYSuma(AvancePatchCalculos.reescalar(mapa, bd("12.0000"), peso), peso.toPlainString());
+        }
+    }
+
+    @Test
+    void reescalar_un_mapa_guardado_con_un_periodo_negativo_lo_corrige() {
+        Map<String, String> r = AvancePatchCalculos.reescalar(
+                mapaPares("1", "0.0003", "2", "0.0003", "3", "0.0003", "4", "-0.0002"), bd("0.0007"), bd("0.0014"));
+        assertSinNegativosYSuma(r, "0.0014");
+        assertEquals(4, r.size());
+    }
+
+    private static void assertSinNegativosYSuma(Map<String, String> mapa, String esperado) {
+        BigDecimal suma = BigDecimal.ZERO;
+        for (String v : mapa.values()) {
+            assertTrue(new BigDecimal(v).signum() >= 0, () -> "período negativo en " + mapa);
+            suma = suma.add(new BigDecimal(v));
+        }
+        assertEquals(0, bd(esperado).compareTo(suma), () -> "la suma no es " + esperado + " en " + mapa);
     }
 }
