@@ -22,6 +22,7 @@ import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.service.PlantillaApuService;
+import ec.uce.propuestas.presupuesto.repository.RubroRepository;
 import ec.uce.propuestas.proyecto.entity.ParametrosProyecto;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
@@ -53,6 +54,9 @@ public class ApuCrudService {
 
     @Inject
     ApuDetalleRepository detalleRepository;
+
+    @Inject
+    RubroRepository rubroRepository;
 
     @Inject
     InsumoRepository insumoRepository;
@@ -262,6 +266,7 @@ public class ApuCrudService {
 
     @Transactional
     public ApuResponse editarCabecera(Long apuId, ApuPatchRequest req) {
+        bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         if (req.codigo() != null && req.codigo().isPresent()) {
             String nuevo = req.codigo().get();
@@ -284,6 +289,13 @@ public class ApuCrudService {
             if (v != null && !v.isBlank()) apu.unidad = v;
         }
         apuRepository.persist(apu);
+        // El rubro repite estos tres datos del APU (1:1): deben cambiar a la vez.
+        rubroRepository.findByApuId(apu.id).ifPresent(rubro -> {
+            rubro.codigo = apu.codigo;
+            rubro.descripcion = apu.descripcion;
+            rubro.unidad = apu.unidad;
+            rubroRepository.persist(rubro);
+        });
         emitir(apu, EventoLogActividad.APU_EDITADO);
         return respuestaCompleta(apu);
     }
