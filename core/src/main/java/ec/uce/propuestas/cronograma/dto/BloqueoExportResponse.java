@@ -16,6 +16,8 @@ import java.util.UUID;
  *   <li>{@code presupuesto-pu-cero}: rubro con PU = 0 (P-32, preservado por separado).</li>
  *   <li>{@code presupuesto-cantidad-cero}: rubro con cantidad = 0 (P-32, preservado).</li>
  *   <li>{@code presupuesto-sin-actividad}: rubro sin actividad (P-32, preservado).</li>
+ *   <li>{@code presupuesto-filas-pendientes}: rubro cuyo APU tiene filas sin insumo y con
+ *       precio 0; el detalle nombra los ítems.</li>
  * </ul>
  *
  * <p>El campo {@code actividadId} se incluye opcionalmente para los bloqueos

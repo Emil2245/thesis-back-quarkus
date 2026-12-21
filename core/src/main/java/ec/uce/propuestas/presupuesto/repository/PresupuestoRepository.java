@@ -6,9 +6,7 @@ import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto, Long> {
@@ -116,7 +114,7 @@ public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto,
      * una reconfiguración. La fila del cronograma no sirve como lock en el
      * alta porque todavía no existe; la {@code UNIQUE (presupuesto_id)} de
      * V001 §2.13 sigue siendo la defensa final. Data-access only: no cambia
-     * {@link #findRubrosCubiertosPorCronograma(Long)} ni el módulo
+     * {@link #findIntegridadDeRubros(Long)} ni el módulo
      * {@code proyecto}.
      */
     public void lockPresupuestoRow(Long presupuestoId) {
@@ -166,36 +164,38 @@ public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto,
     // ──────────────────────────────────────────────────────────────────────
 
     /**
-     * Plan 025 — devuelve los IDs internos ({@code BIGINT}) de los rubros del
-     * presupuesto indicado que están cubiertos por una actividad cuyo
-     * cronograma pertenece al MISMO presupuesto. La consulta usa SQL nativo y
-     * queda estrictamente contenida al esquema del presupuesto del path
-     * (cruzando {@code actividad → cronograma → presupuesto_id}); un rubro
-     * vinculado a una actividad de OTRO presupuesto (p. ej. versión hermana
-     * del mismo proyecto) NO entra en el conjunto, preservando el aislamiento
-     * cross-presupuesto del contrato P-32 (TC-P32-12).
-     *
-     * <p>El {@code UNIQUE (actividad.rubro_id)} de V001 §2.13 garantiza que un
-     * rubro tiene a lo sumo una actividad; el {@code DISTINCT} es defensivo y
-     * no cambia el resultado.</p>
-     *
-     * <p>Si el presupuesto no tiene cronograma, no hay filas en
-     * {@code cronograma}, por lo que el conjunto devuelto es vacío: cualquier
-     * rubro del presupuesto queda, por defecto, como {@code sinActividad}.</p>
-     *
-     * <p>Operación data-access only: no introduce entidades JPA
-     * {@code Actividad}/{@code Cronograma} (diferidas a I-08) y no toca
-     * {@code proyecto/*}.</p>
+     * Defectos de un rubro que no se ven en su propia fila. {@code cubierto}: tiene actividad.
+     * {@code conFilasPendientes}: su APU tiene alguna fila sin insumo y sin precio propio.
      */
-    public Set<Long> findRubrosCubiertosPorCronograma(Long presupuestoId) {
-        @SuppressWarnings("unchecked")
-        List<Number> ids = getEntityManager()
-                .createNativeQuery("select distinct a.rubro_id "
-                        + "from actividad a "
-                        + "join cronograma c on c.id = a.cronograma_id "
+    public record RubroIntegridad(Long rubroId, boolean cubierto, boolean conFilasPendientes) {}
+
+    /**
+     * Plan 025 y H-4.2 — una sola consulta con la cobertura y las filas pendientes de cada rubro
+     * del presupuesto (IDs internos {@code BIGINT}).
+     *
+     * <p>Cobertura: solo cuenta una actividad cuyo cronograma pertenece al MISMO presupuesto; un
+     * rubro vinculado a una actividad de otra versión no queda cubierto (TC-P32-12). Se usa SQL
+     * nativo para no introducir las entidades {@code Actividad}/{@code Cronograma} en este módulo.</p>
+     *
+     * <p>Filas pendientes: las que deja una plantilla cuando el insumo no existe en el proyecto.
+     * Valen 0 y dejan el precio unitario del rubro por debajo del costo real.</p>
+     */
+    @SuppressWarnings("unchecked")
+    public List<RubroIntegridad> findIntegridadDeRubros(Long presupuestoId) {
+        List<Object[]> filas = getEntityManager()
+                .createNativeQuery("select r.id, "
+                        + "exists (select 1 from actividad a join cronograma cr on cr.id = a.cronograma_id "
+                        + "  where a.rubro_id = r.id and cr.presupuesto_id = c.presupuesto_id), "
+                        + "exists (select 1 from apu_seccion s join apu_detalle d on d.seccion_id = s.id "
+                        + "  where s.apu_id = r.apu_id and not d.es_herramienta_menor and d.insumo_id is null "
+                        + "  and coalesce(case when s.tipo in ('EQUIPO', 'MANO_OBRA') then d.tarifa_jornal "
+                        + "    else d.precio_unitario_tarifa end, 0) = 0) "
+                        + "from rubro r join capitulo c on c.id = r.capitulo_id "
                         + "where c.presupuesto_id = ?1")
                 .setParameter(1, presupuestoId)
                 .getResultList();
-        return ids.stream().map(Number::longValue).collect(Collectors.toUnmodifiableSet());
+        return filas.stream()
+                .map(f -> new RubroIntegridad(((Number) f[0]).longValue(), (Boolean) f[1], (Boolean) f[2]))
+                .toList();
     }
 }
