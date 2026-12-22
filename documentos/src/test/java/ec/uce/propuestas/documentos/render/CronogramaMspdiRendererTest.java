@@ -73,6 +73,40 @@ class CronogramaMspdiRendererTest {
         assertEquals(List.of("1", "2"), textos(doc, "OutlineNumber"));
     }
 
+    /** H-4.6: cada dato va a un campo de Project de su tipo; antes, la unidad y el ítem iban a campos de fecha. */
+    @Test
+    void losCamposPersonalizadosUsanElIdentificadorDeSuTipo() throws Exception {
+        var mspdi = new Mspdi(
+                "00000000-0000-0000-0000-000000000001",
+                "P",
+                "Obra",
+                2025,
+                "SEMANA",
+                1,
+                "2025-01-02",
+                List.of(fila(2, "7.2", "20.000000", "12.340000", "246.800000")));
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        var doc = factory.newDocumentBuilder()
+                .parse(new ByteArrayInputStream(
+                        CronogramaMspdiRenderer.renderizar(new CronogramaProjectionV1(1, "mspdi", null, null, mspdi))));
+
+        var ids = textos(doc, "FieldID");
+        var valores = textos(doc, "Value");
+        var campos = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < ids.size(); i++) campos.put(ids.get(i), valores.get(i));
+        assertEquals(
+                java.util.Map.of(
+                        "188743731", "R2", // Text1: código
+                        "188743734", "u", // Text2: unidad
+                        "188743737", "7.2", // Text3: ítem
+                        "188743740", "1:100.0000", // Text4: períodos
+                        "188743767", "50.0000", // Number1: peso
+                        "188743768", "20.000000", // Number2: cantidad
+                        "188743786", "1234"), // Cost1: precio unitario, en centésimas
+                campos);
+    }
+
     private static MspdiRow fila(int id, String item, String cantidad, String precio, String total) {
         return new MspdiRow(
                 "00000000-0000-0000-0000-00000000000" + id,

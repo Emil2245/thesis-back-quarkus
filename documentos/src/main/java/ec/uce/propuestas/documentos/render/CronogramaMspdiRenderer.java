@@ -171,13 +171,14 @@ public final class CronogramaMspdiRenderer {
                                 + "\nPeriodo unidad: " + safe(p.timeUnit()) + "\nNumero periodos: " + p.periodCount()
                                 + "\nPeriodos activos: " + periods);
                 put(task, "EarnedValueMethod", "0");
+                // Identificadores de PjCustomField: Text1 a Text4, Number1, Number2 y Cost1.
                 attribute(task, "188743731", row.code());
-                attribute(task, "188743732", row.unit());
-                attribute(task, "188743733", row.item());
-                attribute(task, "188743734", periods);
-                attribute(task, "188743737", decimal(row.weight(), ""));
-                attribute(task, "188743738", decimal(row.quantity(), ""));
-                attribute(task, "188743913", decimal(row.unitPrice(), ""));
+                attribute(task, "188743734", row.unit());
+                attribute(task, "188743737", row.item());
+                attribute(task, "188743740", periods);
+                attribute(task, "188743767", decimal(row.weight(), ""));
+                attribute(task, "188743768", decimal(row.quantity(), ""));
+                attribute(task, "188743786", importe(row.unitPrice()));
             }
             child(root, "Resources");
             var transformers = TransformerFactory.newInstance();
