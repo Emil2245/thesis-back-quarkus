@@ -20,6 +20,11 @@ public class UsuarioRepository implements PanacheRepositoryBase<Usuario, Long> {
         return count("email", email) > 0;
     }
 
+    /** Si la cuenta de ese correo está activa y es SUPER_ADMIN en este momento. */
+    public boolean esAdministradorActivo(String email) {
+        return count("email = ?1 and activo and rol = ?2", email, Rol.SUPER_ADMIN) > 0;
+    }
+
     /**
      * WU-03 — Resolución por {@code public_id} (UUIDv7) con scope de owner.
      * Para SUPER_ADMIN el caller se mantiene; la política de visibilidad por
