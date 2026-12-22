@@ -14,11 +14,12 @@ import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** H-5.1 — lo que la base no admite se informa bien. */
+/** H-5.1 y H-5.2 — lo que la base no admite se informa bien, y ningún código legítimo da 500. */
 @QuarkusTest
 class InsumoEntradaRechazadaIT {
 
@@ -58,6 +59,23 @@ class InsumoEntradaRechazadaIT {
                 .body("mensaje", not(containsString("insert")));
 
         insumos(obra).body("items", empty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VAR12@20", "TOKEN-1", "HASH1", "EMAIL-1"})
+    void un_codigo_con_palabras_reservadas_de_la_bitacora_se_puede_crear(String codigo) {
+        ObraApi obra = ObraApi.nueva(mailbox, "h52-" + codigo.hashCode() + "@ex.com");
+        obra.req()
+                .body(Map.of(
+                        "codigo", codigo,
+                        "tipo", "MATERIAL",
+                        "descripcion", "Varilla",
+                        "unidad", "kg",
+                        "precioUnitario", "1.50"))
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                .then()
+                .statusCode(201)
+                .body("codigo", equalTo(codigo));
     }
 
     private static ValidatableResponse importar(ObraApi obra, String csv) {

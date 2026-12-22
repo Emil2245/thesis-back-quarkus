@@ -48,7 +48,7 @@ class LogActividadDetalleValidatorTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> LogActividadDetalleValidator.validar(
-                        EventoLogActividad.INSUMO_CREADO, Map.of("codigoInsumo", "EQ-1", "tipo", "SERVICIO")));
+                        EventoLogActividad.INSUMO_CREADO, Map.of("tipo", "SERVICIO")));
         assertThrows(
                 IllegalStateException.class,
                 () -> LogActividadDetalleValidator.validar(
@@ -115,11 +115,12 @@ class LogActividadDetalleValidatorTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> LogActividadDetalleValidator.validar(
-                        EventoLogActividad.INSUMO_CREADO,
-                        Map.of("codigoInsumo", "persona@example.com", "tipo", "EQUIPO")));
+                        EventoLogActividad.ADMIN_PARAMETROS_EDITADOS,
+                        Map.of("operacion", "valor_referencia.update", "clave", "persona@example.com")));
         assertThrows(
                 IllegalStateException.class,
                 () -> LogActividadDetalleValidator.validar(
-                        EventoLogActividad.INSUMO_CREADO, Map.of("codigoInsumo", "Bearer secreto", "tipo", "EQUIPO")));
+                        EventoLogActividad.ADMIN_PARAMETROS_EDITADOS,
+                        Map.of("operacion", "valor_referencia.update", "clave", "Bearer secreto")));
     }
 }
