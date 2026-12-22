@@ -180,6 +180,12 @@ public class TokenService {
                 "usadoEn = ?1 WHERE usuario.id = ?2 AND tipo = ?3 AND usadoEn IS NULL", Instant.now(), usuarioId, tipo);
     }
 
+    /** Gasta todos los enlaces pendientes del usuario, sea cual sea su tipo. */
+    @Transactional
+    public void invalidarPendientes(Long usuarioId) {
+        TokenUsuario.update("usadoEn = ?1 WHERE usuario.id = ?2 AND usadoEn IS NULL", Instant.now(), usuarioId);
+    }
+
     /** Returns the most recent TokenUsuario for the given user/type (may be null). */
     public TokenUsuario findLatestToken(Long usuarioId, TipoToken tipo) {
         return TokenUsuario.find("usuario.id = ?1 AND tipo = ?2 ORDER BY createdAt DESC", usuarioId, tipo)

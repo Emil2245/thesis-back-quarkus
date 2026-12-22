@@ -794,4 +794,47 @@ class UsuarioAdminResourceIT {
         // El resto de la aplicación conserva la duración documentada del token.
         assertEquals(200, comoAdmin(ab[1], "GET", "/proyectos", null).statusCode());
     }
+
+    // =========================================================================
+    // H-6.2 — desactivar anula los enlaces pendientes
+    // =========================================================================
+
+    @Test
+    void desactivar_o_editar_como_inactiva_anula_la_invitacion() {
+        String admin = bootstrapSuperAdmin();
+        for (boolean porEdicion : new boolean[] {false, true}) {
+            String email = "invitado" + porEdicion + "@ex.com";
+            String id = comoAdmin(
+                            admin,
+                            "POST",
+                            "/admin/usuarios",
+                            "{\"nombre\":\"Inv\",\"email\":\"" + email + "\",\"rol\":\"USUARIO\"}")
+                    .then()
+                    .statusCode(201)
+                    .extract()
+                    .path("id");
+            String enlace = mailbox.entregas().stream()
+                    .filter(e ->
+                            e.tipo().equals("invitacion") && e.destinatario().equals(email))
+                    .findFirst()
+                    .orElseThrow()
+                    .tokenRaw();
+            (porEdicion
+                            ? comoAdmin(
+                                    admin,
+                                    "PUT",
+                                    "/admin/usuarios/" + id,
+                                    "{\"nombre\":\"Inv\",\"rol\":\"USUARIO\",\"activo\":false}")
+                            : comoAdmin(admin, "POST", "/admin/usuarios/" + id + "/desactivar", null))
+                    .then()
+                    .statusCode(200);
+
+            given().contentType(JSON)
+                    .body(new AceptarInvitacionRequest(enlace, "Pass1234", "Pass1234", true))
+                    .post("/api/v1/auth/aceptar-invitacion")
+                    .then()
+                    .statusCode(410);
+            comoAdmin(admin, "GET", "/admin/usuarios/" + id, null).then().body("activo", is(false));
+        }
+    }
 }

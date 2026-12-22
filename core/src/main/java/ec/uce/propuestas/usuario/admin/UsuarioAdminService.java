@@ -163,6 +163,9 @@ public class UsuarioAdminService {
         u.nombre = nombre;
         u.rol = rol;
         u.activo = activo;
+        if (!activo) {
+            anularEnlaces(u);
+        }
         return u;
     }
 
@@ -178,6 +181,7 @@ public class UsuarioAdminService {
         if (u.activo) {
             exigirOtroAdministrador(u);
             u.activo = false;
+            anularEnlaces(u);
             Map<String, Object> detalle = new LinkedHashMap<>();
             detalle.put("origen", "admin");
             logActividadService.emitir(null, EventoLogActividad.USUARIO_DESACTIVADO, "usuario", u.publicId, detalle);
@@ -228,6 +232,11 @@ public class UsuarioAdminService {
             }
             throw ex;
         }
+    }
+
+    /** H-6.2 — aceptar una invitación activa la cuenta: con la baja, sus enlaces dejan de valer. */
+    private void anularEnlaces(Usuario u) {
+        tokenService.invalidarPendientes(u.id);
     }
 
     /** 409 si la operación dejaría el sistema sin ningún administrador que pueda entrar. */
