@@ -55,7 +55,8 @@ class ApuDocumentoProyeccionTest {
         assertEquals(decimal("33.123456789"), a.pie().costoDirecto());
         assertEquals(decimal("4.987654321"), a.pie().costoIndirecto());
         assertEquals(decimal(EXACTO), a.pie().costoTotal());
-        assertEquals(a.pie().costoTotal(), a.pie().valorOfertado());
+        // H-4.1: el valor ofertado es el precio unitario del rubro (el que imprime el presupuesto), no el CT.
+        assertEquals(decimal("1.23"), a.pie().valorOfertado());
         assertNotEquals(a.diagnostico().costoTotal(), a.pie().costoTotal());
         assertEquals(s.apus().getFirst().calculado(), a.diagnostico());
         assertThrows(UnsupportedOperationException.class, () -> m.filas().clear());
