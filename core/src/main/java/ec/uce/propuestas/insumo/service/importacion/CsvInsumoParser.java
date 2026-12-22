@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +35,7 @@ public final class CsvInsumoParser {
     private static final int CODIGO_MAX = 50;
     private static final int UNIDAD_MAX = 10;
     private static final int PRECIO_ENTEROS_MAX = 8;
+    private static final int PRECIO_DECIMALES = 6;
 
     private CsvInsumoParser() {}
 
@@ -148,6 +150,13 @@ public final class CsvInsumoParser {
         }
         if (precioDec.compareTo(BigDecimal.ZERO) <= 0) {
             return FilaInsumo.error("precio", "Precio debe ser mayor a 0");
+        }
+        // Se redondea como la columna NUMERIC(14,6): lo que valide aquí es lo que se guarda.
+        if (precioDec.scale() > PRECIO_DECIMALES) {
+            precioDec = precioDec.setScale(PRECIO_DECIMALES, RoundingMode.HALF_UP);
+            if (precioDec.signum() == 0) {
+                return FilaInsumo.error("precio", "Precio demasiado pequeño: con 6 decimales es 0");
+            }
         }
         if ((long) precioDec.precision() - precioDec.scale() > PRECIO_ENTEROS_MAX) {
             return FilaInsumo.error("precio", "Precio excede " + PRECIO_ENTEROS_MAX + " dígitos enteros");
