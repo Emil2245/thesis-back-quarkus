@@ -210,6 +210,7 @@
       <xs:element name="CV" type="xs:string" minOccurs="0"/>
       <xs:element name="ConstraintType" type="xs:integer" minOccurs="0"/>
       <xs:element name="CalendarUID" type="xs:integer" minOccurs="0"/>
+      <xs:element name="ConstraintDate" type="xs:dateTime" minOccurs="0"/>
       <xs:element name="IgnoreResourceCalendar" type="xs:boolean" minOccurs="0"/>
       <xs:element name="Notes" type="xs:string" minOccurs="0"/>
       <xs:element name="EarnedValueMethod" type="xs:integer" minOccurs="0"/>

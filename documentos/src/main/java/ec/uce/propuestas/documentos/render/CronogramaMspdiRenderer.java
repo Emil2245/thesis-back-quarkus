@@ -158,8 +158,11 @@ public final class CronogramaMspdiRenderer {
                 put(task, "RegularWork", "PT0H0M0S");
                 put(task, "ACWP", "0");
                 put(task, "CV", "0");
-                put(task, "ConstraintType", "0");
+                // «Debe comenzar el»: no hay dependencias, y sin esto el programa mueve la tarea al inicio al
+                // recalcular.
+                put(task, "ConstraintType", "2");
                 put(task, "CalendarUID", "1");
+                put(task, "ConstraintDate", date(inicio));
                 put(task, "IgnoreResourceCalendar", "false");
                 String periods = periods(row);
                 put(
