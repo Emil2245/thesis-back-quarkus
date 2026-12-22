@@ -259,8 +259,7 @@ public class AuthService {
 
         Usuario u = usuarioRepo.findById(uid);
         u.passwordHash = passwordService.hash(req.password());
-        // D-03: revoke all refresh tokens on password change
-        tokenService.revokeAllRefreshTokensForUser(uid);
+        cerrarAccesosAnteriores(uid);
         LOG.infof("Password restablecido: usuario id=%d", uid);
         logActividadService.emitir(
                 uid, EventoLogActividad.AUTH_PASSWORD_CAMBIADA, "auth", null, Map.of("origen", "reset"));
@@ -344,8 +343,7 @@ public class AuthService {
         }
 
         u.passwordHash = passwordService.hash(req.passwordNueva());
-        // D-03: revoke all refresh tokens on password change
-        tokenService.revokeAllRefreshTokensForUser(u.id);
+        cerrarAccesosAnteriores(u.id);
         LOG.infof("Password cambiado: usuario id=%d", u.id);
         logActividadService.emitir(
                 u.id, EventoLogActividad.AUTH_PASSWORD_CAMBIADA, "auth", null, Map.of("origen", "perfil"));
@@ -354,6 +352,16 @@ public class AuthService {
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+    /**
+     * Al cambiar la contraseña se cierran las sesiones (D-03) y se anulan los enlaces pendientes que
+     * también darían acceso a la cuenta (H-6.3): restablecer la contraseña y cambiar el correo.
+     */
+    private void cerrarAccesosAnteriores(Long usuarioId) {
+        tokenService.revokeAllRefreshTokensForUser(usuarioId);
+        tokenService.invalidarPendientes(usuarioId, TipoToken.RESET_PASSWORD);
+        tokenService.invalidarPendientes(usuarioId, TipoToken.CAMBIO_EMAIL);
+    }
 
     private static UsuarioResponse toUsuarioResponse(Usuario u) {
         return new UsuarioResponse(u.id, u.nombre, u.email, u.rol.name(), u.emailVerificado);
