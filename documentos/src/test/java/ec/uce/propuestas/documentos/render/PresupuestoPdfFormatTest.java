@@ -73,11 +73,11 @@ class PresupuestoPdfFormatTest {
                         "Legal ñ",
                         "Técnico ñ",
                         precision == 2 ? "4321.99" : "4321.9877",
-                        precision == 2 ? "12.35" : "12.3457",
-                        precision == 2 ? "98.77" : "98.7654",
-                        precision == 2 ? "888.89" : "888.8889",
-                        precision == 2 ? "123.12" : "123.1235",
-                        precision == 2 ? "777.78" : "777.7778"
+                        "12.345678",
+                        "98.765432",
+                        "888.888888",
+                        "123.123457",
+                        "777.777777"
                     }) assertTrue(text.contains(expected), fixture + ": " + expected + " missing: " + text);
                     assertTrue(text.indexOf("Capítulo raíz") < text.indexOf("Subcapítulo"));
                     assertTrue(text.indexOf("-HIJO") < text.indexOf("@PRIMERO"));
@@ -85,7 +85,6 @@ class PresupuestoPdfFormatTest {
                     assertTrue(text.indexOf("+SEGUNDO") < text.indexOf("DÉCIMO"));
                     assertTrue(text.indexOf("Legal ñ") < text.indexOf("Técnico ñ"));
                     assertFalse(text.contains("999999"));
-                    assertFalse(text.contains("888888"));
                     for (var page : pdf.getPages()) {
                         assertTrue(page.getAnnotations().isEmpty());
                         int fonts = 0;
@@ -192,19 +191,18 @@ class PresupuestoPdfFormatTest {
                         }
                     }
                 }
-                assertTrue(text.contains("-2.35"));
-                assertTrue(text.contains("-2.36"));
+                assertTrue(text.contains("-2.345"));
+                assertTrue(text.contains("-2.355"));
             }
         }
     }
 
     @Test
-    void precisionZeroRoundsNegativeTiesHalfUp() throws Exception {
+    void precisionZeroKeepsRowDecimals() throws Exception {
         try (var pdf = Loader.loadPDF(render("presupuesto-extremo-p0-pdf-horizontal"))) {
             String text = new PDFTextStripper().getText(pdf);
-            assertTrue(text.matches("(?s).*\\b2 -2\\b.*"), text);
-            assertFalse(text.contains("-1.5"));
-            assertFalse(text.contains("2.345"));
+            assertTrue(text.contains("-1.5"), text);
+            assertTrue(text.contains("2.345"), text);
             assertFalse(text.contains(Character.toString(1)));
         }
     }

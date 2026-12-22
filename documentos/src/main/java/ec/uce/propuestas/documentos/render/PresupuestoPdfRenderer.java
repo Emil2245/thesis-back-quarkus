@@ -62,7 +62,8 @@ public final class PresupuestoPdfRenderer {
             for (Fila row : filasPresentacion(snapshot)) {
                 Font font = row.capitulo() ? bold : normal;
                 for (String text : row.textos()) celda(table, text, font, false);
-                for (BigDecimal value : row.numeros()) celda(table, visible(value, precision), font, true);
+                for (BigDecimal value : row.numeros())
+                    celda(table, NumeroImpreso.completo(value, precision), font, true);
             }
             celda(table, "TOTAL", bold, false);
             for (int i = 1; i < 6; i++) celda(table, "", bold, false);

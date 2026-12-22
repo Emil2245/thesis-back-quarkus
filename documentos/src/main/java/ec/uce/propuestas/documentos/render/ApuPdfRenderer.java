@@ -109,9 +109,11 @@ public final class ApuPdfRenderer {
                     table.addCell(cell(i < descriptions.size() ? descriptions.get(i) : "", f.normal, false));
                     if (!hourly) table.addCell(cell(i < units.size() ? units.get(i) : "", f.normal, false));
                     table.addCell(cell(i == 0 ? effective(detail.cantidad()) : "", f.normal, true));
-                    table.addCell(cell(i == 0 ? f.money(detail.precioEfectivo()) : "", f.normal, true));
+                    table.addCell(cell(
+                            i == 0 ? NumeroImpreso.completo(detail.precioEfectivo(), f.money) : "", f.normal, true));
                     if (hourly) {
-                        table.addCell(cell(i == 0 ? f.money(row.costoHora()) : "", f.normal, true));
+                        table.addCell(
+                                cell(i == 0 ? NumeroImpreso.completo(row.costoHora(), f.money) : "", f.normal, true));
                         table.addCell(cell(i == 0 ? effective(detail.rendimiento()) : "", f.normal, true));
                     }
                     table.addCell(cell(i == 0 ? f.money(row.costo()) : "", f.normal, true));

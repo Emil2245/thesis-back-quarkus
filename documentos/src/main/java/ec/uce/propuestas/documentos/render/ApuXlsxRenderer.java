@@ -83,12 +83,12 @@ public final class ApuXlsxRenderer {
                     if (i != 0) continue;
                     if (hourly) {
                         c.number(row, 1, detail.cantidad(), c.styles.effective);
-                        c.number(row, 2, detail.precioEfectivo(), c.styles.money);
-                        c.number(row, 3, projected.costoHora(), c.styles.money);
+                        c.number(row, 2, detail.precioEfectivo(), c.styles.operand);
+                        c.number(row, 3, projected.costoHora(), c.styles.operand);
                         c.number(row, 4, detail.rendimiento(), c.styles.effective);
                     } else {
                         c.number(row, 2, detail.cantidad(), c.styles.effective);
-                        c.number(row, 3, detail.precioEfectivo(), c.styles.money);
+                        c.number(row, 3, detail.precioEfectivo(), c.styles.operand);
                     }
                     c.number(row, 5, projected.costo(), c.styles.money);
                 }
@@ -210,7 +210,7 @@ public final class ApuXlsxRenderer {
     }
 
     private static final class Styles {
-        final CellStyle text, title, money, percent, effective;
+        final CellStyle text, title, money, operand, percent, effective;
 
         Styles(XSSFWorkbook wb, Display display) {
             text = wb.createCellStyle();
@@ -222,6 +222,7 @@ public final class ApuXlsxRenderer {
             font.setBold(true);
             title.setFont(font);
             money = numeric(wb, format(display.precision()));
+            operand = numeric(wb, NumeroImpreso.formatoExcel(display.precision()));
             percent = numeric(wb, format(display.precisionPorcentaje()) + "%");
             effective = numeric(wb, "0.##############################");
         }

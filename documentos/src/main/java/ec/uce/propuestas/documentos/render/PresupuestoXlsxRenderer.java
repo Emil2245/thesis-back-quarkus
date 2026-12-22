@@ -37,6 +37,12 @@ public final class PresupuestoXlsxRenderer {
             var sh = wb.createSheet("Presupuesto");
             CellStyle texto = estilo(wb, false, false, snapshot.display().precision());
             CellStyle numero = estilo(wb, false, true, snapshot.display().precision());
+            CellStyle subtotal = estilo(wb, true, true, snapshot.display().precision());
+            // Las filas y los capítulos muestran todos sus decimales; solo el TOTAL se imprime redondeado.
+            var completo = wb.createDataFormat()
+                    .getFormat(NumeroImpreso.formatoExcel(snapshot.display().precision()));
+            numero.setDataFormat(completo);
+            subtotal.setDataFormat(completo);
             CellStyle titulo = estilo(wb, true, false, snapshot.display().precision());
             CellStyle total = estilo(wb, true, true, snapshot.display().precision());
             int rowIndex = 0;
@@ -60,7 +66,7 @@ public final class PresupuestoXlsxRenderer {
                         else texto(cell, value, fila.capitulo() ? titulo : texto);
                     } else {
                         BigDecimal value = fila.numeros().get(c - 4);
-                        cell.setCellStyle(fila.capitulo() ? total : numero);
+                        cell.setCellStyle(fila.capitulo() ? subtotal : numero);
                         if (value != null) numero(cell, value);
                     }
                 }
