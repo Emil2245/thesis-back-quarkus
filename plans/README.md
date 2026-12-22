@@ -14,15 +14,16 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | Archivo | Para qué se conserva |
 |---|---|
 | [`006-motor-consolidacion-fix.md`](006-motor-consolidacion-fix.md) | Plantilla de «plan de corrección del motor» (la cita `CLAUDE.md`). |
-| [`014-motor-precision-no-links.md`](014-motor-precision-no-links.md) | Regla de redondeo workbook-consistent y sus condiciones de parada. |
+| [`014-motor-precision-no-links.md`](014-motor-precision-no-links.md) | Retiro de los enlaces entre APU y configuración de decimales. Su regla de redondeo la sustituyó el 046. |
 | [`separar-en-microservicios/README.md`](separar-en-microservicios/README.md) | Decisiones y pendientes de la separación Core + Documentos. |
 | [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **HECHO** (2026-12-19): 5 fallos en 15 min bloquean el correo 15 min (429 `demasiados-intentos`). |
+| [`046-redondeo-oficial.md`](046-redondeo-oficial.md) | **HECHO en rama local** (2026-12-22): costos a 2 decimales, % de herramienta menor por APU, datos publicados de Tulcán y recálculo único. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
 | Planes | Ruta | Nota |
 |---|---|---|
-| 001–006, 014, 015 | Bootstrap, auth, motor, retiro del descuento por APU | GM-19/GM-20 residuales aceptados, GM-24 omitido; la regla vive en `CLAUDE.md`. |
+| 001–006, 014, 015 | Bootstrap, auth, motor, retiro del descuento por APU | GM-19/GM-20 cerrados sin residual por el 046; GM-24 omitido; la regla vive en `CLAUDE.md`. |
 | 007–013 | Build Gradle, `proyecto`, `insumo`, `apu`, importación | Historial git. |
 | 019–025 | Recálculo y módulo `presupuesto` (I-07) | |
 | 026–031 | Cronograma y su exportación (I-08…I-10) | La exportación quedó en Documentos. |
@@ -39,11 +40,10 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 - ~~`PlantillaProyectoService` ordena por `item` en SQL (orden lexicográfico).~~ **Hecho
   (verificado 2026-12-18):** el resultado se reordena en Java con `ItemJerarquico.ORDEN` en
   raíces, hijos y rubros (`6a0439d`). Falta una prueba propia del orden del snapshot de plantilla.
-- Causa de los residuales GM-19/GM-20 sin diagnosticar (no se reabre el motor).
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **046**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **047**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

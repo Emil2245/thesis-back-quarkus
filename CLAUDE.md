@@ -56,20 +56,19 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
 - `NUMERIC(12,6)` — quantities
 - `NUMERIC(10,6)` — rendimiento (h/unit)
 - `NUMERIC(7,4)` — peso_ponderado (%)
-- **El motor opera con la precisión natural de `BigDecimal`.** No aplica
-  redondeo intermedio a sus operaciones (la regla previa de
-  `CALC_PRECISION=3 HALF_UP` queda **retirada** por Plan 014, 2026-08-28;
-  ver [`plans/014-motor-precision-no-links.md`](plans/014-motor-precision-no-links.md)).
-- **La única rounding dentro del motor** es la frontera APU→Rubro en
-  `internal/Consolidador.java`, regla **workbook-consistent**
-  (corrección 2026-08-28): `precioUnitario = costoTotal.setScale(2,
-  RoundingMode.DOWN)`; `precioTotal = cantidad × precioUnitario`,
-  retenido a la escala de persistencia 6 (`NUMERIC(14,6)`) con
-  `setScale(6, RoundingMode.HALF_UP)`. **No** se trunca cada `precioTotal`
-  a 2 dp — la versión previa con `setScale(2, DOWN)` simétrico en PU y
-  PT producía deltas sistemáticos `GM19 = -$9.37` y `GM20 cap1 = -$3.09`
-  vs workbook IESS (ver STOP conditions de `plans/014`). Cualquier otro
-  `.setScale(...)` dentro de `motor/` es un bug — abrir STOP y reportar.
+- **Regla de redondeo del motor** ([`plans/046-redondeo-oficial.md`](plans/046-redondeo-oficial.md),
+  2026-12-22; sustituye la del plan 014): el **costo de cada fila, la
+  herramienta menor y el costo indirecto** se redondean a **2 decimales
+  HALF_UP** desde el producto exacto (`CalculadorFila.redondearCosto`). El
+  costo hora no se redondea antes de multiplicar por el rendimiento.
+  Subtotales, CD y CT son sumas exactas de esas cifras.
+- `Rubro.precioUnitario` = `APU.costoTotal`, sin más redondeo ni truncado;
+  `precioTotal = cantidad × precioUnitario` a escala 6 (`NUMERIC(14,6)`).
+  Capítulos y total suman esos importes; el total se redondea a 2 decimales
+  **solo al imprimir**. Redondear cada renglón daría 395 115.36 en lugar del
+  395 115.32 publicado. Cualquier otro `.setScale(...)` en `motor/` es un bug.
+- **% de herramienta menor:** el del proyecto, con override nullable por APU
+  (`apu.porcentaje_herramienta_menor`, V028).
 - **Display config** se rige por la config global `app.display.precision`
   (default 2, env `DISPLAY_PRECISION`) y `app.display.precision-porcentaje`
   (default 4, env `DISPLAY_PRECISION_PORCENTAJE`); endpoint público
@@ -112,9 +111,9 @@ Lives in `core/src/main/java/ec/uce/propuestas/motor/`. Contract:
   failing → real bug. Do NOT add tolerance, do NOT adjust expected values.
 
 **Current motor status** (Plan 014, cierre parcial USER-DECIDED 2026-08-28; Plan 015, 2026-09-01):
-el motor opera con la **precisión natural de `BigDecimal`** y la única rounding es la
-frontera APU→Rubro descrita en *Numeric precision* (el workbook IESS no redondea
-intermedios; las 3 dp visibles son formato). Plan 015 retiró el descuento por APU:
+desde el plan 046 (2026-12-22) cada costo se redondea a 2 decimales HALF_UP, como en los
+documentos publicados del proceso COTO-CSB-TU-2025-001: 309/309 APU y el total 395 115.32
+coinciden, sin tolerancias ni residuales (GM-19, GM-20 y GM-21 en verde). Plan 015 retiró el descuento por APU:
 `ParametrosCalculo.porcentajeDescuento` y `ApuCalculado.costoDirectoAjustado` ya no
 existen y la aritmética es `CI = CD × %CI`, `CT = CD + CI`. `@Digits` solo en los campos
 monetarios de DTO del catálogo cerrado (`ApuDetallePatchRequest.precioOverride`,
@@ -123,11 +122,8 @@ campos de entidad, cantidades, rendimientos ni porcentajes. Un precio escrito a 
 2 decimales; el CSV conserva 6, y al editar se acepta un precio guardado con más de 2 solo si
 no cambia (`common/ReglaPrecio`).
 
-**Baseline del motor:** **45 tests = 42 verdes + 2 rojos aceptados** (GM-19 `-$6.95`,
-GM-20 cap. 1 `-$0.84`; Plan 014, causa sin diagnosticar) **+ 1 omitido** (GM-24
-`@Disabled`, fixture EMELNORTE upstream). **No** se reabre el motor para cerrarlos;
-workbook, golden expected values, tolerancias y fórmulas quedan cerradas. Preferencia
-del usuario: un único example workbook, sin auditorías exhaustivas per-rubro.
+**Baseline del motor:** todo en verde y 1 omitido (GM-24 `@Disabled`, fixture EMELNORTE
+upstream). Desde el plan 046 no hay rojos aceptados: un GM en rojo es un error.
 
 **Módulos construidos sobre el motor** (detalle por plan en el historial git y en
 `plans/README.md`; los conteos de tests se miden, no se citan aquí):
@@ -154,31 +150,18 @@ lo emite `ExportReservationService.finalizeAudit`/`finalizeCronogramaAudit`. Cor
 objetos: deja de entregarlos a las 24 h y el borrado físico es una regla de vencimiento del
 almacenamiento (ver `README.md`).
 
-**Regla de modificación del Motor (Plan 014, 2026-08-28):**
-- **`Motor.calcularApu()` y `internal/CalculadorFila.java`:** el guard "do
-  not touch" se levanta **de forma acotada y solo para Plan 014**, para
-  **ediciones estructurales mínimas**: borrar las ramas obsoletas
-  `esAuxiliar`/`cdAuxiliar` y leer el `%CI` por APU desde
-  `ApuSnapshot.porcentajeIndirecto`. **Aritmética intacta:** fórmulas,
-  `MathContext`, orden de operaciones y precisión natural de `BigDecimal`
-  quedan semánticamente idénticos; **ningún redondeo intermedio** (la regla
-  anterior de `CALC_PRECISION=3 HALF_UP` por operación queda **retirada**).
-  Fuera de ese scope acotado el guard sigue vigente.
-- **`internal/Consolidador.java`:** se permite modificar **solo** para
-  aplicar la regla **workbook-consistent** de la frontera APU→Rubro
-  (corrección 2026-08-28): `RoundingMode.DOWN` 2 dp **solo** en
-  `precioUnitario`; `precioTotal = cantidad × PU_2dp` retenido a
-  escala 6 (`NUMERIC(14,6)`) con `HALF_UP`; agregar los totales de
-  capítulo y `totalGeneral` desde esos `precioTotal` a escala 6.
-  **No** reintroducir `setScale(2, DOWN)` por rubro total (causaba
-  deltas sistemáticos `GM19 = -$9.37` y `GM20 cap1 = -$3.09`).
-  Cada nueva excepción debe documentarse con su plan
-  (`plans/0NN`) y referenciarse aquí.
+**Regla de modificación del Motor:**
+- **`Motor`, `internal/CalculadorFila` e `internal/Consolidador`:** no se tocan sin un plan
+  propio (`plans/0NN`) que lo justifique contra documentos publicados y sin actualizar los dos
+  `CLAUDE.md`. El último cambio es el
+  [`plans/046`](plans/046-redondeo-oficial.md) (2026-12-22), que redondea cada costo a 2
+  decimales y retira el truncado del precio unitario. **No** reintroducir `RoundingMode.DOWN`
+  ni aflojar los golden masters.
 - **Snapshots/resultados del motor:** `ApuSnapshot` y `ApuCalculado` sin
   `esAuxiliar`; `FilaSnapshot` sin `cdAuxiliar`; `ParametrosCalculo` sin
   `porcentajeIndirectoApu` (no-links N04 §2 confirmado por Plan 014).
-  `ApuSnapshot.porcentajeIndirecto` (nullable) es el único override
-  semántico por APU; `ParametrosCalculo` retiene solo el default del
+  `ApuSnapshot.porcentajeIndirecto` y `porcentajeHerramientaMenor`
+  (nullables) son los únicos overrides por APU; `ParametrosCalculo` retiene solo el default del
   proyecto.
 - **`Fixture.java`:** no tocar las assertions de los GMs; solo reparaciones
   justificadas (con STOP conditions documentadas).
@@ -194,22 +177,14 @@ siguiendo el patrón de `plans/006`. Cada cambio debe:
 ## Verification commands (memorize)
 
 ```bash
-./gradlew build -x test -PexcludeKnownResiduals            # both apps, no tests
-./gradlew test -PexcludeKnownResiduals                     # both suites
+./gradlew build -x test            # both apps, no tests
+./gradlew test                     # both suites
 ./gradlew :core:test --tests 'ec.uce.propuestas.motor.*'   # motor only
 ./gradlew :core:test --tests 'ec.uce.propuestas.usuario.*' # auth only
 ./gradlew :documentos:test                                # independent service
 ./gradlew --console=plain :core:quarkusDev                 # Core live reload
 ./gradlew --console=plain :documentos:quarkusDev           # Documentos
 ```
-
-Expected motor test count (post-Plan 015, 2026-09-01): **45 tests totales**
-(21 `MotorApuTest` + 4 `MotorConsolidacionTest` + 5 `MotorPropiedadesTest` +
-5 `ConsolidadorFronteraTest` + 6 `SnapshotSinAuxiliaresTest` + 4 `DescuentoRetiradoMotorTest`);
-**42 verdes** + **2 rojos** (GM-19 `-$6.95`, GM-20 cap. 1 `-$0.84` — **residual
-aceptado**, no se reabre el motor) + **1 omitido** (GM-24 `@Disabled` por
-fixture EMELNORTE upstream; DIAG borrado por Plan 014). Conteo total de la
-suite se **reporta** desde los XML de `build/test-results/`, no se presupone.
 
 Do **not** hardcode a post-change total. After any run, report the real
 counts from the XML results instead of predicting them:
@@ -278,9 +253,7 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
   source upstream and write a new migration.
 - **The EMELNORTE APU fixture has empty `secciones` and null `codigo`**
   — GM-24 is `@Disabled` for this reason. Not a code fix.
-- **Workbook `precioUnitario` is 2dp rounded, `precioTotal` is
-  `cantidad × precioUnitario_2dp`.** Motor computes at 6dp. This is the
-  GM-19/20 open question. Do not "fix" by adding tolerance.
+- **El libro redondea fila por fila** (2 decimales) y así lo hace el motor desde el plan 046.
 - **`quarkusDev` has no Dev Services** (`%dev` fixes `jdbc.url`, default
   `localhost:5432`) and runs inside the module: it reads `core/.env` and
   `core/.secrets/`, not the repo root ones. Without keys, login answers 500.
@@ -309,4 +282,4 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
 ## Contact points
 
 - **Director:** Ing. Zoila de Lourdes Ruiz Chavez, PhD — final call on
-  domain-semantic decisions like GM-19/20's rounding question.
+  domain-semantic decisions.

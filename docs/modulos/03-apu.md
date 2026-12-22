@@ -58,16 +58,9 @@ N04 §ESP, NUEVA),
 base PERSONAL (N04 §A9), rangos parametrizables (N04 §A6),
 **display config global** (`precisionDinero=2` / `precisionPorcentaje=4`,
 endpoint `GET /api/v1/config/display`) **DONE 2026-08-28 (Plan 014 T3)**,
-y la **única rounding del motor** en
-`internal/Consolidador.java` con la regla **workbook-consistent**
-(corrección 2026-08-28, **DONE**, residual IESS aceptado):
-`RoundingMode.DOWN` 2 dp **solo** en
-`precioUnitario`; `precioTotal = cantidad × PU_2dp` se retiene a la
-escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP` (sin truncar
-cada PT a 2 dp); capítulo y `totalGeneral` agregan esos `precioTotal` a
-escala 6; display/assertion canónico a 2 dp `HALF_UP` ocurre solo en
-presentación. Autorizada por
-[`plans/014-motor-precision-no-links.md`](../../plans/014-motor-precision-no-links.md).
+y la **regla de redondeo** del motor (2026-12-22, [`plans/046`](../../plans/046-redondeo-oficial.md)): costo de
+cada fila, herramienta menor y costo indirecto a 2 decimales `HALF_UP`;
+`precioUnitario = costoTotal` sin truncar; `precioTotal` a escala 6.
 La propagación a rubro/capítulo/presupuesto (RNF-02) es del
 módulo presupuesto (I-07): aquí se persiste write-through **a nivel APU**
 (sus propias columnas de costo).
@@ -357,19 +350,10 @@ Expected: nuevas suites verdes; baseline 63 tests (2 rojos GM-19/20 conocidos,
 - **base PERSONAL** (N04 §A9 — ampliación de `tipo_base`).
 - **rangos parametrizables globalmente** (N04 §A6).
 - **`CALC_PRECISION=3`/`DISPLAY_PRECISION=2`** (N04 §#7 — **WITHDRAWN 2026-08-28**:
-  el motor opera con la precisión natural de `BigDecimal`; ya no aplica
-  `HALF_UP` por operación. La única rounding del motor vive en
-  `internal/Consolidador.java` con la regla **workbook-consistent**
-  (corrección 2026-08-28, **DONE**): `RoundingMode.DOWN` 2 dp **solo** en
-  `precioUnitario`; `precioTotal = cantidad × PU_2dp` se retiene a la
-  escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP` (sin truncar
-  cada PT a 2 dp); capítulo y `totalGeneral` agregan esos `precioTotal`
-  a escala 6; display/assertion canónico a 2 dp `HALF_UP` ocurre solo
-  en la capa de presentación. El display se rige por la config global
-  `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*` y
-  `GET /api/v1/config/display` (**DONE 2026-08-28, Plan 014 T3**). Ver
-  [`plans/014`](../../plans/014-motor-precision-no-links.md)
-  y `docs/modulos/planes-para-estar-al-dia/02`).
+  retirada). Desde el [`plans/046`](../../plans/046-redondeo-oficial.md) (2026-12-22) el motor
+  redondea cada costo a 2 decimales `HALF_UP` y no trunca el precio unitario.
+  La presentación se rige por `precisionDinero=2` / `precisionPorcentaje=4`
+  (`app.display.*`, `GET /api/v1/config/display`).
 - **módulo `recalculo`** (N04 dossier §B.6 — write-through de parámetros,
   edición atómica, descuento global) — **DEFERRED**: no se crea ningún
   módulo nuevo de primer nivel en esta etapa. El write-through local por
