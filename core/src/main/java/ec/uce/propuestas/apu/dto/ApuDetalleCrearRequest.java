@@ -1,6 +1,8 @@
 package ec.uce.propuestas.apu.dto;
 
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.motor.SeccionTipo;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -16,5 +18,12 @@ import java.util.UUID;
 public record ApuDetalleCrearRequest(
         @NotNull SeccionTipo seccionTipo,
         @NotNull UUID insumoId,
-        @NotNull @DecimalMin(value = "0.000001") BigDecimal cantidad,
-        @DecimalMin(value = "0.000001") BigDecimal rendimiento) {}
+
+        @NotNull
+        @DecimalMin(value = "0.000001")
+        @DecimalMax(value = LimitesNumericos.CANTIDAD_MAX, message = LimitesNumericos.MENSAJE_CANTIDAD)
+        BigDecimal cantidad,
+
+        @DecimalMin(value = "0.000001")
+        @DecimalMax(value = LimitesNumericos.RENDIMIENTO_MAX, message = LimitesNumericos.MENSAJE_RENDIMIENTO)
+        BigDecimal rendimiento) {}

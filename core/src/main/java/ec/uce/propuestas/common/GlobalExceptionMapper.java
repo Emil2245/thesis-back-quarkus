@@ -5,6 +5,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
+import java.sql.SQLException;
 import org.jboss.logging.Logger;
 
 @Provider
@@ -38,11 +39,25 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
                     .build();
         }
 
+        if (excedeColumnaNumerica(t)) {
+            return Response.status(400)
+                    .entity(new ErrorPayload("validacion", LimitesNumericos.MENSAJE_IMPORTE))
+                    .build();
+        }
+
         // Fallthrough: 500 — log throwable, never leak internals
         LOG.error("Error inesperado del servidor", t);
         return Response.status(500)
                 .entity(new ErrorPayload("servidor", "Error interno del servidor"))
                 .build();
+    }
+
+    /** SQLSTATE 22003: un importe calculado no cabe en su columna. La transacción ya se revirtió. */
+    private static boolean excedeColumnaNumerica(Throwable t) {
+        for (Throwable causa = t; causa != null; causa = causa.getCause()) {
+            if (causa instanceof SQLException sql && "22003".equals(sql.getSQLState())) return true;
+        }
+        return false;
     }
 
     private static String codePorEstatus(int status) {
