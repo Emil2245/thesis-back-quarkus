@@ -629,9 +629,15 @@ public class ApuCrudService {
         return seccionRepository.findById(seccionId).tipo;
     }
 
-    private String siguienteCodigo(Long presupuestoId) {
+    /** {@code APU-n} desde la cantidad de APU + 1, saltando los códigos que ya existen (H-2.2). */
+    String siguienteCodigo(Long presupuestoId) {
         long n = apuRepository.contarDePresupuesto(presupuestoId, null) + 1;
-        return String.format("APU-%03d", n);
+        String codigo = String.format("APU-%03d", n);
+        while (apuRepository.findByPresupuestoYCodigo(presupuestoId, codigo).isPresent()) {
+            n++;
+            codigo = String.format("APU-%03d", n);
+        }
+        return codigo;
     }
 
     static BigDecimal rendimientoSegunSeccion(SeccionTipo tipo, BigDecimal rendimiento) {
