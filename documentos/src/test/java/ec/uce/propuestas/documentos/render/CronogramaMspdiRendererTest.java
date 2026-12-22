@@ -47,11 +47,58 @@ class CronogramaMspdiRendererTest {
         assertEquals(0, doc.getElementsByTagNameNS(ns, "Injected").getLength());
         assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("&lt;"));
         assertEquals(1, doc.getElementsByTagNameNS(ns, "Task").getLength());
-        assertEquals("6.123456", doc.getElementsByTagNameNS(ns, "Cost").item(0).getTextContent());
+        assertEquals("612.3456", doc.getElementsByTagNameNS(ns, "Cost").item(0).getTextContent());
         assertTrue(
                 doc.getElementsByTagNameNS(ns, "Notes").item(0).getTextContent().contains("1:10.0000;3:90.0000"));
         assertEquals(0, doc.getElementsByTagNameNS(ns, "PredecessorLink").getLength());
         assertEquals(0, doc.getElementsByTagNameNS(ns, "Assignment").getLength());
+    }
+
+    /** H-4.3: el costo de la tarea es el total del rubro, en centésimas, y el esquema es una lista plana. */
+    @Test
+    void elCostoFijoEsElTotalDelRubroYElEsquemaCorrespondeAlNivel() throws Exception {
+        var rows = List.of(fila(2, "7.2", "20.000000", "12.340000", "246.800000"), fila(3, "7.10", "3", "0.5", "1.5"));
+        var mspdi =
+                new Mspdi("00000000-0000-0000-0000-000000000001", "P", "Obra", 2025, "SEMANA", 1, "2025-01-02", rows);
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        var doc = factory.newDocumentBuilder()
+                .parse(new ByteArrayInputStream(
+                        CronogramaMspdiRenderer.renderizar(new CronogramaProjectionV1(1, "mspdi", null, null, mspdi))));
+
+        assertEquals(List.of("24680", "150"), importes(doc, "FixedCost"));
+        assertEquals(List.of("24680", "150"), importes(doc, "Cost"));
+        assertEquals(List.of("7.2", "7.10"), textos(doc, "WBS"));
+        assertEquals(List.of("1", "1"), textos(doc, "OutlineLevel"));
+        assertEquals(List.of("1", "2"), textos(doc, "OutlineNumber"));
+    }
+
+    private static MspdiRow fila(int id, String item, String cantidad, String precio, String total) {
+        return new MspdiRow(
+                "00000000-0000-0000-0000-00000000000" + id,
+                item,
+                "R" + id,
+                "Rubro " + id,
+                "u",
+                cantidad,
+                precio,
+                total,
+                "50.0000",
+                List.of(1),
+                List.of("100.0000"));
+    }
+
+    private static List<String> importes(org.w3c.dom.Document doc, String nombre) {
+        return textos(doc, nombre).stream()
+                .map(v -> new java.math.BigDecimal(v).stripTrailingZeros().toPlainString())
+                .toList();
+    }
+
+    private static List<String> textos(org.w3c.dom.Document doc, String nombre) {
+        var nodos = doc.getElementsByTagNameNS("http://schemas.microsoft.com/project/2007", nombre);
+        return java.util.stream.IntStream.range(0, nodos.getLength())
+                .mapToObj(i -> nodos.item(i).getTextContent())
+                .toList();
     }
 
     @Test
