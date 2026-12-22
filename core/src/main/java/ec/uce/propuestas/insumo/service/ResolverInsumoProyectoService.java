@@ -1,6 +1,7 @@
 package ec.uce.propuestas.insumo.service;
 
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.insumo.dto.UsarPrecio;
 import ec.uce.propuestas.insumo.entity.BaseInsumos;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
@@ -10,6 +11,8 @@ import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -71,11 +74,50 @@ public class ResolverInsumoProyectoService {
      */
     @Transactional
     public Insumo materializarOReusar(UUID insumoPublicId, Long proyectoId, Long callerUsuarioId) {
-        Insumo origen = insumoRepository
+        return materializarOReusarDesdeInterno(buscarVisible(insumoPublicId, callerUsuarioId).id, proyectoId);
+    }
+
+    /** @param precioDeFila precio propio de la fila; {@code null} si usa el del insumo */
+    public record Eleccion(Insumo insumo, BigDecimal precioDeFila) {}
+
+    /**
+     * Como {@link #materializarOReusar(UUID, Long, Long)}, pero no cambia el precio en silencio:
+     * si el proyecto ya tiene el código con otro precio o unidad, exige decir cuál usar y, si no,
+     * responde 409 {@code insumo-precio-distinto} con los dos precios.
+     */
+    @Transactional
+    public Eleccion elegir(UUID insumoPublicId, Long proyectoId, Long callerUsuarioId, UsarPrecio usarPrecio) {
+        Insumo origen = buscarVisible(insumoPublicId, callerUsuarioId);
+        Insumo usado = materializarOReusarDesdeInterno(origen.id, proyectoId);
+        boolean mismaUnidad = origen.unidad.strip().equalsIgnoreCase(usado.unidad.strip());
+        boolean mismoPrecio = origen.precioUnitario.compareTo(usado.precioUnitario) == 0;
+        // Con otro tipo la fila no es válida: lo rechaza quien la agrega.
+        if (usado.tipo != origen.tipo || (mismaUnidad && mismoPrecio) || usarPrecio == UsarPrecio.PROYECTO) {
+            return new Eleccion(usado, null);
+        }
+        if (usarPrecio == UsarPrecio.ELEGIDO && mismaUnidad) {
+            return new Eleccion(usado, origen.precioUnitario);
+        }
+        String mensaje = mismaUnidad
+                ? "El proyecto ya tiene el insumo %s con otro precio: elija cuál usar"
+                : "El proyecto ya tiene el insumo %s con otra unidad: solo puede usarse el del proyecto";
+        throw ProblemaException.conDetalles(
+                409,
+                "insumo-precio-distinto",
+                mensaje.formatted(usado.codigo),
+                Map.of(
+                        "codigo", usado.codigo,
+                        "precioProyecto", usado.precioUnitario,
+                        "unidadProyecto", usado.unidad,
+                        "precioElegido", origen.precioUnitario,
+                        "unidadElegida", origen.unidad));
+    }
+
+    private Insumo buscarVisible(UUID insumoPublicId, Long callerUsuarioId) {
+        return insumoRepository
                 .findByPublicIdAndOwnerScope(insumoPublicId, callerUsuarioId)
                 .or(() -> insumoRepository.findCentralByPublicId(insumoPublicId))
                 .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado"));
-        return materializarOReusarDesdeInterno(origen.id, proyectoId);
     }
 
     /**

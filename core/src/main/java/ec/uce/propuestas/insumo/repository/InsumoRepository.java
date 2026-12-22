@@ -12,8 +12,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Acceso a {@code insumo}. Reglas de negocio en los services. */
 @ApplicationScoped
@@ -149,6 +151,16 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
         }
         ql.append(" order by codigo");
         return find(ql.toString(), params).page(Page.of(pageIndex, pageSize)).list();
+    }
+
+    /** Insumos de una base cuyo código está en la lista, por código. */
+    public Map<String, Insumo> buscarPorCodigos(Long baseId, Collection<String> codigos) {
+        if (codigos.isEmpty()) return Map.of();
+        return find(
+                        "baseId = :baseId and codigo in :codigos",
+                        Parameters.with("baseId", baseId).and("codigos", codigos))
+                .stream()
+                .collect(Collectors.toMap(i -> i.codigo, i -> i));
     }
 
     public long contarDeBases(List<Long> baseIds, String q) {

@@ -59,6 +59,15 @@ public class InsumoCatalogoService {
             baseTipo.put(b.id, b.tipo);
         });
 
+        List<String> codigosCentrales = pageItems.stream()
+                .filter(i -> baseTipo.get(i.baseId) == TipoBase.CENTRAL)
+                .map(i -> i.codigo)
+                .toList();
+        Map<String, Insumo> delProyecto = proyectoId == null || codigosCentrales.isEmpty()
+                ? Map.of()
+                : insumoRepository.buscarPorCodigos(
+                        baseInsumosService.asegurarBaseProyecto(proyectoId).id, codigosCentrales);
+
         List<InsumoBusquedaResponse> items = pageItems.stream()
                 .map(i -> {
                     boolean esCentral = baseTipo.get(i.baseId) == TipoBase.CENTRAL;
@@ -72,11 +81,16 @@ public class InsumoCatalogoService {
                             i.updatedAt,
                             desactualizado(i, corte),
                             esCentral ? "CENTRAL" : "PROYECTO",
-                            baseNombre.get(i.baseId));
+                            baseNombre.get(i.baseId),
+                            esCentral ? enProyecto(delProyecto.get(i.codigo)) : null);
                 })
                 .toList();
 
         return Page.of(items, total, pageIndex, pageSize);
+    }
+
+    private static InsumoBusquedaResponse.EnProyecto enProyecto(Insumo i) {
+        return i == null ? null : new InsumoBusquedaResponse.EnProyecto(i.precioUnitario, i.unidad);
     }
 
     private boolean desactualizado(Insumo i, long corte) {

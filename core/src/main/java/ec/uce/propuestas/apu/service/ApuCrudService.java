@@ -171,7 +171,9 @@ public class ApuCrudService {
                 .proyectoDePresupuesto(apu.presupuestoId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
         UUID insumoPublicId = UuidV7.parse(req.insumoId().toString());
-        Insumo insumo = resolverInsumoProyecto.materializarOReusar(insumoPublicId, proyectoId, callerUsuarioId);
+        ResolverInsumoProyectoService.Eleccion eleccion =
+                resolverInsumoProyecto.elegir(insumoPublicId, proyectoId, callerUsuarioId, req.usarPrecio());
+        Insumo insumo = eleccion.insumo();
         validarSeccionParaInsumo(req.seccionTipo(), insumo.tipo);
 
         ApuSeccion seccion = seccionRepository
@@ -185,6 +187,7 @@ public class ApuCrudService {
         d.esHerramientaMenor = false;
         d.cantidad = req.cantidad();
         d.rendimiento = rendimientoSegunSeccion(req.seccionTipo(), req.rendimiento());
+        escribirOverride(d, req.seccionTipo(), eleccion.precioDeFila());
         d.unidad = switch (req.seccionTipo()) {
             case EQUIPO, MANO_OBRA -> "h";
             case MATERIAL, TRANSPORTE -> insumo.unidad;
@@ -389,7 +392,9 @@ public class ApuCrudService {
         // PROYECTO del proyecto del APU. El resolver materializa una copia si la fuente es
         // CENTRAL o PERSONAL (del dueño del proyecto), reusa si ya es PROYECTO del mismo
         // proyecto, o devuelve 404 si la fuente es ajena o PERSONAL de otro dueño.
-        Insumo insumo = resolverInsumoProyecto.materializarOReusar(insumoPublicId, proyectoId, callerUsuarioId);
+        ResolverInsumoProyectoService.Eleccion eleccion =
+                resolverInsumoProyecto.elegir(insumoPublicId, proyectoId, callerUsuarioId, req.usarPrecio());
+        Insumo insumo = eleccion.insumo();
         validarSeccionParaInsumo(req.seccionTipo(), insumo.tipo);
 
         ApuSeccion seccion = seccionRepository
@@ -404,6 +409,7 @@ public class ApuCrudService {
         d.esHerramientaMenor = false;
         d.cantidad = req.cantidad();
         d.rendimiento = rendimientoSegunSeccion(req.seccionTipo(), req.rendimiento());
+        escribirOverride(d, req.seccionTipo(), eleccion.precioDeFila());
         d.unidad = switch (req.seccionTipo()) {
             case EQUIPO, MANO_OBRA -> "h";
             case MATERIAL, TRANSPORTE -> insumo.unidad;
