@@ -200,6 +200,7 @@ public class ProyeccionDocumentoService {
                     a.unidad,
                     a.especificacionTecnica,
                     a.porcentajeIndirecto,
+                    a.porcentajeHerramientaMenor,
                     a.costoDirecto,
                     a.costoIndirecto,
                     a.costoTotal,

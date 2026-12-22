@@ -299,7 +299,7 @@ class DocumentoSnapshotIT {
                     apu);
         }
         var conCalculo = captura.capturar(publicId, f.caller(), "apus", opciones());
-        assertEquals(0, conCalculo.apus().getFirst().calculado().costoTotal().compareTo(new BigDecimal("1.000001")));
+        assertEquals(0, conCalculo.apus().getFirst().calculado().costoTotal().compareTo(new BigDecimal("1.00")));
         try (var c = ds.getConnection();
                 var p = c.prepareStatement("select count(*) from parametros_proyecto where proyecto_id=?")) {
             p.setLong(1, project);

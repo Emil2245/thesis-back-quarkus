@@ -74,9 +74,9 @@ scripts/gen-jwt-keys.sh core/.secrets/jwt
 ./gradlew build -x test
 
 # Focused suites
-./gradlew :core:test -PexcludeKnownResiduals
+./gradlew :core:test
 ./gradlew :documentos:test
-./gradlew test -PexcludeKnownResiduals
+./gradlew test
 bash scripts/check-document-contract.sh
 bash scripts/test-check-document-contract.sh   # fixtures for the guard itself
 ```
@@ -245,7 +245,7 @@ Las variables de la exportación (`DOCUMENTOS_*`, `CORE_STORAGE_BUCKET`) están 
 | `CORS_ORIGINS` | Origenes permitidos (lista separada por comas) |
 | `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas sembradas; sin ellas quedan desactivadas |
 
-CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build -PexcludeKnownResiduals` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
+CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
 
 ---
 
@@ -289,6 +289,6 @@ planned and SUS pilot 1–2 is pending. Per-route status and open items:
 - **"How does the API expose Y?"** → `../thesis-docs/plan/architecture/07-api-contract.md`
 - **"What migration adds table Z?"** → `core/src/main/resources/db/migration/`
 - **"What plan produced this file?"** → `plans/<NNN>-*.md`; executed plans live only in the git history
-- **"How do I run tests locally?"** → `./gradlew test -PexcludeKnownResiduals` (needs Docker)
+- **"How do I run tests locally?"** → `./gradlew test` (needs Docker)
 
 For AI-assisted development: [`CLAUDE.md`](CLAUDE.md).

@@ -220,6 +220,15 @@ public class ParametrosProyectoService {
         }
     }
 
+    /** Mismo rango para el % del proyecto y para el propio de un APU. */
+    public void validarRangoHerramientaMenor(BigDecimal valor) {
+        if (valor != null && valor.stripTrailingZeros().scale() > 4) {
+            throw ProblemaException.validacion("porcentajeHerramientaMenor admite hasta 4 decimales");
+        }
+        ParametrosSistema sistema = leerSistema();
+        validarRangoDinamico(valor, sistema.rangoHmMin, sistema.rangoHmMax, "porcentajeHerramientaMenor");
+    }
+
     private static void validarRangoDinamico(BigDecimal valor, BigDecimal min, BigDecimal max, String campo) {
         if (valor == null) return;
         if (min != null && valor.compareTo(min) < 0) {

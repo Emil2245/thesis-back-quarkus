@@ -16,8 +16,8 @@ import java.util.Map;
  *       {@code Σ (ApuCalculado.secciones[tipo].subtotal × rubro.cantidad)}.
  *       <b>No</b> incluye CI (costo directo), pero está acotada al
  *       {@code precioTotal} del rubro: ver {@code costoIndirecto}.</li>
- *   <li>{@code costoIndirecto}: escala 6; CI más neto del truncamiento de
- *       frontera. {@code Σ porComponente + costoIndirecto == totalGeneral}.</li>
+ *   <li>{@code costoIndirecto}: escala 6; costo indirecto del
+ *       presupuesto. {@code Σ porComponente + costoIndirecto == totalGeneral}.</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 (P-30). Proviene
  *       del write-through {@code presupuesto.total}, NO de la suma de los
  *       componentes (los componentes son directos, sin CI; el

@@ -155,6 +155,8 @@ public class PresupuestoApuResource {
                 base.costoTotal(),
                 base.porcentajeIndirecto(),
                 base.porcentajeIndirectoEfectivo(),
+                base.porcentajeHerramientaMenor(),
+                base.porcentajeHerramientaMenorEfectivo(),
                 base.secciones(),
                 advertencias);
     }

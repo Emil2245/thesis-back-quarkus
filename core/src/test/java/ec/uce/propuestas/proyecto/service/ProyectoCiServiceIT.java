@@ -484,11 +484,11 @@ class ProyectoCiServiceIT {
                 .body("cantidadOverrides", is(0));
         org.junit.jupiter.api.Assertions.assertNull(overrideCi(apuPublicId(apuV2)));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "14.175000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV1, proyectoId));
+                "14.180000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV1, proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "14.175000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV2, proyectoId));
+                "14.180000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV2, proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "28.340000",
+                "28.360000",
                 value(
                         "SELECT total::text FROM presupuesto WHERE version=2 AND proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));

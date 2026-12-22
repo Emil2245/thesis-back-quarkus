@@ -91,6 +91,7 @@ public record SnapshotDocumento(
             String unidad,
             String especificacionTecnica,
             BigDecimal porcentajeIndirecto,
+            BigDecimal porcentajeHerramientaMenor,
             BigDecimal costoDirecto,
             BigDecimal costoIndirecto,
             BigDecimal costoTotal,

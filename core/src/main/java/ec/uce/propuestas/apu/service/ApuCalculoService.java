@@ -110,11 +110,15 @@ public class ApuCalculoService {
                 .toList()) {
             for (ApuDetalle d : detalles.get(seccion.id)) {
                 Insumo insumo = d.insumoId == null ? null : insumos.get(d.insumoId);
-                filas.add(snapshotDeDetalle(d, seccion.tipo, insumo, params.porcentajeHerramientaMenor));
+                filas.add(snapshotDeDetalle(
+                        d,
+                        seccion.tipo,
+                        insumo,
+                        apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor)));
             }
         }
         return Motor.calcularApu(
-                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, filas),
+                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
                 new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
     }
 
@@ -152,7 +156,8 @@ public class ApuCalculoService {
             d.costo = fc.costoFila();
             if (fc.costoHora() != null) d.costoHora = fc.costoHora();
             if (d.esHerramientaMenor) {
-                d.descripcion = descripcionHm(params.porcentajeHerramientaMenor);
+                d.descripcion =
+                        descripcionHm(apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor));
             }
             detalleRepository.persist(d);
         }
@@ -249,13 +254,17 @@ public class ApuCalculoService {
             List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(seccion.id);
             for (ApuDetalle d : detalles) {
                 Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-                filas.add(snapshotDeDetalle(d, seccion.tipo, insumo, params.porcentajeHerramientaMenor));
+                filas.add(snapshotDeDetalle(
+                        d,
+                        seccion.tipo,
+                        insumo,
+                        apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor)));
                 entidades.add(d);
             }
         }
 
         ApuCalculado out = Motor.calcularApu(
-                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, filas),
+                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
                 new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
 
         return new ApuCalculoResponse(
@@ -272,7 +281,8 @@ public class ApuCalculoService {
                 ? apu.porcentajeIndirecto
                 : (ciDefault != null ? ciDefault : BigDecimal.ZERO);
         // Plan 015: descuento por APU retirado. La DTO ya no expone `descuento`.
-        return new ApuCalculoParametros(params.porcentajeHerramientaMenor, ciDefault, ciAplicado);
+        return new ApuCalculoParametros(
+                apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor), ciDefault, ciAplicado);
     }
 
     private List<ApuCalculoSeccion> buildSecciones(

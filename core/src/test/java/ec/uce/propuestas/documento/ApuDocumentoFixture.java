@@ -77,6 +77,7 @@ final class ApuDocumentoFixture {
                 "m²",
                 TEXTO,
                 override,
+                null,
                 decimal("33.123456789"),
                 decimal("4.987654321"),
                 decimal(EXACTO),

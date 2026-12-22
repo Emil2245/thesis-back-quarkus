@@ -68,6 +68,7 @@ final class PresupuestoDocumentoFixture {
                 "m²",
                 "",
                 BigDecimal.ZERO,
+                null,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 decimal("888888.888888"),

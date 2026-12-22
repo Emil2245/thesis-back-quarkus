@@ -36,6 +36,14 @@ public class Apu extends PanacheEntityBase {
     @Column(name = "porcentaje_indirecto", precision = 5, scale = 4)
     public BigDecimal porcentajeIndirecto;
 
+    /** % de herramienta menor propio del APU; {@code null} hereda el del proyecto (plan 046). */
+    @Column(name = "porcentaje_herramienta_menor", precision = 5, scale = 4)
+    public BigDecimal porcentajeHerramientaMenor;
+
+    public BigDecimal porcentajeHerramientaMenorEfectivo(BigDecimal delProyecto) {
+        return porcentajeHerramientaMenor != null ? porcentajeHerramientaMenor : delProyecto;
+    }
+
     @Column(name = "especificacion_tecnica", columnDefinition = "TEXT")
     public String especificacionTecnica;
 

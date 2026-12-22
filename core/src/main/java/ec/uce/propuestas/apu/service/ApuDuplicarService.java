@@ -61,6 +61,7 @@ public class ApuDuplicarService {
         copia.descripcion = origen.descripcion;
         copia.unidad = origen.unidad;
         copia.porcentajeIndirecto = origen.porcentajeIndirecto;
+        copia.porcentajeHerramientaMenor = origen.porcentajeHerramientaMenor;
         copia.especificacionTecnica = copiarET ? origen.especificacionTecnica : null;
         apuRepository.persist(copia);
 

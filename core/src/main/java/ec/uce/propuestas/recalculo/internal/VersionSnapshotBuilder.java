@@ -293,10 +293,15 @@ public class VersionSnapshotBuilder {
             for (ApuSeccion seccion : propias) {
                 for (ApuDetalle detalle : detallesPorSeccion.getOrDefault(seccion.id, List.of())) {
                     filas.add(ApuCalculoService.snapshotDeDetalle(
-                            detalle, seccion.tipo, insumos.get(detalle.insumoId), propios.porcentajeHerramientaMenor));
+                            detalle,
+                            seccion.tipo,
+                            insumos.get(detalle.insumoId),
+                            apu.porcentajeHerramientaMenorEfectivo(propios.porcentajeHerramientaMenor)));
                 }
             }
-            snapshots.put(apu.id, new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, filas));
+            snapshots.put(
+                    apu.id,
+                    new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas));
         }
         return snapshots;
     }

@@ -143,7 +143,23 @@ public class SnapshotProyectoMapper {
             boolean esHerramientaMenor,
             String insumoCodigo,
             BigDecimal cantidad,
-            BigDecimal rendimiento) {}
+            BigDecimal rendimiento,
+            BigDecimal porcentajeHerramientaMenor) {
+
+        public SnapshotFilaApu(
+                String seccionTipo,
+                boolean esHerramientaMenor,
+                String insumoCodigo,
+                BigDecimal cantidad,
+                BigDecimal rendimiento) {
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null);
+        }
+
+        /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto. */
+        static SnapshotFilaApu herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
+            return new SnapshotFilaApu(seccionTipo, true, null, null, null, porcentaje);
+        }
+    }
 
     /** APU estructural embebido en cada rubro (D-09 1:1). */
     public record SnapshotApuEstructural(
@@ -305,6 +321,11 @@ public class SnapshotProyectoMapper {
                 if (f.seccionTipo() != null) fn.put("seccionTipo", f.seccionTipo());
                 if (f.esHerramientaMenor()) {
                     fn.put("esHerramientaMenor", true);
+                    if (f.porcentajeHerramientaMenor() != null) {
+                        fn.put(
+                                "porcentajeHerramientaMenor",
+                                f.porcentajeHerramientaMenor().toPlainString());
+                    }
                 } else {
                     if (f.insumoCodigo() != null) fn.put("insumoCodigo", f.insumoCodigo());
                     if (f.cantidad() != null) fn.put("cantidad", f.cantidad().toPlainString());
@@ -491,7 +512,9 @@ public class SnapshotProyectoMapper {
         // El snapshot canónico no transporta precios ni IDs — son irrelevantes
         // al cargar la plantilla (los precios se recalculan desde la base
         // destino; los IDs se regeneran).
-        return new SnapshotFilaApu(seccionTipo, hm, insumoCodigo, cantidad, rendimiento);
+        return hm
+                ? SnapshotFilaApu.herramientaMenor(seccionTipo, decimalOrNull(n, "porcentajeHerramientaMenor"))
+                : new SnapshotFilaApu(seccionTipo, false, insumoCodigo, cantidad, rendimiento);
     }
 
     private static String textOrNull(JsonNode n, String field) {

@@ -18,7 +18,7 @@ jobs:
           java-version: '25'
           cache: gradle
       - name: Build and test both Quarkus applications
-        run: ./gradlew --no-daemon build -PexcludeKnownResiduals
+        run: ./gradlew --no-daemon build
       - name: Check application boundaries
         timeout-minutes: 10
         run: |

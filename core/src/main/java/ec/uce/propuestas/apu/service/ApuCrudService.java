@@ -315,6 +315,19 @@ public class ApuCrudService {
         return respuestaCompleta(apu);
     }
 
+    /** Plan 046: % de herramienta menor propio del APU. {@code null} vuelve al del proyecto. */
+    @Transactional
+    public ApuResponse actualizarPorcentajeHerramientaMenor(Long apuId, BigDecimal valor) {
+        bloquearProyectoDeApu(apuId);
+        Apu apu = _validar(apuId);
+        parametrosService.validarRangoHerramientaMenor(valor);
+        apu.porcentajeHerramientaMenor = valor;
+        apuRepository.persist(apu);
+        recalculoService.recalcular(new Alcance.Apu(apu.id));
+        emitir(apu, EventoLogActividad.APU_EDITADO);
+        return respuestaCompleta(apu);
+    }
+
     /** P-45 (N04 §ESP). Límite 65 536 bytes UTF-8 (RNF-09). {@code texto} null o "" = limpiar. */
     @Transactional
     public ApuResponse guardarEspecificacionTecnica(Long apuId, String texto) {
@@ -596,7 +609,11 @@ public class ApuCrudService {
             respSecciones.add(new ApuSeccionResponse(s.tipo, s.orden, s.subtotal, respDetalles));
         }
 
-        return ApuMapper.toResponse(apu, ciEfectivo, respSecciones);
+        return ApuMapper.toResponse(
+                apu,
+                ciEfectivo,
+                apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor),
+                respSecciones);
     }
 
     private void crearSecciones(Apu apu) {

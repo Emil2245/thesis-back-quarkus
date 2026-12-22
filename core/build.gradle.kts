@@ -67,12 +67,6 @@ tasks.withType<Test>().configureEach {
     // Legacy integration fixtures live at repository-root api/bruno and plans/.
     workingDir = rootProject.projectDir
     maxHeapSize = "3g"
-    if (project.hasProperty("excludeKnownResiduals")) {
-        filter {
-            excludeTestsMatching("ec.uce.propuestas.motor.MotorConsolidacionTest.GM_19_total_general_tulcan")
-            excludeTestsMatching("ec.uce.propuestas.motor.MotorConsolidacionTest.GM_20_totales_capitulos_raiz_tulcan")
-        }
-    }
     include("**/*Test.class")
     include("**/*IT.class")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")

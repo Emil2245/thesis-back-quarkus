@@ -172,29 +172,29 @@ class ApuCalculoServiceIT {
                 new ApuDetalleCrearRequest(SeccionTipo.MATERIAL, UUID.fromString(insumoMat), new BigDecimal("2"), null),
                 callerUsuarioId(token));
 
-        // subtotalN = 1 × 8.99 × 1 = 8.99; HM = 0.05 × 8.99 = 0.4495
+        // subtotalN = 1 × 8.99 × 1 = 8.99; HM = 0.05 × 8.99 = 0.4495 → 0.45
         assertEquals(
-                0, apu.costoDirecto().compareTo(new BigDecimal("12.4395")), "CD = M(0.4495) + N(8.99) + O(3.0) + P(0)");
+                0, apu.costoDirecto().compareTo(new BigDecimal("12.44")), "CD = M(0.45) + N(8.99) + O(3.0) + P(0)");
         assertEquals(
                 0, apu.costoIndirecto().compareTo(BigDecimal.ZERO.setScale(6)), "CI: %CI hereda NULL del proyecto → 0");
-        assertEquals(0, apu.costoTotal().compareTo(new BigDecimal("12.4395")));
+        assertEquals(0, apu.costoTotal().compareTo(new BigDecimal("12.44")));
 
         // write-through a BD
         Apu persistido = apuRepository.findById(apuId);
         assertEquals(
                 0,
-                persistido.costoDirecto.compareTo(new BigDecimal("12.439500")),
-                "escala 6 en BD: 0.449500 + 8.990000 + 3.000000");
-        assertEquals(0, persistido.costoTotal.compareTo(new BigDecimal("12.439500")));
+                persistido.costoDirecto.compareTo(new BigDecimal("12.440000")),
+                "escala 6 en BD: 0.450000 + 8.990000 + 3.000000");
+        assertEquals(0, persistido.costoTotal.compareTo(new BigDecimal("12.440000")));
 
         // subtotales por sección en BD
         List<ApuSeccion> secciones = seccionRepository.listarDeApu(apuId);
-        assertEquals(0, seccion(secciones, SeccionTipo.EQUIPO).subtotal.compareTo(new BigDecimal("0.449500")));
+        assertEquals(0, seccion(secciones, SeccionTipo.EQUIPO).subtotal.compareTo(new BigDecimal("0.450000")));
         assertEquals(0, seccion(secciones, SeccionTipo.MANO_OBRA).subtotal.compareTo(new BigDecimal("8.990000")));
         assertEquals(0, seccion(secciones, SeccionTipo.MATERIAL).subtotal.compareTo(new BigDecimal("3.000000")));
         assertEquals(0, seccion(secciones, SeccionTipo.TRANSPORTE).subtotal.compareTo(BigDecimal.ZERO));
 
-        // fila HM: costo = 0.449500, descripción regenerada, cantidad NULL
+        // fila HM: costo = 0.450000, descripción regenerada, cantidad NULL
         ApuSeccion equipo = seccion(secciones, SeccionTipo.EQUIPO);
         List<ApuDetalle> filasEquipo = detalleRepository.listarDeSeccion(equipo.id);
         assertEquals(1, filasEquipo.size());
@@ -203,7 +203,7 @@ class ApuCalculoServiceIT {
         assertNull(hm.cantidad);
         assertNull(hm.precioUnitarioTarifa);
         assertEquals("Herramienta Menor 5%MO", hm.descripcion);
-        assertEquals(0, hm.costo.compareTo(new BigDecimal("0.449500")));
+        assertEquals(0, hm.costo.compareTo(new BigDecimal("0.450000")));
 
         // fila MO: costo_hora = 8.990000, costo = 8.990000
         ApuSeccion mo = seccion(secciones, SeccionTipo.MANO_OBRA);

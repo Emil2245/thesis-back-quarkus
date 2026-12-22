@@ -269,7 +269,7 @@ public class VersionadoService {
     /**
      * Plan 024 — clona cada APU del presupuesto origen a uno nuevo del
      * destino (preservando {@code codigo}, {@code descripcion}, {@code unidad},
-     * {@code porcentaje_indirecto} y {@code especificacion_tecnica}; el
+     * {@code porcentaje_indirecto}, {@code porcentaje_herramienta_menor} y {@code especificacion_tecnica}; el
      * {@code porcentaje_descuento} es inerte desde Plan 015 y queda en su
      * default 0). Crea las 4 secciones canónicas y todos los detalles,
      * manteniendo el orden, los overrides y el {@code insumoId} (la base es
@@ -284,6 +284,7 @@ public class VersionadoService {
             copia.descripcion = origen.descripcion;
             copia.unidad = origen.unidad;
             copia.porcentajeIndirecto = origen.porcentajeIndirecto;
+            copia.porcentajeHerramientaMenor = origen.porcentajeHerramientaMenor;
             copia.especificacionTecnica = origen.especificacionTecnica;
             copia.costoDirecto = BigDecimal.ZERO;
             copia.costoIndirecto = BigDecimal.ZERO;

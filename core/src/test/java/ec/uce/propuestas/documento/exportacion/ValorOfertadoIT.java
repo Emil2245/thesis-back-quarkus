@@ -27,7 +27,7 @@ class ValorOfertadoIT {
     UsuarioRepository usuarios;
 
     @Test
-    void valor_ofertado_es_el_pu_truncado_y_el_costo_total_conserva_su_redondeo() {
+    void valor_ofertado_costo_total_y_precio_unitario_son_la_misma_cifra() {
         String email = "h41-ofertado@ex.com";
         ObraApi obra = ObraApi.nueva(mailbox, email);
         String apu = obra.apu("A1");
@@ -39,9 +39,9 @@ class ValorOfertadoIT {
                 UUID.fromString(obra.presupuestoId), usuario, "apus", new OpcionesDocumento("pdf", Map.of()));
         var pie = ApuDocumentoProyeccion.proyectar(snapshot).apus().getFirst().pie();
 
-        // 5.28 × 0.9986 × 1.05 = 5.5362384
-        assertEquals(new BigDecimal("5.54"), pie.costoTotal().setScale(2, RoundingMode.HALF_UP));
-        assertEquals(new BigDecimal("5.53"), pie.valorOfertado().setScale(2, RoundingMode.HALF_UP));
+        // 5.28 × 0.9986 = 5.272608 → 5.27; HM = 0.05 × 5.27 = 0.2635 → 0.26
+        assertEquals(new BigDecimal("5.53"), pie.costoTotal().setScale(2, RoundingMode.UNNECESSARY));
+        assertEquals(new BigDecimal("5.53"), pie.valorOfertado().setScale(2, RoundingMode.UNNECESSARY));
         assertEquals(snapshot.capitulos().getFirst().rubros().getFirst().precioUnitario(), pie.valorOfertado());
     }
 }

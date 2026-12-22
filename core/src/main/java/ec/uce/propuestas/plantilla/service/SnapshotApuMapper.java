@@ -61,7 +61,23 @@ public class SnapshotApuMapper {
             boolean esHerramientaMenor,
             String insumoCodigo,
             BigDecimal cantidad,
-            BigDecimal rendimiento) {}
+            BigDecimal rendimiento,
+            BigDecimal porcentajeHerramientaMenor) {
+
+        public SnapshotFila(
+                String seccionTipo,
+                boolean esHerramientaMenor,
+                String insumoCodigo,
+                BigDecimal cantidad,
+                BigDecimal rendimiento) {
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null);
+        }
+
+        /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto destino. */
+        static SnapshotFila herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
+            return new SnapshotFila(seccionTipo, true, null, null, null, porcentaje);
+        }
+    }
 
     public record SnapshotBloque(String tipo, List<SnapshotFila> lineas) {}
 
@@ -97,6 +113,9 @@ public class SnapshotApuMapper {
                 ObjectNode n = JsonNodeFactory.instance.objectNode();
                 if (fila.esHerramientaMenor) {
                     n.put("esHerramientaMenor", true);
+                    if (fila.porcentajeHerramientaMenor != null) {
+                        n.put("porcentajeHerramientaMenor", fila.porcentajeHerramientaMenor.toPlainString());
+                    }
                 } else {
                     if (fila.insumoCodigo != null) {
                         n.put("insumoCodigo", fila.insumoCodigo);
@@ -171,7 +190,9 @@ public class SnapshotApuMapper {
         // campos auxiliares (orden, descripcion, seccionTipo, tipoInsumo, publicId).
         // El snapshot canónico no transporta precios — son irrelevantes al cargar
         // la plantilla (los precios se recalculan desde la base destino).
-        return new SnapshotFila(null, hm, insumoCodigo, cantidad, rendimiento);
+        return hm
+                ? SnapshotFila.herramientaMenor(null, decimalOrNull(l, "porcentajeHerramientaMenor"))
+                : new SnapshotFila(null, false, insumoCodigo, cantidad, rendimiento);
     }
 
     private static String textOrNull(JsonNode n, String field) {

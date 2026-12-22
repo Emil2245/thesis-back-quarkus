@@ -179,9 +179,9 @@ class ApuCalculoPersistidoEvidenceIT {
                 em.flush();
                 return calculated;
             });
-            exact(new BigDecimal("0.465000"), result.costoDirecto(), "finite-decimal CD oracle");
-            exact(new BigDecimal("0.046500"), result.costoIndirecto(), "finite-decimal CI oracle");
-            exact(new BigDecimal("0.511500"), result.costoTotal(), "finite-decimal CT oracle");
+            exact(new BigDecimal("0.470000"), result.costoDirecto(), "finite-decimal CD oracle");
+            exact(new BigDecimal("0.050000"), result.costoIndirecto(), "finite-decimal CI oracle");
+            exact(new BigDecimal("0.520000"), result.costoTotal(), "finite-decimal CT oracle");
             returned.put(response.id(), result);
             // An independent committed read, never the recalculation persistence context.
             QuarkusTransaction.requiringNew().run(() -> {
@@ -205,7 +205,7 @@ class ApuCalculoPersistidoEvidenceIT {
                     boolean mo = section.tipo == SeccionTipo.MANO_OBRA;
                     boolean mat = section.tipo == SeccionTipo.MATERIAL;
                     exact(
-                            new BigDecimal(hm ? "0.015" : mo ? "0.30" : mat ? "0.15" : "0"),
+                            new BigDecimal(hm ? "0.02" : mo ? "0.30" : mat ? "0.15" : "0"),
                             section.subtotal,
                             "reloaded subtotal");
                     assertEquals(hm || mo || mat ? 1 : 0, details.size(), "section detail multiplicity");
@@ -231,7 +231,7 @@ class ApuCalculoPersistidoEvidenceIT {
                                             .getSingleResult(),
                                     "reloaded effective price");
                         exact(new BigDecimal(mo ? "0.30" : "0"), d.costoHora, "reloaded hourly cost");
-                        exact(new BigDecimal(hm ? "0.015" : mo ? "0.30" : "0.15"), d.costo, "reloaded row cost");
+                        exact(new BigDecimal(hm ? "0.02" : mo ? "0.30" : "0.15"), d.costo, "reloaded row cost");
                     }
                 }
             });

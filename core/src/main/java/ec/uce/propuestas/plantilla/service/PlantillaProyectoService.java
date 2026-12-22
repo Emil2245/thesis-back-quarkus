@@ -374,7 +374,7 @@ public class PlantillaProyectoService {
         List<Object[]> rows = plantillaProyectoRepository
                 .getEntityManager()
                 .createNativeQuery("select r.id, r.item, r.codigo, r.descripcion, r.unidad, "
-                        + "a.id, a.codigo, a.descripcion, a.unidad "
+                        + "a.id, a.codigo, a.descripcion, a.unidad, a.porcentaje_herramienta_menor "
                         + "from rubro r join apu a on a.id = r.apu_id "
                         + "where r.capitulo_id = :c order by r.item")
                 .setParameter("c", capituloId)
@@ -383,7 +383,7 @@ public class PlantillaProyectoService {
         for (Object[] r : rows) {
             Long apuId = (Long) r[5];
             SnapshotProyectoMapper.SnapshotApuEstructural apu = new SnapshotProyectoMapper.SnapshotApuEstructural(
-                    (String) r[6], (String) r[7], (String) r[8], cargarFilasApu(apuId));
+                    (String) r[6], (String) r[7], (String) r[8], cargarFilasApu(apuId, (BigDecimal) r[9]));
             out.add(new SnapshotProyectoMapper.SnapshotRubro(
                     (String) r[1], (String) r[2], (String) r[3], (String) r[4], apu));
         }
@@ -391,7 +391,7 @@ public class PlantillaProyectoService {
         return out;
     }
 
-    private List<SnapshotProyectoMapper.SnapshotFilaApu> cargarFilasApu(Long apuId) {
+    private List<SnapshotProyectoMapper.SnapshotFilaApu> cargarFilasApu(Long apuId, BigDecimal porcentajeHm) {
         List<ApuSeccion> secciones = apuSeccionRepository.listarDeApu(apuId);
         secciones.sort(Comparator.comparingInt(s -> s.tipo.ordinal()));
         List<SnapshotProyectoMapper.SnapshotFilaApu> out = new ArrayList<>();
@@ -400,7 +400,7 @@ public class PlantillaProyectoService {
             for (ApuDetalle d : detalles) {
                 String insumoCodigo = null;
                 if (d.esHerramientaMenor) {
-                    out.add(new SnapshotProyectoMapper.SnapshotFilaApu(sec.tipo.name(), true, null, null, null));
+                    out.add(SnapshotProyectoMapper.SnapshotFilaApu.herramientaMenor(sec.tipo.name(), porcentajeHm));
                     continue;
                 }
                 if (d.insumoId != null) {
@@ -705,6 +705,7 @@ public class PlantillaProyectoService {
                 }
                 ApuSeccion seccion = secMap.get(tipo);
                 if (seccion == null) continue;
+                if (f.esHerramientaMenor()) apu.porcentajeHerramientaMenor = f.porcentajeHerramientaMenor();
                 insertarFilaEstructural(f, tipo, seccion, proyectoId, advertencias);
             }
 

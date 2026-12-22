@@ -31,19 +31,13 @@ import java.util.UUID;
  *   <li>{@code porComponente}: mapa {@code <SeccionTipo, String>} en orden
  *       canónico {@code EQUIPO, MANO_OBRA, MATERIAL, TRANSPORTE}. Cada valor
  *       es la contribución directa M/N/O/P
- *       {@code Σ (subtotal × rubro.cantidad)}, <b>conciliada con la frontera
- *       APU→Rubro</b>: por rubro, el costo directo se acota a
- *       {@code rubro.precioTotal} (cantidad × PU_2dp_DOWN) y se reparte por
- *       mayor resto a escala 6.</li>
+ *       {@code Σ (subtotal × rubro.cantidad)}, repartida por mayor resto a
+ *       escala 6 y acotada a {@code rubro.precioTotal}.</li>
  *   <li>{@code costoIndirecto}: línea propia con
- *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}: el CI más el
- *       neto del truncamiento de frontera (nunca negativo). Invariante:
- *       {@code Σ porComponente + costoIndirecto == totalGeneral} exacto a
- *       escala 6 y ningún componente excede el total. (Antes de este cambio
- *       los componentes se calculaban de subtotales sin truncar y podían
- *       superar el total; la disociación original buscaba mostrar el aporte
- *       directo por sección sin CI, intención que se conserva: los
- *       componentes siguen siendo costo directo.)</li>
+ *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}, nunca
+ *       negativo. Invariante: {@code Σ porComponente + costoIndirecto ==
+ *       totalGeneral} exacto a escala 6. Como el precio unitario es el costo
+ *       total del APU (plan 046), esta línea es el CI sin ningún ajuste.</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 con
  *       {@code HALF_UP}. Proviene del write-through
  *       {@code presupuesto.total} (que ahora SÍ es igual a Σ componentes +
@@ -73,8 +67,8 @@ import java.util.UUID;
  *
  * <p>Decisiones locked:
  * <ul>
- *   <li>No se duplica la regla de redondeo workbook-consistent (la
- *       frontera APU→Rubro vive en {@code motor/internal/Consolidador});
+ *   <li>No se duplica la regla de redondeo (vive en
+ *       {@code motor/internal/CalculadorFila});
  *       {@code ApuCalculoService.calcular} reutiliza el cálculo del
  *       motor tal cual.</li>
  *   <li>No se introduce cache de {@link ApuCalculado} (sería I-08 +
@@ -161,8 +155,7 @@ public class ResumenComponentesService {
                 return apuCalculoService.calcular(apu);
             });
 
-            // Conciliación con la frontera APU→Rubro: se reparte el precioTotal
-            // del rubro (cantidad × PU_2dp_DOWN, ya persistido por el motor) entre
+            // Se reparte el precioTotal del rubro (ya persistido por el motor) entre
             // M/N/O/P y CI, de modo que Σ partes == Σ precioTotal == totalGeneral.
             BigDecimal precioTotal = r.precioTotal == null ? BigDecimal.ZERO : r.precioTotal;
             BigDecimal[] directo = new BigDecimal[ORDEN_CANONICO.size()];
@@ -171,8 +164,8 @@ public class ResumenComponentesService {
                 directo[i] = seccionSubtotal(calc, ORDEN_CANONICO.get(i)).multiply(r.cantidad);
                 directoTotal = directoTotal.add(directo[i]);
             }
-            // El CD del rubro nunca puede exceder su precioTotal (el truncamiento
-            // PU_2dp_DOWN puede dejar PT < cantidad × CD cuando %CI es ~0).
+            // Un rubro sin recalcular puede guardar un precioTotal menor que su CD:
+            // el tope mantiene la suma igual al total.
             BigDecimal objetivo = directoTotal.min(precioTotal).max(BigDecimal.ZERO);
             BigDecimal[] parte = repartir(objetivo, directo, directoTotal);
             BigDecimal sumaPartes = BigDecimal.ZERO;

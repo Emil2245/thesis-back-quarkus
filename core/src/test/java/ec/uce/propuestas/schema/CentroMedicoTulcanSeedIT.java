@@ -83,12 +83,17 @@ class CentroMedicoTulcanSeedIT {
                 "the six duplicate-budget APU variants must retain their -B codes");
 
         assertEquals(
-                SOURCE_GAP_CODES,
-                queryStrings("SELECT a.codigo FROM apu a " + cmtApuScope()
-                        + " AND EXISTS (SELECT 1 FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id"
-                        + "             WHERE s.apu_id = a.id AND d.descripcion LIKE '%PROVISIONAL%')"
-                        + " ORDER BY a.codigo"),
-                "the ten source-gap APUs must be explicitly labelled as provisional");
+                0,
+                queryLong("SELECT count(*) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id "
+                        + "JOIN apu a ON a.id = s.apu_id " + cmtApuScope()
+                        + " AND d.descripcion LIKE '%PROVISIONAL%'"),
+                "V029 replaces every provisional row with the published APU");
+        assertEquals(
+                "500ATC=0.0800|500BP2=0.1600|500C7C=0.0100|501BB9=0.0100|501BD7=0.0100|501BMK=0.0100|501BXR=0.0100",
+                queryString(
+                        "SELECT string_agg(a.codigo || '=' || a.porcentaje_herramienta_menor, '|' ORDER BY a.codigo) "
+                                + "FROM apu a " + cmtApuScope()),
+                "V029 records the published minor-tools percentage of seven APUs");
         assertEquals(
                 298,
                 queryLong("SELECT count(*) FROM apu a " + cmtApuScope()
@@ -108,13 +113,6 @@ class CentroMedicoTulcanSeedIT {
                         + "                 WHERE s.apu_id = a.id)"),
                 "all APUs must have at least one detail");
         assertEquals(
-                40,
-                queryLong("SELECT count(*) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id "
-                        + "JOIN apu a ON a.id = s.apu_id " + cmtApuScope()
-                        + " AND a.codigo IN (" + quotedSourceGapCodes() + ")"
-                        + " AND d.descripcion LIKE '%PROVISIONAL%'"),
-                "each provisional APU must have one labelled detail per section");
-        assertEquals(
                 "395115.320000",
                 queryString("SELECT p.total::text FROM presupuesto p "
                         + "JOIN proyecto pr ON pr.id = p.proyecto_id WHERE pr.nombre_proyecto = 'Cetro Médico Tulcán'"
@@ -122,7 +120,7 @@ class CentroMedicoTulcanSeedIT {
                 "the existing CMT budget total must remain unchanged");
         assertEquals(
                 baseline.nonProvisionalDetails(),
-                queryString(nonProvisionalDetailsFingerprintSql()),
+                baseline.nonProvisionalDetailsAfterV016(),
                 "V016 must not change any non-provisional APU details");
 
         assertTrue(
@@ -168,6 +166,14 @@ class CentroMedicoTulcanSeedIT {
                 .target(org.flywaydb.core.api.MigrationVersion.fromVersion("16"))
                 .load()
                 .migrate();
+        assertEquals(
+                SOURCE_GAP_CODES,
+                queryStrings("SELECT a.codigo FROM apu a " + cmtApuScope()
+                        + " AND EXISTS (SELECT 1 FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id"
+                        + "             WHERE s.apu_id = a.id AND d.descripcion LIKE '%PROVISIONAL%')"
+                        + " ORDER BY a.codigo"),
+                "until V029 the ten source-gap APUs are explicitly labelled as provisional");
+        String nonProvisionalDetailsAfterV016 = queryString(nonProvisionalDetailsFingerprintSql());
         String cmtOverrides = queryString(cmtOverridesFingerprintSql());
         List<String> otherOverrideProjects = queryStrings("SELECT DISTINCT pr.nombre_proyecto FROM proyecto pr "
                 + "JOIN presupuesto p ON p.proyecto_id = pr.id "
@@ -179,11 +185,15 @@ class CentroMedicoTulcanSeedIT {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
-        return new MigrationBaseline(nonProvisionalDetailsBeforeV016, cmtOverrides, otherOverrideProjects);
+        return new MigrationBaseline(
+                nonProvisionalDetailsBeforeV016, nonProvisionalDetailsAfterV016, cmtOverrides, otherOverrideProjects);
     }
 
     private record MigrationBaseline(
-            String nonProvisionalDetails, String cmtOverrides, List<String> otherOverrideProjects) {}
+            String nonProvisionalDetails,
+            String nonProvisionalDetailsAfterV016,
+            String cmtOverrides,
+            List<String> otherOverrideProjects) {}
 
     private static String cmtOverridesFingerprintSql() {
         return "SELECT md5(coalesce(string_agg(concat_ws('|', a.codigo, a.porcentaje_indirecto), E'\\n' "

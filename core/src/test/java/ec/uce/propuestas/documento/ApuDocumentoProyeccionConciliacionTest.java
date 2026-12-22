@@ -63,8 +63,8 @@ class ApuDocumentoProyeccionConciliacionTest {
                 .count();
         assertEquals(1, hm);
         var fila = a.bloques().getFirst().filas().getFirst();
-        // %HM × subtotal N, a escala 6: 0.05 × (1.5675 + 4.23)
-        assertEquals(0, fila.costo().compareTo(new BigDecimal("0.289875")));
+        // %HM × subtotal N, a 2 decimales: 0.05 × (1.57 + 4.23)
+        assertEquals(0, fila.costo().compareTo(new BigDecimal("0.29")));
     }
 
     @Test

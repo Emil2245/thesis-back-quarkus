@@ -232,8 +232,12 @@ public class PlantillaApuService {
             List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(s.id);
             List<SnapshotApuMapper.SnapshotFila> filas = new ArrayList<>();
             for (ApuDetalle d : detalles) {
-                filas.add(new SnapshotApuMapper.SnapshotFila(
-                        s.tipo.name(), d.esHerramientaMenor, insumoCodigoDe(d), d.cantidad, d.rendimiento));
+                filas.add(
+                        d.esHerramientaMenor
+                                ? SnapshotApuMapper.SnapshotFila.herramientaMenor(
+                                        s.tipo.name(), apu.porcentajeHerramientaMenor)
+                                : new SnapshotApuMapper.SnapshotFila(
+                                        s.tipo.name(), false, insumoCodigoDe(d), d.cantidad, d.rendimiento));
             }
             out.add(new SnapshotApuMapper.SnapshotBloque(s.tipo.name(), filas));
         }
@@ -338,6 +342,7 @@ public class PlantillaApuService {
                 if (f.esHerramientaMenor()) {
                     d.esHerramientaMenor = true;
                     d.descripcion = "Herramienta Menor";
+                    apu.porcentajeHerramientaMenor = f.porcentajeHerramientaMenor();
                     // HM canónico — sin insumoId, sin override, sin rendimiento.
                 } else {
                     d.esHerramientaMenor = false;

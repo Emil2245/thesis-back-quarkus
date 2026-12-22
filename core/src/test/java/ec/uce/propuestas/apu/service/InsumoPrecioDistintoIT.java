@@ -76,7 +76,8 @@ class InsumoPrecioDistintoIT {
 
         agregar(obra, apu, central("H53-C", "kg", "0.594321"), "ELEGIDO").statusCode(201);
 
-        assertCosto(obra, apu, "0.594321");
+        // 1 × 0.594321, con el costo de la fila a 2 decimales
+        assertCosto(obra, apu, "0.59");
         assertCosto(obra, otroApu, "0.01");
     }
 

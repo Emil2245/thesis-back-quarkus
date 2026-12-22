@@ -103,7 +103,7 @@ public final class ApuDocumentoProyeccion {
         rubros.sort(Comparator.comparing(SnapshotDocumento.Rubro::item, ItemJerarquico.ORDEN)
                 .thenComparing(r -> r.id().toString()));
         var seleccion = new LinkedHashSet<UUID>();
-        // Precio unitario que imprime el presupuesto (CT truncado a 2 decimales): es el «Valor ofertado» del APU.
+        // Precio unitario que imprime el presupuesto (igual al costo total del APU): es el «Valor ofertado» del APU.
         var precioOfertado = new HashMap<UUID, BigDecimal>();
         for (var r : rubros) {
             seleccion.add(r.apuId());
@@ -113,6 +113,9 @@ public final class ApuDocumentoProyeccion {
         for (var id : seleccion) {
             var a = parId.get(id);
             if (a == null) throw new IllegalArgumentException("Referencia APU ilegible");
+            var pctHm = a.porcentajeHerramientaMenor() != null
+                    ? a.porcentajeHerramientaMenor()
+                    : p.porcentajeHerramientaMenor();
             var bloques = new ArrayList<Bloque>();
             var subtotales = new ArrayList<Subtotal>();
             var motor = conciliar(a);
@@ -131,7 +134,7 @@ public final class ApuDocumentoProyeccion {
                 var filas = detalles.stream()
                         .sorted(Comparator.comparingInt(SnapshotDocumento.Detalle::orden)
                                 .thenComparing(d -> d.id().toString()))
-                        .map(d -> fila(d, p, motor == null ? null : motor.get(d.id())))
+                        .map(d -> fila(d, pctHm, motor == null ? null : motor.get(d.id())))
                         .toList();
                 bloques.add(new Bloque(
                         tipo,
@@ -182,13 +185,12 @@ public final class ApuDocumentoProyeccion {
         return v.setScale(ESCALA_PERSISTENCIA, RoundingMode.HALF_UP);
     }
 
-    private static String etiquetaHerramientaMenor(SnapshotDocumento.Parametros p) {
+    private static String etiquetaHerramientaMenor(BigDecimal porcentaje) {
         // Decimal-point shift only for the percent label; no financial computation.
-        return "Herramienta Menor "
-                + p.porcentajeHerramientaMenor().movePointRight(2).toPlainString() + "%MO";
+        return "Herramienta Menor " + porcentaje.movePointRight(2).toPlainString() + "%MO";
     }
 
-    private static Fila fila(SnapshotDocumento.Detalle d, SnapshotDocumento.Parametros p, FilaCalculada motor) {
+    private static Fila fila(SnapshotDocumento.Detalle d, BigDecimal porcentajeHm, FilaCalculada motor) {
         BigDecimal costo = d.costo();
         BigDecimal costoHora = d.costoHora();
         if (motor != null) {
@@ -197,8 +199,8 @@ public final class ApuDocumentoProyeccion {
         }
         return new Fila(
                 d,
-                d.herramientaMenor() ? etiquetaHerramientaMenor(p) : d.descripcion(),
-                d.herramientaMenor() ? p.porcentajeHerramientaMenor() : null,
+                d.herramientaMenor() ? etiquetaHerramientaMenor(porcentajeHm) : d.descripcion(),
+                d.herramientaMenor() ? porcentajeHm : null,
                 costo,
                 costoHora);
     }

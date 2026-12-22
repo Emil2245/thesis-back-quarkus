@@ -1,29 +1,29 @@
 package ec.uce.propuestas.schema;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.presupuesto.service.VersionadoService;
+import ec.uce.propuestas.recalculo.RecalculoPendiente;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /**
- * Caracterización: recálculo completo desde las filas semilla (V014/V016); difiere del libro por las
- * causas documentadas en thesis-docs {@code plan/domain/_artifacts/diagnostico-tulcan-2026-10.md}.
- *
- * <p>No es un golden master: fija lo que hoy produce crear una versión nueva del presupuesto Tulcán
- * sembrado (la versión 1 conserva los PU tipeados del libro, TOTAL 395 115.32). No toca GM-19/20/21.
+ * El caso Tulcán sembrado reproduce el proceso publicado COTO-CSB-TU-2025-001 (plan 046): tras las
+ * migraciones y el recálculo, cada APU guardado cuesta lo que imprimió la entidad y el presupuesto
+ * suma 395 115.32. Una versión nueva, recalculada desde sus filas, da exactamente lo mismo.
  */
 @QuarkusTest
 class TulcanRecalculoCompletoIT {
@@ -34,8 +34,11 @@ class TulcanRecalculoCompletoIT {
     @Inject
     VersionadoService versionado;
 
+    @Inject
+    RecalculoPendiente recalculoPendiente;
+
     @Test
-    void version_nueva_recalcula_apus_y_totales_desde_las_filas_semilla() throws Exception {
+    void el_caso_guardado_y_una_version_nueva_coinciden_con_lo_publicado() throws Exception {
         Flyway.configure()
                 .dataSource(ds)
                 .locations("classpath:db/migration")
@@ -48,7 +51,12 @@ class TulcanRecalculoCompletoIT {
                 .load()
                 .migrate();
 
-        long ownerId = leerLong("SELECT usuario_id FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'");
+        assertEquals(2, recalculoPendiente.procesar());
+        assertEquals(0, recalculoPendiente.procesar(), "el recálculo se hace una sola vez");
+        coincideConLoPublicado(1);
+
+        long ownerId = Long.parseLong(
+                leerString("SELECT usuario_id FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
         UUID proyecto = UUID.fromString(
                 leerString("SELECT public_id::text FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
         UUID origen = UUID.fromString(
@@ -59,56 +67,57 @@ class TulcanRecalculoCompletoIT {
         versionado.copiarVersion(
                 proyecto, origen, new PresupuestoVersionCrearRequest(origen, "TC_P32 caracterizacion"), ownerId);
 
-        String v2 = "(SELECT p.id FROM presupuesto p JOIN proyecto y ON y.id = p.proyecto_id "
-                + "WHERE y.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = 2)";
-
-        // Cada APU copiado persiste su costo (plan 032, parte A).
-        assertEquals(0L, leerLong("SELECT count(*) FROM apu WHERE presupuesto_id = " + v2 + " AND costo_total = 0"));
-
-        // TOTAL de la versión recalculada (el libro/versión 1 da 395 115.32) y los 7 capítulos raíz.
-        assertEquals("394019.171000", leerString("SELECT total::text FROM presupuesto WHERE id = " + v2));
-        Map<String, String> caps = new LinkedHashMap<>();
-        try (Connection c = ds.getConnection();
-                Statement st = c.createStatement();
-                ResultSet rs = st.executeQuery("SELECT item, total::text FROM capitulo WHERE presupuesto_id = " + v2
-                        + " AND parent_id IS NULL ORDER BY orden")) {
-            while (rs.next()) caps.put(rs.getString(1), rs.getString(2));
-        }
-        assertEquals(
-                Map.of(
-                        "1", "157908.805400",
-                        "2", "39843.084000",
-                        "3", "18791.300000",
-                        "4", "12598.021300",
-                        "5", "155481.870000",
-                        "6", "1776.730000",
-                        "7", "7619.360300"),
-                caps);
-
-        // Plan 033: sigma rubro.precio_total == total del presupuesto (exacto a escala 6: el motor
-        // agrega capitulos y total desde los mismos precioTotal a escala 6).
-        assertEquals(
-                "394019.171000",
-                leerString("SELECT sum(r.precio_total)::text FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id "
-                        + "WHERE c.presupuesto_id = " + v2));
-
-        // PU = trunc2(costo_total persistido) salvo 4 rubros documentados en el informe:
-        //  - 1.6.1, 1.6.2, 1.10.8, 5.1.3.4: stubs provisionales V016 cuyo CT exacto cae justo bajo un centavo
-        //    y se persiste redondeado a escala 6 (el PU usa la precisión completa del motor);
-        //  (1.3.3 dejo de ser excepcion: plan 033 mapea los rubros por id, no por codigo repetido.)
-        List<String> excepciones = new ArrayList<>();
-        try (Connection c = ds.getConnection();
-                Statement st = c.createStatement();
-                ResultSet rs = st.executeQuery("SELECT r.item FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id "
-                        + "JOIN apu a ON a.id = r.apu_id WHERE c.presupuesto_id = " + v2
-                        + " AND r.precio_unitario <> trunc(a.costo_total, 2) ORDER BY r.item")) {
-            while (rs.next()) excepciones.add(rs.getString(1));
-        }
-        assertEquals(List.of("1.10.8", "1.6.1", "1.6.2", "5.1.3.4"), excepciones);
+        coincideConLoPublicado(2);
     }
 
-    private long leerLong(String sql) throws Exception {
-        return Long.parseLong(leerString(sql));
+    private void coincideConLoPublicado(int version) throws Exception {
+        String v = "(SELECT p.id FROM presupuesto p JOIN proyecto y ON y.id = p.proyecto_id "
+                + "WHERE y.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = " + version + ")";
+
+        Map<String, String> publicados = new TreeMap<>();
+        try (var in = getClass().getResourceAsStream("/motor/fixtures/apus-publicados-coto-csb-tu-2025-001.json")) {
+            for (JsonNode a : new ObjectMapper().readTree(in)) {
+                publicados.put(
+                        a.get("codigo").asText(),
+                        a.get("costoDirecto").asText() + "|"
+                                + a.get("costoIndirecto").asText() + "|"
+                                + a.get("costoTotal").asText());
+            }
+        }
+        // Código del presupuesto distinto del de la hoja de APU publicada.
+        publicados.put("500BFU", publicados.get("500CND"));
+        publicados.put("500BFV", publicados.get("500CNE"));
+
+        int comparados = 0;
+        try (Connection c = ds.getConnection();
+                Statement st = c.createStatement();
+                ResultSet rs = st.executeQuery("SELECT a.codigo, concat_ws('|', round(a.costo_directo, 2), "
+                        + "round(a.costo_indirecto, 2), round(a.costo_total, 2)), "
+                        + "r.precio_unitario = a.costo_total AND a.costo_total = round(a.costo_total, 2), "
+                        + "a.costo_directo = (SELECT sum(d.costo) FROM apu_detalle d JOIN apu_seccion s "
+                        + "ON s.id = d.seccion_id WHERE s.apu_id = a.id) "
+                        + "FROM apu a JOIN rubro r ON r.apu_id = a.id WHERE a.presupuesto_id = " + v)) {
+            while (rs.next()) {
+                String codigo = rs.getString(1);
+                // Seis códigos se repiten en el presupuesto; la semilla distingue el segundo con «-B».
+                assertEquals(publicados.get(codigo.replace("-B", "")), rs.getString(2), codigo);
+                assertTrue(rs.getBoolean(3), codigo + ": PU = costo total, con 2 decimales");
+                assertTrue(rs.getBoolean(4), codigo + ": CD = suma de las filas guardadas");
+                comparados++;
+            }
+        }
+        assertEquals(298, comparados);
+
+        // 395 115.3155 se imprime 395 115.32, igual que el presupuesto publicado.
+        assertEquals("395115.315500", leerString("SELECT total::text FROM presupuesto WHERE id = " + v));
+        assertEquals(
+                "395115.315500",
+                leerString("SELECT sum(r.precio_total)::text FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id "
+                        + "WHERE c.presupuesto_id = " + v));
+        assertEquals(
+                "158908.05|39871.59|18797.60|12608.34|155519.26|1777.19|7633.29",
+                leerString("SELECT string_agg(round(total, 2)::text, '|' ORDER BY orden) FROM capitulo "
+                        + "WHERE parent_id IS NULL AND presupuesto_id = " + v));
     }
 
     private String leerString(String sql) throws Exception {
