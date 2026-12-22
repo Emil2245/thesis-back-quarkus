@@ -351,6 +351,25 @@ class CronogramaMspdiFormatTest {
                 "los meses son de calendario");
     }
 
+    /**
+     * Sin dependencias, una tarea «lo antes posible» se mueve al inicio del proyecto cuando el programa
+     * recalcula (visto en ProjectLibre 1.9.8). «Debe comenzar el» conserva la fecha programada.
+     */
+    @Test
+    void cada_tarea_fija_su_fecha_de_inicio_para_que_el_recalculo_no_la_mueva() throws Exception {
+        Document doc = parsearXxeSafe(CronogramaMspdiRenderer.renderizar(proyeccionBase()));
+        var tareas = doc.getElementsByTagNameNS(NAMESPACE_2007, "Task");
+        String[] inicios = {"2026-01-01T00:00:00Z", "2026-01-15T00:00:00Z"};
+        assertEquals(inicios.length, tareas.getLength());
+        for (int i = 0; i < inicios.length; i++) {
+            var t = tareas.item(i);
+            assertEquals("2", buscarHijo(t, "ConstraintType").getTextContent(), "debe comenzar el (pjMSO)");
+            var fecha = buscarHijo(t, "ConstraintDate");
+            assertNotNull(fecha, "la restricción necesita su fecha");
+            assertEquals(inicios[i], fecha.getTextContent());
+        }
+    }
+
     private static Document parsearXxeSafe(byte[] bytes) throws Exception {
         DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
         dbf.setNamespaceAware(true);
