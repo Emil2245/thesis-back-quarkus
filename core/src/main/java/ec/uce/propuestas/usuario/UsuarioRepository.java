@@ -5,6 +5,7 @@ import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,12 +13,25 @@ import java.util.UUID;
 @ApplicationScoped
 public class UsuarioRepository implements PanacheRepositoryBase<Usuario, Long> {
 
+    /** Forma en que se guardan los correos nuevos: sin espacios alrededor y en minúsculas. */
+    public static String normalizarEmail(String email) {
+        return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Busca la cuenta sin distinguir mayúsculas. La coincidencia exacta va primero porque
+     * las cuentas antiguas conservan su correo tal como se escribió y pueden existir dos que
+     * solo difieran en eso; el JWT lleva el correo guardado y debe seguir llevando a la suya.
+     */
     public Optional<Usuario> findByEmail(String email) {
-        return find("email", email).firstResultOptional();
+        return find("email", email)
+                .firstResultOptional()
+                .or(() -> find("lower(email) = ?1 order by id", normalizarEmail(email))
+                        .firstResultOptional());
     }
 
     public boolean isEmailTaken(String email) {
-        return count("email", email) > 0;
+        return count("lower(email) = ?1", normalizarEmail(email)) > 0;
     }
 
     /** Si la cuenta de ese correo está activa y es SUPER_ADMIN en este momento. */

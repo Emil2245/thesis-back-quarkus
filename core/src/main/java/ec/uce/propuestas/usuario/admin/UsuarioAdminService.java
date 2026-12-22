@@ -98,7 +98,7 @@ public class UsuarioAdminService {
 
         Usuario u = new Usuario();
         u.nombre = nombre;
-        u.email = email;
+        u.email = UsuarioRepository.normalizarEmail(email);
         u.passwordHash = passwordHashInutilizable;
         u.rol = rol;
         u.activo = true;

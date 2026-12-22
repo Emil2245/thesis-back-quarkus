@@ -70,7 +70,7 @@ public class AuthService {
 
         Usuario u = new Usuario();
         u.nombre = req.nombre();
-        u.email = req.email();
+        u.email = UsuarioRepository.normalizarEmail(req.email());
         u.passwordHash = passwordService.hash(req.password());
         registrarConsentimiento(u);
         usuarioRepo.persist(u);
@@ -112,7 +112,7 @@ public class AuthService {
         if (usuarioRepo.isEmailTaken(nuevo)) {
             throw emailOcupado();
         }
-        u.email = nuevo;
+        u.email = UsuarioRepository.normalizarEmail(nuevo);
         try {
             usuarioRepo.flush();
         } catch (ConstraintViolationException e) {
