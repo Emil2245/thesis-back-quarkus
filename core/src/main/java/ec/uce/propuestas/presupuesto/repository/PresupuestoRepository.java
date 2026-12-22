@@ -159,6 +159,25 @@ public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto,
         return Optional.of(presupuesto);
     }
 
+    /**
+     * H-7.1 — para mutar el árbol de un presupuesto: bloquea la fila del proyecto y después la del
+     * presupuesto, el mismo orden que usan el recálculo del proyecto y las altas de APU. Debe llamarse
+     * antes de leer capítulos o rubros. Sin esto, dos ediciones simultáneas se bloqueaban entre sí (500)
+     * o dejaban un total calculado con datos anteriores. Ajeno o inexistente → vacío (404).
+     */
+    public Optional<Presupuesto> bloquearParaEditar(UUID publicId, Long callerUsuarioId) {
+        Optional<Presupuesto> hit = findByPublicIdAndOwnerScope(publicId, callerUsuarioId);
+        if (hit.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            lockProyectoRow(hit.get().proyectoId);
+        } catch (jakarta.persistence.NoResultException nre) {
+            return Optional.empty();
+        }
+        return findByPublicIdOwnerScopeForUpdate(publicId, callerUsuarioId);
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     // Plan 025 (P-32) — validación de integridad: cobertura por cronograma
     // ──────────────────────────────────────────────────────────────────────
