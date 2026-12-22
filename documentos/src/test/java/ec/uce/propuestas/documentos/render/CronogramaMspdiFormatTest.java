@@ -192,24 +192,24 @@ class CronogramaMspdiFormatTest {
         for (int i = 0; i < eas.getLength(); i++) {
             var ea = eas.item(i);
             String fieldId = buscarHijo(ea, "FieldID").getTextContent();
-            // PIDs Project 2007: Text1=188743731, Text2=188743732, Number1=188743737, Cost1=188743913.
+            // PIDs Project 2007: Text1=188743731, Text2=188743734, Number1=188743767, Cost1=188743786.
             if (fieldId.equals("188743731")) {
                 tieneCodigo = true;
             }
-            if (fieldId.equals("188743737")) {
+            if (fieldId.equals("188743767")) {
                 tienePeso = true;
             }
-            if (fieldId.equals("188743913")) {
+            if (fieldId.equals("188743786")) {
                 tienePrecio = true;
             }
-            if (fieldId.equals("188743732")) {
+            if (fieldId.equals("188743734")) {
                 tieneUnidad = true;
             }
         }
         assertTrue(tieneCodigo, "ExtendedAttribute Text1 (PID 188743731) para codigo");
-        assertTrue(tieneUnidad, "ExtendedAttribute Text2 (PID 188743732) para unidad");
-        assertTrue(tienePeso, "ExtendedAttribute Number1 (PID 188743737) para peso");
-        assertTrue(tienePrecio, "ExtendedAttribute Cost1 (PID 188743913) para precio unitario");
+        assertTrue(tieneUnidad, "ExtendedAttribute Text2 (PID 188743734) para unidad");
+        assertTrue(tienePeso, "ExtendedAttribute Number1 (PID 188743767) para peso");
+        assertTrue(tienePrecio, "ExtendedAttribute Cost1 (PID 188743786) para precio unitario");
 
         // También se preserva metadata en <Notes> (resumen textual) y en campos
         // nativos del Task (Cost, ActualCost, FixedCost).

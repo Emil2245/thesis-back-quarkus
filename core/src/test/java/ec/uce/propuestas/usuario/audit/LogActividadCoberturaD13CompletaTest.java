@@ -198,11 +198,11 @@ class LogActividadCoberturaD13CompletaTest {
 
         mailbox.clear();
         Usuario invitado = usuarioAdminService.invitar("Invitado", "inv@ex.com", Rol.USUARIO);
-        usuarioAdminService.desactivar(invitado.publicId);
-        usuarioAdminService.reactivar(invitado.publicId);
-        usuarioAdminService.desactivar(invitado.publicId);
+        // Desactivar anula la invitación (H-6.2): se acepta antes.
         authService.aceptarInvitacion(new AceptarInvitacionRequest(
                 tokenCorreo("invitacion", "inv@ex.com"), "InvitePass9", "InvitePass9", true));
+        usuarioAdminService.desactivar(invitado.publicId);
+        usuarioAdminService.reactivar(invitado.publicId);
     }
 
     private Contexto producirProyectoInsumoBaseYApu() {

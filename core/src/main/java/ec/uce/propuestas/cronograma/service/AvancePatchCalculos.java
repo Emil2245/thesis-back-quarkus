@@ -20,9 +20,10 @@ import java.util.Set;
  * <p>Las invariantes que esta clase sostiene:
  * <ul>
  *   <li>La suma de los valores del mapa destino es EXACTAMENTE la suma de los
- *       valores que se le pide distribuir/conservar — la escala de trabajo es
- *       4 con HALF_UP y el residual firmado se asigna al último período
- *       numérico ascendente.</li>
+ *       valores que se le pide distribuir/conservar — cada parte se trunca a
+ *       escala 4 y las unidades de {@code 0.0001} que faltan se reparten de una
+ *       en una entre los últimos períodos.</li>
+ *   <li>Ningún período queda negativo.</li>
  *   <li>Las claves presentes con valor {@code "0.0000"} cuentan como activas;
  *       un segmento formado por una sola clave cero es válido y participa en
  *       mover/redimensionar (D-10 + N05).</li>
@@ -40,8 +41,8 @@ public final class AvancePatchCalculos {
 
     /**
      * {@link ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Distribuir} canónica entre los períodos listados. El
-     * {@code peso} se reparte en N tramos iguales a escala 4 HALF_UP; el
-     * residual firmado se asigna al último período numérico ascendente.
+     * {@code peso} se reparte en N tramos iguales truncados a escala 4; el resto
+     * se reparte de a {@code 0.0001} entre los últimos períodos.
      *
      * <p>{@code periodos} debe estar libre de duplicados y ordenado
      * ascendentemente por construcción (ver {@link AvancePatchParser}).</p>
@@ -136,8 +137,8 @@ public final class AvancePatchCalculos {
      * {@link ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Redimensionar}: redimensiona el segmento {@code [inicio, fin]} a
      * {@code [nuevoInicio, nuevoFin]} redistribuyendo únicamente la SUMA DEL
      * SEGMENTO FUENTE (no el peso total de la actividad). La distribución es
-     * uniforme a escala 4 con el residual determinista en el último período
-     * numérico ascendente. Otros segmentos del mapa permanecen intactos.
+     * uniforme a escala 4 con el resto repartido entre los últimos períodos.
+     * Otros segmentos del mapa permanecen intactos.
      */
     public static ResultadoMap redimensionar(
             Map<String, String> mapaActual, int inicio, int fin, int nuevoInicio, int nuevoFin, int numeroPeriodos) {
@@ -204,9 +205,10 @@ public final class AvancePatchCalculos {
     /**
      * Plan 021 — re-escala proporcionalmente el mapa cuando el peso de la
      * actividad cambia de {@code w} a {@code wNuevo}: {@code v' = v · w'/w} a
-     * escala 4 HALF_UP; la suma destino es {@code round4(Σv · w'/w)} (un mapa
-     * parcial sigue siendo parcial) y el residual firmado va al último período
-     * con valor no cero. Si {@code w == 0} (o todos los valores son 0) y el mapa no está
+     * escala 4 truncada; la suma destino es {@code round4(Σv · w'/w)} (un mapa
+     * parcial sigue siendo parcial) y el resto se reparte de a {@code 0.0001}
+     * entre los últimos períodos con valor no cero. Un mapa guardado con algún
+     * período negativo se reparte de nuevo por igual. Si {@code w == 0} (o todos los valores son 0) y el mapa no está
      * vacío, redistribuye uniforme entre las claves existentes. Mapa vacío →
      * mapa vacío.
      */
@@ -229,18 +231,28 @@ public final class AvancePatchCalculos {
         BigDecimal sumaAntigua = ordenado.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         // Suma destino proporcional: un mapa parcial sigue parcial (no se inventa programación).
         long sumaDestino = aUnidades(sumaAntigua.multiply(objetivo).divide(w, 4, RoundingMode.HALF_UP));
-        long suma = 0L;
-        Integer ultimoNoCero = null;
-        for (Map.Entry<Integer, BigDecimal> e : ordenado.entrySet()) {
-            BigDecimal escalado = e.getValue().multiply(objetivo).divide(w, 4, RoundingMode.HALF_UP);
-            long u = aUnidades(escalado);
-            nuevos.put(e.getKey(), u);
-            suma += u;
-            if (e.getValue().signum() != 0) {
-                ultimoNoCero = e.getKey();
+        if (ordenado.values().stream().anyMatch(v -> v.signum() < 0)) {
+            long[] iguales = distribuirUnidades(sumaDestino, ordenado.size());
+            int i = 0;
+            for (Integer periodo : ordenado.keySet()) {
+                nuevos.put(periodo, iguales[i++]);
+            }
+        } else {
+            long resto = sumaDestino;
+            List<Integer> noCero = new ArrayList<>();
+            for (Map.Entry<Integer, BigDecimal> e : ordenado.entrySet()) {
+                long u = aUnidades(e.getValue().multiply(objetivo).divide(w, 4, RoundingMode.DOWN));
+                nuevos.put(e.getKey(), u);
+                resto -= u;
+                if (e.getValue().signum() != 0) {
+                    noCero.add(e.getKey());
+                }
+            }
+            // Cada parte truncada pierde menos de una unidad: el resto nunca supera el número de períodos no cero.
+            for (int i = noCero.size() - 1; resto > 0; i--, resto--) {
+                nuevos.merge(noCero.get(i), 1L, Long::sum);
             }
         }
-        nuevos.put(ultimoNoCero, nuevos.get(ultimoNoCero) + sumaDestino - suma);
         Map<String, String> resultado = new LinkedHashMap<>();
         for (Map.Entry<Integer, Long> e : nuevos.entrySet()) {
             resultado.put(e.getKey().toString(), deUnidades(e.getValue()));
@@ -282,17 +294,15 @@ public final class AvancePatchCalculos {
     }
 
     /**
-     * Divide el total en unidades de escala 4 usando HALF_UP para la base y
-     * aplica el residual firmado al último período.
+     * Divide el total en partes iguales truncadas y reparte el resto de una en una entre los
+     * últimos períodos: las partes difieren como máximo en una unidad y ninguna es negativa.
      */
     private static long[] distribuirUnidades(long unidadesTotales, int cantidad) {
-        long base = BigDecimal.valueOf(unidadesTotales, 4)
-                .divide(BigDecimal.valueOf(cantidad), 4, RoundingMode.HALF_UP)
-                .movePointRight(4)
-                .longValueExact();
         long[] unidades = new long[cantidad];
-        java.util.Arrays.fill(unidades, base);
-        unidades[cantidad - 1] += unidadesTotales - base * cantidad;
+        java.util.Arrays.fill(unidades, unidadesTotales / cantidad);
+        for (int i = 1; i <= unidadesTotales % cantidad; i++) {
+            unidades[cantidad - i]++;
+        }
         return unidades;
     }
 

@@ -232,7 +232,7 @@ class PresupuestoApuExportSafetyIT {
         }
         BigDecimal total = budget.total == null ? BigDecimal.ZERO : budget.total.setScale(6);
         var snapshot = new CronogramaExportPreflightService.SnapshotCompleto(
-                schedule, budget, null, total, null, List.of(), false, false, false, null);
+                schedule, budget, null, total, null, List.of(), false, false, false, java.util.List.of(), null);
         assertEquals(expected, stale.esStale(snapshot), branch);
         assertEquals(expected, stale.esStale(schedule, budget), branch);
         // Neither overload approves/reviews anything, including null/changed review dates.

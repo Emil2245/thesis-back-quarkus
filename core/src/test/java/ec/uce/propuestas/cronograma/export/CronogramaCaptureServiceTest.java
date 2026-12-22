@@ -59,7 +59,7 @@ class CronogramaCaptureServiceTest {
 
     private static SnapshotCompleto snapshot(BigDecimal total, BigDecimal advance) {
         return new SnapshotCompleto(
-                null, null, null, total, advance, List.of(), false, false, false, LocalDate.of(2025, 1, 1));
+                null, null, null, total, advance, List.of(), false, false, false, List.of(), LocalDate.of(2025, 1, 1));
     }
 
     private static CronogramaCaptureService service(

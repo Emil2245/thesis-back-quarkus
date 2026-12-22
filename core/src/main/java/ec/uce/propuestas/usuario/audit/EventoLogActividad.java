@@ -21,7 +21,7 @@ public enum EventoLogActividad {
     PROYECTO_EDITADO("proyecto.editado", "Proyecto editado"),
     PROYECTO_ELIMINADO("proyecto.eliminado", "Proyecto eliminado"),
     PROYECTO_DUPLICADO("proyecto.duplicado", "Proyecto duplicado", "proyectoOrigenId", "proyectoDuplicadoId"),
-    INSUMO_CREADO("insumo.creado", "Insumo creado", "codigoInsumo", "tipo"),
+    INSUMO_CREADO("insumo.creado", "Insumo creado", "tipo"),
     INSUMO_EDITADO("insumo.editado", "Insumo editado"),
     INSUMO_ELIMINADO("insumo.eliminado", "Insumo eliminado"),
     INSUMOS_IMPORT_CSV("insumos.import_csv", "Insumos importados desde CSV", "creados", "actualizados", "errores"),

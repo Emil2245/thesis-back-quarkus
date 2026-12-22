@@ -713,9 +713,11 @@ class UsuarioAdminResourceIT {
         try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var r1 = hilos.submit(() -> desactivar(a, idB).extract().statusCode());
             var r2 = hilos.submit(() -> desactivar(b, idA).extract().statusCode());
-            assertEquals(
-                    List.of(200, 409),
-                    java.util.stream.Stream.of(r1.get(), r2.get()).sorted().toList());
+            var estados =
+                    java.util.stream.Stream.of(r1.get(), r2.get()).sorted().toList();
+            // El segundo recibe 409 si llegó a la vez, o 403 si su cuenta ya estaba desactivada (H-6.1).
+            assertTrue(List.of(List.of(200, 409), List.of(200, 403)).contains(estados), estados.toString());
+            assertEquals(1, usuarioRepo.count("activo and rol = ?1", Rol.SUPER_ADMIN));
         }
     }
 
@@ -731,5 +733,108 @@ class UsuarioAdminResourceIT {
                 .body(Map.of("nombre", "Super Admin", "rol", rol.name(), "activo", activo))
                 .put("/api/v1/admin/usuarios/" + id)
                 .then();
+    }
+
+    // =========================================================================
+    // H-6.1 — el token vigente no basta: la cuenta debe seguir activa y con el rol
+    // =========================================================================
+
+    /** Administrador A con sesión abierta y, además, B: el último administrador no se puede dar de baja. */
+    private String[] dosAdministradores() {
+        String tokenA = bootstrapSuperAdmin();
+        insertarUsuario("b@ex.com", "Admin B", Rol.SUPER_ADMIN, true, true);
+        return new String[] {
+            tokenA,
+            login("b@ex.com"),
+            usuarioRepo.findByEmail("b@ex.com").orElseThrow().publicId.toString()
+        };
+    }
+
+    private Response comoAdmin(String token, String metodo, String ruta, String cuerpo) {
+        var peticion = given().header("Authorization", "Bearer " + token);
+        if (cuerpo != null) peticion = peticion.contentType(JSON).body(cuerpo);
+        return peticion.request(metodo, "/api/v1" + ruta);
+    }
+
+    @Test
+    void administrador_desactivado_no_puede_reactivarse_con_su_token() {
+        String[] ab = dosAdministradores();
+        comoAdmin(ab[0], "POST", "/admin/usuarios/" + ab[2] + "/desactivar", null)
+                .then()
+                .statusCode(200);
+
+        comoAdmin(ab[1], "POST", "/admin/usuarios/" + ab[2] + "/reactivar", null)
+                .then()
+                .statusCode(403)
+                .body("codigo", equalTo("acceso-denegado"));
+
+        comoAdmin(ab[0], "GET", "/admin/usuarios/" + ab[2], null).then().body("activo", is(false));
+    }
+
+    @Test
+    void administrador_degradado_pierde_todas_las_rutas_de_administrador() {
+        String[] ab = dosAdministradores();
+        comoAdmin(ab[0], "PUT", "/admin/usuarios/" + ab[2], "{\"nombre\":\"B\",\"rol\":\"USUARIO\",\"activo\":true}")
+                .then()
+                .statusCode(200);
+
+        for (String ruta : List.of(
+                "/admin/usuarios",
+                "/admin/bases-centrales",
+                "/admin/plantillas-apu",
+                "/admin/plantillas-proyecto",
+                "/admin/valores-referencia",
+                "/admin/logs")) {
+            assertEquals(200, comoAdmin(ab[0], "GET", ruta, null).statusCode(), ruta);
+            assertEquals(403, comoAdmin(ab[1], "GET", ruta, null).statusCode(), ruta);
+        }
+        assertEquals(
+                403,
+                comoAdmin(ab[1], "PUT", "/proyectos/parametros-sistema", "{}").statusCode());
+        // El resto de la aplicación conserva la duración documentada del token.
+        assertEquals(200, comoAdmin(ab[1], "GET", "/proyectos", null).statusCode());
+    }
+
+    // =========================================================================
+    // H-6.2 — desactivar anula los enlaces pendientes
+    // =========================================================================
+
+    @Test
+    void desactivar_o_editar_como_inactiva_anula_la_invitacion() {
+        String admin = bootstrapSuperAdmin();
+        for (boolean porEdicion : new boolean[] {false, true}) {
+            String email = "invitado" + porEdicion + "@ex.com";
+            String id = comoAdmin(
+                            admin,
+                            "POST",
+                            "/admin/usuarios",
+                            "{\"nombre\":\"Inv\",\"email\":\"" + email + "\",\"rol\":\"USUARIO\"}")
+                    .then()
+                    .statusCode(201)
+                    .extract()
+                    .path("id");
+            String enlace = mailbox.entregas().stream()
+                    .filter(e ->
+                            e.tipo().equals("invitacion") && e.destinatario().equals(email))
+                    .findFirst()
+                    .orElseThrow()
+                    .tokenRaw();
+            (porEdicion
+                            ? comoAdmin(
+                                    admin,
+                                    "PUT",
+                                    "/admin/usuarios/" + id,
+                                    "{\"nombre\":\"Inv\",\"rol\":\"USUARIO\",\"activo\":false}")
+                            : comoAdmin(admin, "POST", "/admin/usuarios/" + id + "/desactivar", null))
+                    .then()
+                    .statusCode(200);
+
+            given().contentType(JSON)
+                    .body(new AceptarInvitacionRequest(enlace, "Pass1234", "Pass1234", true))
+                    .post("/api/v1/auth/aceptar-invitacion")
+                    .then()
+                    .statusCode(410);
+            comoAdmin(admin, "GET", "/admin/usuarios/" + id, null).then().body("activo", is(false));
+        }
     }
 }

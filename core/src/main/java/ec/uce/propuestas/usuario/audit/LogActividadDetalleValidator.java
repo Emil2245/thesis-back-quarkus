@@ -81,10 +81,7 @@ public final class LogActividadDetalleValidator {
             case USUARIO_ACTIVADO -> exigirValor(seguro, "origen", String.class, Set.of("admin", "invitacion"));
             case USUARIO_DESACTIVADO -> exigirValor(seguro, "origen", String.class, Set.of("admin"));
             case PROYECTO_DUPLICADO -> exigirUuid(seguro, "proyectoOrigenId", "proyectoDuplicadoId");
-            case INSUMO_CREADO -> {
-                exigirTexto(seguro, "codigoInsumo");
-                exigirValor(seguro, "tipo", String.class, TIPOS_INSUMO);
-            }
+            case INSUMO_CREADO -> exigirValor(seguro, "tipo", String.class, TIPOS_INSUMO);
             case INSUMOS_IMPORT_CSV -> exigirEnterosNoNegativos(seguro, "creados", "actualizados", "errores");
             case BASE_COPIADA_A_PROYECTO -> {
                 exigirUuid(seguro, "baseOrigenId", "proyectoDestinoId");

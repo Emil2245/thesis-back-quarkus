@@ -574,6 +574,58 @@ class AuthResourceIT {
     }
 
     // =========================================================================
+    // H-6.3 — cambiar la contraseña anula los enlaces pendientes
+    // =========================================================================
+
+    private String pedirReset(String email) {
+        mailbox.clear();
+        given().contentType(JSON)
+                .body(new RecuperarPasswordRequest(email))
+                .post("/api/v1/auth/recuperar")
+                .then()
+                .statusCode(202);
+        return mailbox.entregas().getFirst().tokenRaw();
+    }
+
+    private int restablecer(String enlace, String password) {
+        return given().contentType(JSON)
+                .body(new RestablecerPasswordRequest(enlace, password, password))
+                .post("/api/v1/auth/restablecer")
+                .statusCode();
+    }
+
+    @Test
+    void restablecer_la_contrasena_anula_los_demas_enlaces() {
+        registrarYVerificar("noa@ex.com", "Noa", "Pass1234");
+        String cambio = pedirCambioEmail(login("noa@ex.com").accessToken(), "intruso@ex.com");
+        String primero = pedirReset("noa@ex.com");
+        String segundo = pedirReset("noa@ex.com");
+
+        assertEquals(204, restablecer(segundo, "NewPass99"));
+
+        assertEquals(410, restablecer(primero, "Intruso99"));
+        verificar(cambio).statusCode(410);
+    }
+
+    @Test
+    void cambiar_la_contrasena_en_el_perfil_anula_los_enlaces_pendientes() {
+        registrarYVerificar("leo@ex.com", "Leo", "Pass1234");
+        String acceso = login("leo@ex.com").accessToken();
+        String cambio = pedirCambioEmail(acceso, "intruso2@ex.com");
+        String reset = pedirReset("leo@ex.com");
+
+        given().header("Authorization", "Bearer " + acceso)
+                .contentType(JSON)
+                .body(new PasswordCambiarRequest("Pass1234", "NewPass99", "NewPass99"))
+                .put("/api/v1/perfil/password")
+                .then()
+                .statusCode(204);
+
+        assertEquals(410, restablecer(reset, "Intruso99"));
+        verificar(cambio).statusCode(410);
+    }
+
+    // =========================================================================
     // Cierre de sesión y refresco
     // =========================================================================
 

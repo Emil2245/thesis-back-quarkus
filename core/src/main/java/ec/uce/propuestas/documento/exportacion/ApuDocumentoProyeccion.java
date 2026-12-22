@@ -103,7 +103,12 @@ public final class ApuDocumentoProyeccion {
         rubros.sort(Comparator.comparing(SnapshotDocumento.Rubro::item, ItemJerarquico.ORDEN)
                 .thenComparing(r -> r.id().toString()));
         var seleccion = new LinkedHashSet<UUID>();
-        for (var r : rubros) seleccion.add(r.apuId());
+        // Precio unitario que imprime el presupuesto (CT truncado a 2 decimales): es el «Valor ofertado» del APU.
+        var precioOfertado = new HashMap<UUID, BigDecimal>();
+        for (var r : rubros) {
+            seleccion.add(r.apuId());
+            precioOfertado.putIfAbsent(r.apuId(), r.precioUnitario());
+        }
         var analyses = new ArrayList<Analisis>();
         for (var id : seleccion) {
             var a = parId.get(id);
@@ -147,7 +152,7 @@ public final class ApuDocumentoProyeccion {
                     a.costoDirecto(),
                     a.costoIndirecto(),
                     a.costoTotal(),
-                    a.costoTotal(),
+                    precioOfertado.get(id),
                     p.mensajeFooter());
             analyses.add(new Analisis(
                     a.id(),

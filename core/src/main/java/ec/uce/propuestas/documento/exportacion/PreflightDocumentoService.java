@@ -35,6 +35,11 @@ public class PreflightDocumentoService {
         if (!p32.itemsSinActividad().isEmpty())
             result.add(new Detalle(
                     "presupuesto-sin-actividad", "Existen rubros sin actividad (P-32)", p32.itemsSinActividad()));
+        if (!p32.itemsConFilasPendientes().isEmpty())
+            result.add(new Detalle(
+                    "presupuesto-filas-pendientes",
+                    "Existen rubros cuyo APU tiene filas sin insumo y con precio 0",
+                    p32.itemsConFilasPendientes()));
         if (vacio) result.add(new Detalle("presupuesto-vacio", "El presupuesto no contiene rubros", List.of()));
         if (apusVacios) result.add(new Detalle("apus-vacios", "El presupuesto no referencia APUs", List.of()));
         return List.copyOf(result);

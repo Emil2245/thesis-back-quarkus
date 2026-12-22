@@ -372,9 +372,9 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        // La actividad 1.1 tiene peso 16.6667 (1/6 × 100). La base HALF_UP es
-        // 5.5556 y el residual firmado -0.0001 se aplica al último período:
-        // 5.5556,5.5556,5.5555. Σ exacta = 16.6667.
+        // La actividad 1.1 tiene peso 16.6667 (1/6 × 100). La base truncada es
+        // 5.5555 y el resto de 2 unidades va a los dos últimos períodos:
+        // 5.5555,5.5556,5.5556. Σ exacta = 16.6667.
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of("operacion", "DISTRIBUIR_UNIFORME", "periodos", List.of(1, 3, 5)))
@@ -383,9 +383,9 @@ class ActividadProgramarResourceIT {
                 .then()
                 .statusCode(200)
                 .body("actividades[0].avancePorPeriodo.size()", equalTo(3))
-                .body("actividades[0].avancePorPeriodo.1", equalTo("5.5556"))
+                .body("actividades[0].avancePorPeriodo.1", equalTo("5.5555"))
                 .body("actividades[0].avancePorPeriodo.3", equalTo("5.5556"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("5.5555"));
+                .body("actividades[0].avancePorPeriodo.5", equalTo("5.5556"));
         assertEquals(1L, contarEventoCronograma("programar.distribuir_uniforme"));
     }
 

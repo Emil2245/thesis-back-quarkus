@@ -133,7 +133,7 @@ public class CapituloService {
      */
     @Transactional
     public PresupuestoResponse crear(UUID presupuestoPublicId, CapituloCrearRequest req, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo padre = resolverPadre(req.parentId(), presupuestoId, callerUsuarioId);
         Long padreId = padre == null ? null : padre.id;
@@ -173,7 +173,7 @@ public class CapituloService {
     @Transactional
     public PresupuestoResponse editarDescripcion(
             UUID presupuestoPublicId, UUID capituloPublicId, CapituloEditarRequest req, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo cap = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
 
@@ -202,7 +202,7 @@ public class CapituloService {
     @Transactional
     public PresupuestoResponse mover(
             UUID presupuestoPublicId, UUID capituloPublicId, CapituloMoverRequest req, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo cap = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
         Capitulo nuevoPadre = resolverPadre(req.parentId(), presupuestoId, callerUsuarioId);
@@ -243,7 +243,7 @@ public class CapituloService {
      */
     @Transactional
     public PresupuestoResponse eliminar(UUID presupuestoPublicId, UUID capituloPublicId, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo cap = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
 
@@ -420,12 +420,13 @@ public class CapituloService {
     // ──────────────────────────────────────────────────────────────────────
 
     /**
-     * Resuelve el presupuesto por UUIDv7 + owner-scope. Una UUID ajena o
-     * inexistente devuelve 404 (RNF-05: nunca 403).
+     * Resuelve el presupuesto por UUIDv7 + owner-scope y lo bloquea antes de
+     * leer el árbol (H-7.1). Una UUID ajena o inexistente devuelve 404 (RNF-05:
+     * nunca 403).
      */
-    private Presupuesto resolverPresupuestoPorOwner(UUID presupuestoPublicId, Long callerUsuarioId) {
+    private Presupuesto bloquearPresupuestoPorOwner(UUID presupuestoPublicId, Long callerUsuarioId) {
         return presupuestoRepository
-                .findByPublicIdAndOwnerScope(presupuestoPublicId, callerUsuarioId)
+                .bloquearParaEditar(presupuestoPublicId, callerUsuarioId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
     }
 

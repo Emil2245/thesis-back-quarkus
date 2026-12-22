@@ -88,13 +88,26 @@ public class RecalculoService {
     /** Recalculates inheriting APUs in a project and consolidates each linked version once. */
     @Transactional
     public void recalcularCiProyecto(Long proyectoId) {
+        recalcularProyecto(proyectoId, "and a.porcentajeIndirecto is null ");
+    }
+
+    /**
+     * El %HM afecta a todos los APU del proyecto, también a los que tienen %CI propio: recalcula
+     * cada uno y consolida una vez cada versión vinculada.
+     */
+    @Transactional
+    public void recalcularHmProyecto(Long proyectoId) {
+        recalcularProyecto(proyectoId, "");
+    }
+
+    private void recalcularProyecto(Long proyectoId, String filtroApus) {
         // Stable PK order makes project-wide calculation and failure order deterministic.
         List<Apu> apus = apuRepository
                 .getEntityManager()
                 .createQuery(
                         "select a from Apu a, Presupuesto p "
                                 + "where a.presupuestoId = p.id and p.proyectoId = :proyectoId "
-                                + "and a.porcentajeIndirecto is null order by a.id asc",
+                                + filtroApus + "order by a.id asc",
                         Apu.class)
                 .setParameter("proyectoId", proyectoId)
                 .getResultList();

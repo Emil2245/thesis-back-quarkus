@@ -80,8 +80,8 @@ public class InsumoCrudService {
         insumoRepository.persist(e);
         insumoRepository.flush();
         if (emitirAuditoria) {
-            emitirSiBaseProyecto(
-                    e, EventoLogActividad.INSUMO_CREADO, Map.of("codigoInsumo", e.codigo, "tipo", e.tipo.name()));
+            // Sin el código: es texto del usuario y el evento ya identifica el insumo (H-5.2).
+            emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_CREADO, Map.of("tipo", e.tipo.name()));
         }
         return InsumoMapper.toResponse(e);
     }

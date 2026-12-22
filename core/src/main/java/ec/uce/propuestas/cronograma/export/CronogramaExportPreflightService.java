@@ -9,6 +9,7 @@ import ec.uce.propuestas.cronograma.mapper.CronogramaMapper;
 import ec.uce.propuestas.cronograma.repository.ActividadRepository;
 import ec.uce.propuestas.cronograma.repository.CronogramaRepository;
 import ec.uce.propuestas.cronograma.service.PresupuestoFingerprint;
+import ec.uce.propuestas.presupuesto.dto.RubroRefResponse;
 import ec.uce.propuestas.presupuesto.dto.ValidacionPresupuestoResponse;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
 import ec.uce.propuestas.presupuesto.repository.PresupuestoRepository;
@@ -84,7 +85,29 @@ public class CronogramaExportPreflightService {
             boolean[] tienePuCero,
             boolean[] tieneCantidadCero,
             boolean[] tieneSinActividad,
-            LocalDate fechaInicio) {}
+            List<String> itemsConFilasPendientes,
+            LocalDate fechaInicio) {
+
+        /** Presupuesto sin filas pendientes. */
+        public SnapshotCronograma(
+                BigDecimal totalGeneral,
+                BigDecimal avanceFinal,
+                List<BloqueosCalculador.AvanceActividad> avances,
+                boolean[] tienePuCero,
+                boolean[] tieneCantidadCero,
+                boolean[] tieneSinActividad,
+                LocalDate fechaInicio) {
+            this(
+                    totalGeneral,
+                    avanceFinal,
+                    avances,
+                    tienePuCero,
+                    tieneCantidadCero,
+                    tieneSinActividad,
+                    List.of(),
+                    fechaInicio);
+        }
+    }
 
     /**
      * Resultado del cálculo de bloqueos y advertencias: inmutable y
@@ -115,7 +138,7 @@ public class CronogramaExportPreflightService {
         /**
          * Aplica la regla canónica:
          * <ol>
-         *   <li>P-32 limpio (sin PU=0, sin cantidad=0, sin sin-actividad).</li>
+         *   <li>P-32 limpio (sin PU=0, sin cantidad=0, sin sin-actividad, sin filas pendientes).</li>
          *   <li>estado BORRADOR (cualquier desviación ≠ 0.0000 o avance ≠ 100.0000).</li>
          *   <li>totalGeneral ≠ 0.</li>
          *   <li>MSPDI exige {@code Proyecto.fechaInicio} no nula.</li>
@@ -139,6 +162,12 @@ public class CronogramaExportPreflightService {
             if (snap.tieneSinActividad[0]) {
                 bloqueos.add(BloqueoExportResponse.deCodigo(
                         "presupuesto-sin-actividad", "Existen rubros sin actividad (P-32)"));
+            }
+            if (!snap.itemsConFilasPendientes.isEmpty()) {
+                bloqueos.add(BloqueoExportResponse.deCodigo(
+                        "presupuesto-filas-pendientes",
+                        "Existen rubros cuyo APU tiene filas sin insumo y con precio 0: "
+                                + String.join(", ", snap.itemsConFilasPendientes)));
             }
 
             if (snap.totalGeneral == null || snap.totalGeneral.compareTo(BigDecimal.ZERO) <= 0) {
@@ -217,6 +246,7 @@ public class CronogramaExportPreflightService {
             boolean tienePuCero,
             boolean tieneCantidadCero,
             boolean tieneSinActividad,
+            List<String> itemsConFilasPendientes,
             LocalDate fechaInicio) {
 
         public SnapshotCronograma comun() {
@@ -227,6 +257,7 @@ public class CronogramaExportPreflightService {
                     new boolean[] {tienePuCero},
                     new boolean[] {tieneCantidadCero},
                     new boolean[] {tieneSinActividad},
+                    itemsConFilasPendientes,
                     fechaInicio);
         }
     }
@@ -294,6 +325,9 @@ public class CronogramaExportPreflightService {
                 tienePuCero,
                 tieneCantidadCero,
                 tieneSinActividad,
+                val.itemsConFilasPendientes().stream()
+                        .map(RubroRefResponse::item)
+                        .toList(),
                 proyecto.fechaInicio);
     }
 

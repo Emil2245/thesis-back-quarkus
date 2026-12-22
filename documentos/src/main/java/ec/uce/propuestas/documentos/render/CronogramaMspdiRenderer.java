@@ -121,13 +121,15 @@ public final class CronogramaMspdiRenderer {
                 int taskUid = uid(row.rubroUid(), 1000);
                 while (!used.add(taskUid)) taskUid = taskUid == Integer.MAX_VALUE ? 1000 : taskUid + 1;
                 put(task, "UID", Integer.toString(taskUid));
-                put(task, "ID", Integer.toString(id++));
+                String posicion = Integer.toString(id++);
+                put(task, "ID", posicion);
                 put(task, "Name", row.description());
                 put(task, "Type", "1");
                 put(task, "IsNull", "false");
                 put(task, "CreateDate", now);
                 put(task, "WBS", row.item());
-                put(task, "OutlineNumber", row.item());
+                // Todas las tareas están en el nivel 1: su número de esquema es la posición. El ítem va en WBS.
+                put(task, "OutlineNumber", posicion);
                 put(task, "OutlineLevel", "1");
                 put(task, "Priority", "500");
                 // Fechas y duración del primer al último período activo; los huecos quedan en Notes.
@@ -140,12 +142,12 @@ public final class CronogramaMspdiRenderer {
                 put(task, "Duration", "PT" + horasLaborables(inicio, fin) + "H0M0S");
                 put(task, "DurationFormat", "7");
                 put(task, "Work", "PT0H0M0S");
-                put(task, "FixedCost", decimal(row.unitPrice(), "0"));
+                put(task, "FixedCost", importe(row.totalPrice()));
                 put(task, "FixedCostAccrual", "3");
                 // Es una planificación: nada está ejecutado todavía.
                 put(task, "PercentComplete", "0");
                 put(task, "PercentWorkComplete", "0");
-                put(task, "Cost", decimal(row.totalPrice(), "0"));
+                put(task, "Cost", importe(row.totalPrice()));
                 put(task, "OvertimeCost", "0");
                 put(task, "OvertimeWork", "PT0H0M0S");
                 put(task, "ActualDuration", "PT0H0M0S");
@@ -169,13 +171,14 @@ public final class CronogramaMspdiRenderer {
                                 + "\nPeriodo unidad: " + safe(p.timeUnit()) + "\nNumero periodos: " + p.periodCount()
                                 + "\nPeriodos activos: " + periods);
                 put(task, "EarnedValueMethod", "0");
+                // Identificadores de PjCustomField: Text1 a Text4, Number1, Number2 y Cost1.
                 attribute(task, "188743731", row.code());
-                attribute(task, "188743732", row.unit());
-                attribute(task, "188743733", row.item());
-                attribute(task, "188743734", periods);
-                attribute(task, "188743737", decimal(row.weight(), ""));
-                attribute(task, "188743738", decimal(row.quantity(), ""));
-                attribute(task, "188743913", decimal(row.unitPrice(), ""));
+                attribute(task, "188743734", row.unit());
+                attribute(task, "188743737", row.item());
+                attribute(task, "188743740", periods);
+                attribute(task, "188743767", decimal(row.weight(), ""));
+                attribute(task, "188743768", decimal(row.quantity(), ""));
+                attribute(task, "188743786", importe(row.unitPrice()));
             }
             child(root, "Resources");
             var transformers = TransformerFactory.newInstance();
@@ -226,6 +229,13 @@ public final class CronogramaMspdiRenderer {
 
     private static String decimal(String value, String fallback) {
         return value == null ? fallback : new BigDecimal(value).toPlainString();
+    }
+
+    /** Project guarda los importes en centésimas de la moneda: 246.80 se escribe 24680. */
+    private static String importe(String value) {
+        return value == null
+                ? "0"
+                : new BigDecimal(value).movePointRight(2).stripTrailingZeros().toPlainString();
     }
 
     private static String safe(String value) {

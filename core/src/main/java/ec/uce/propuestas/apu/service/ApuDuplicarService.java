@@ -57,7 +57,7 @@ public class ApuDuplicarService {
 
         Apu copia = new Apu();
         copia.presupuestoId = origen.presupuestoId;
-        copia.codigo = generarCodigoUnico(origen.presupuestoId);
+        copia.codigo = apuCrudService.siguienteCodigo(origen.presupuestoId);
         copia.descripcion = origen.descripcion;
         copia.unidad = origen.unidad;
         copia.porcentajeIndirecto = origen.porcentajeIndirecto;
@@ -94,21 +94,5 @@ public class ApuDuplicarService {
                 detalleRepository.persist(copia);
             }
         }
-    }
-
-    /**
-     * Genera {@code APU-{n}} dentro del mismo presupuesto, incrementando {@code n} hasta
-     * encontrar un código libre (provisión de I-05 documentada en 03-apu.md §1).
-     */
-    String generarCodigoUnico(Long presupuestoId) {
-        long n = apuRepository.contarDePresupuesto(presupuestoId, null) + 1;
-        String codigo;
-        do {
-            codigo = String.format("APU-%03d", n);
-            if (apuRepository.findByPresupuestoYCodigo(presupuestoId, codigo).isEmpty()) {
-                return codigo;
-            }
-            n++;
-        } while (true);
     }
 }

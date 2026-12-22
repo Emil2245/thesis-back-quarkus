@@ -267,7 +267,17 @@ class PresupuestoApuExportResourceIT {
         var budget = budgets.findById(id);
         var schedule = schedules.find("presupuestoId", id).firstResult();
         var snapshot = new ec.uce.propuestas.cronograma.export.CronogramaExportPreflightService.SnapshotCompleto(
-                schedule, budget, null, budget.total, null, java.util.List.of(), false, false, false, null);
+                schedule,
+                budget,
+                null,
+                budget.total,
+                null,
+                java.util.List.of(),
+                false,
+                false,
+                false,
+                java.util.List.of(),
+                null);
         org.junit.jupiter.api.Assertions.assertEquals(stale.esStale(snapshot), stale.esStale(schedule, budget));
         org.junit.jupiter.api.Assertions.assertEquals(
                 new java.math.BigDecimal("10.000000"), schedule.totalGeneralRevisado);

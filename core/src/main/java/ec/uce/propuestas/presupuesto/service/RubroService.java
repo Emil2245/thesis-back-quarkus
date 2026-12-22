@@ -151,7 +151,7 @@ public class RubroService {
     @Transactional
     public PresupuestoResponse crear(
             UUID presupuestoPublicId, UUID capituloPublicId, RubroCrearRequest req, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
         Long capituloId = capitulo.id;
@@ -202,7 +202,7 @@ public class RubroService {
             UUID rubroPublicId,
             RubroPatchRequest req,
             Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
         Rubro rubro = resolverRubroEnCapitulo(rubroPublicId, capitulo.id, presupuestoId, callerUsuarioId);
@@ -224,7 +224,7 @@ public class RubroService {
     @Transactional
     public PresupuestoResponse eliminar(
             UUID presupuestoPublicId, UUID capituloPublicId, UUID rubroPublicId, Long callerUsuarioId) {
-        Presupuesto presupuesto = resolverPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
+        Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
         Rubro rubro = resolverRubroEnCapitulo(rubroPublicId, capitulo.id, presupuestoId, callerUsuarioId);
@@ -300,10 +300,10 @@ public class RubroService {
         return capituloItem + "." + ordinal;
     }
 
-    /** Resolución owner-scope del presupuesto (404 si ajeno o inexistente). */
-    private Presupuesto resolverPresupuestoPorOwner(UUID presupuestoPublicId, Long callerUsuarioId) {
+    /** Resuelve el presupuesto (404 si ajeno o inexistente) y lo bloquea antes de leer el árbol (H-7.1). */
+    private Presupuesto bloquearPresupuestoPorOwner(UUID presupuestoPublicId, Long callerUsuarioId) {
         return presupuestoRepository
-                .findByPublicIdAndOwnerScope(presupuestoPublicId, callerUsuarioId)
+                .bloquearParaEditar(presupuestoPublicId, callerUsuarioId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
     }
 

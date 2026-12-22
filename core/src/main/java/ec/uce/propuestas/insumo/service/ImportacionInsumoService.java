@@ -18,11 +18,13 @@ import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jboss.logging.Logger;
 
 /**
  * Importación masiva de insumos desde CSV (P-15). El parser es puro
@@ -31,6 +33,8 @@ import java.util.Optional;
  */
 @ApplicationScoped
 public class ImportacionInsumoService {
+
+    private static final Logger LOG = Logger.getLogger(ImportacionInsumoService.class);
 
     @Inject
     InsumoCrudService crud;
@@ -94,8 +98,13 @@ public class ImportacionInsumoService {
                             new InsumoEditarRequest(f.descripcion(), f.unidad(), f.precioUnitario()));
                     actualizados++;
                 }
-            } catch (RuntimeException e) {
-                errores.add(new ErrorFila(num, "general", mensaje(e)));
+            } catch (ProblemaException e) {
+                errores.add(new ErrorFila(num, "general", e.getMessage()));
+            } catch (PersistenceException e) {
+                // La transacción quedó abortada: seguir informaría filas que no se guardan.
+                LOG.error("Importación CSV: la base rechazó una fila", e);
+                throw ProblemaException.validacion(
+                        "No se importó ninguna fila: la fila " + num + " tiene un valor que no se puede guardar");
             }
         }
         ImportResultadoResponse resultado = new ImportResultadoResponse(creados, actualizados, sinCambios, errores);
@@ -119,9 +128,5 @@ public class ImportacionInsumoService {
                         "creados", resultado.creados(),
                         "actualizados", resultado.actualizados(),
                         "errores", resultado.errores().size()));
-    }
-
-    private String mensaje(RuntimeException e) {
-        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 }

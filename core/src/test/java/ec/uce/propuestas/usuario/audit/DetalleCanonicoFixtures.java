@@ -29,7 +29,7 @@ final class DetalleCanonicoFixtures {
                     APU_EDITADO,
                     APU_ELIMINADO -> Map.of();
             case PROYECTO_DUPLICADO -> Map.of("proyectoOrigenId", ID_A, "proyectoDuplicadoId", ID_B);
-            case INSUMO_CREADO -> Map.of("codigoInsumo", "MAT-001", "tipo", "MATERIAL");
+            case INSUMO_CREADO -> Map.of("tipo", "MATERIAL");
             case INSUMOS_IMPORT_CSV -> Map.of("creados", 1, "actualizados", 0, "errores", 0);
             case BASE_COPIADA_A_PROYECTO ->
                 Map.of("baseOrigenId", ID_A, "proyectoDestinoId", ID_B, "cantidadInsumos", 1, "cantidadOmitidos", 0);

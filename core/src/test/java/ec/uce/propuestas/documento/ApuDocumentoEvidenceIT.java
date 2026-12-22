@@ -169,7 +169,10 @@ class ApuDocumentoEvidenceIT {
                 assertEquals(stored.costoDirecto(), analysis.pie().costoDirecto());
                 assertEquals(stored.costoIndirecto(), analysis.pie().costoIndirecto());
                 assertEquals(stored.costoTotal(), analysis.pie().costoTotal());
-                assertEquals(stored.costoTotal(), analysis.pie().valorOfertado());
+                // H-4.1: el valor ofertado es el PU del rubro, el mismo que imprime el presupuesto.
+                assertEquals(
+                        precioDelRubro(snapshot.capitulos(), analysis.id()),
+                        analysis.pie().valorOfertado());
                 for (var block : analysis.bloques()) {
                     var section = stored.secciones().stream()
                             .filter(s -> s.tipo() == block.tipo())
@@ -348,5 +351,16 @@ class ApuDocumentoEvidenceIT {
             Files.writeString(DIRECTORY.resolve("manifest.txt"), manifest);
             statistics.setStatisticsEnabled(enabled);
         }
+    }
+
+    private static BigDecimal precioDelRubro(List<SnapshotDocumento.Capitulo> capitulos, java.util.UUID apuId) {
+        for (var capitulo : capitulos) {
+            for (var rubro : capitulo.rubros()) {
+                if (rubro.apuId().equals(apuId)) return rubro.precioUnitario();
+            }
+            var enHijos = precioDelRubro(capitulo.hijos(), apuId);
+            if (enHijos != null) return enHijos;
+        }
+        return null;
     }
 }
