@@ -3,8 +3,6 @@ package ec.uce.propuestas.motor;
 import ec.uce.propuestas.motor.internal.CalculadorFila;
 import ec.uce.propuestas.motor.internal.Consolidador;
 import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,20 +10,14 @@ import java.util.List;
  * Pure-Java facade for all APU calculation logic.
  * No framework annotations, no I/O, no DB. Thread-safe (all stateless).
  *
- * Rounding strategy: the motor returns EXACT BigDecimal values at natural precision.
- * Scale 6 (as referenced in the domain docs) is a DB storage concern, not a motor concern.
- * The motor computes without intermediate rounding — matching how the source Excel workbooks
- * computed the GM fixture values. This ensures 0.00 deviation on all golden masters.
- *
- * The MC context (precision=20) prevents unbounded growth in iterative computations.
- * It does NOT round the result (HALF_UP is only used when precision is EXCEEDED — which
- * only happens for truly irrational results, not for the straightforward multiplications here).
+ * <p>Regla de redondeo (plan 046): el costo de cada fila, la herramienta menor y el costo indirecto
+ * se redondean a 2 decimales {@code HALF_UP}. Los subtotales, el costo directo y el costo total son
+ * sumas exactas de esos importes, de modo que el APU impreso suma lo que muestra. Es la regla con la
+ * que cierran los 309 APU que publicó la entidad en el proceso COTO-CSB-TU-2025-001.
  */
 public final class Motor {
 
     private Motor() {}
-
-    static final MathContext MC = new MathContext(20, RoundingMode.HALF_UP);
 
     /**
      * Compute a single APU from its snapshot and parameters.
@@ -55,7 +47,7 @@ public final class Motor {
             }
         }
 
-        // 1) Compute MANO_OBRA rows → subtotalN (exact, no rounding)
+        // 1) Compute MANO_OBRA rows → subtotalN (suma de filas ya redondeadas)
         List<FilaCalculada> filasNCalc = new ArrayList<>();
         BigDecimal subtotalN = BigDecimal.ZERO;
         for (FilaSnapshot f : filasMO) {
@@ -64,18 +56,21 @@ public final class Motor {
             subtotalN = subtotalN.add(fc.costoFila());
         }
 
-        // 2) HM row cost = %HM × subtotalN (no rounding)
-        BigDecimal costoHmExact = BigDecimal.ZERO;
+        // 2) HM = %HM × subtotalN, a 2 decimales. El % propio del APU prevalece sobre el del proyecto.
+        BigDecimal costoHm = BigDecimal.ZERO;
         FilaCalculada hmCalc = null;
         if (hmRow != null) {
-            costoHmExact = p.porcentajeHerramientaMenor().multiply(subtotalN, MC);
-            hmCalc = new FilaCalculada(SeccionTipo.EQUIPO, true, hmRow.cantidad(), null, null, null, costoHmExact);
+            BigDecimal pctHm = in.porcentajeHerramientaMenor() != null
+                    ? in.porcentajeHerramientaMenor()
+                    : p.porcentajeHerramientaMenor();
+            costoHm = CalculadorFila.redondearCosto(pctHm.multiply(subtotalN));
+            hmCalc = new FilaCalculada(SeccionTipo.EQUIPO, true, hmRow.cantidad(), null, null, null, costoHm);
         }
 
         // 3) Non-HM EQUIPO rows
         List<FilaCalculada> filasMCalc = new ArrayList<>();
         if (hmCalc != null) filasMCalc.add(hmCalc);
-        BigDecimal subtotalM = costoHmExact;
+        BigDecimal subtotalM = costoHm;
         for (FilaSnapshot f : filasEquipo) {
             FilaCalculada fc = CalculadorFila.calcularEquipo(f);
             filasMCalc.add(fc);
@@ -100,7 +95,7 @@ public final class Motor {
             subtotalP = subtotalP.add(fc.costoFila());
         }
 
-        // 6) CD, CI, CT — EXACT values, no rounding
+        // 6) CD y CT son sumas exactas; solo CI se redondea a 2 decimales.
         // Plan 015 (P-24/S-24 withdrawn): no discount stage. CI = CD × %CI,
         // CT = CD + CI, with %CI cascading ApuSnapshot → project default → 0.
         BigDecimal costoDirecto = subtotalM.add(subtotalN).add(subtotalO).add(subtotalP);
@@ -115,7 +110,7 @@ public final class Motor {
             pctCi = BigDecimal.ZERO;
         }
 
-        BigDecimal costoIndirecto = costoDirecto.multiply(pctCi, MC);
+        BigDecimal costoIndirecto = CalculadorFila.redondearCosto(costoDirecto.multiply(pctCi));
 
         BigDecimal costoTotal = costoDirecto.add(costoIndirecto);
 
@@ -133,7 +128,7 @@ public final class Motor {
                 subtotalN,
                 subtotalO,
                 subtotalP,
-                costoHmExact,
+                costoHm,
                 costoDirecto,
                 costoIndirecto,
                 costoTotal);

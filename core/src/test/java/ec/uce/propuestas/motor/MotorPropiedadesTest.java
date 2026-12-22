@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
 import net.jqwik.api.*;
@@ -67,7 +66,7 @@ class MotorPropiedadesTest {
 
     /**
      * Plan 015: the per-APU discount seam is withdrawn. CI is applied on CD
-     * directly: CI = CD × %CI aplicado. The CI depends only on the effective
+     * directly: CI = CD × %CI aplicado, a 2 decimales. The CI depends only on the effective
      * %CI (per-APU override → default → 0) and on CD.
      */
     @Property(tries = 100)
@@ -77,7 +76,7 @@ class MotorPropiedadesTest {
 
         // %CI default = 18% → CI = CD × 0.18
         BigDecimal ciEsperado =
-                rBase.costoDirecto().multiply(new BigDecimal("0.1800"), new MathContext(20, RoundingMode.HALF_UP));
+                rBase.costoDirecto().multiply(new BigDecimal("0.1800")).setScale(2, RoundingMode.HALF_UP);
         assertEquals(
                 0,
                 ciEsperado.compareTo(rBase.costoIndirecto()),
@@ -88,7 +87,7 @@ class MotorPropiedadesTest {
         ParametrosCalculo p10 = new ParametrosCalculo(new BigDecimal("0.0500"), new BigDecimal("0.1000"));
         ApuCalculado r10 = Motor.calcularApu(snap, p10);
         BigDecimal ciEsperado10 =
-                r10.costoDirecto().multiply(new BigDecimal("0.1000"), new MathContext(20, RoundingMode.HALF_UP));
+                r10.costoDirecto().multiply(new BigDecimal("0.1000")).setScale(2, RoundingMode.HALF_UP);
         assertEquals(
                 0,
                 ciEsperado10.compareTo(r10.costoIndirecto()),
@@ -171,5 +170,19 @@ class MotorPropiedadesTest {
                 0,
                 sumSubtotals.compareTo(r.costoDirecto()),
                 "CD must equal M+N+O+P; got CD=" + r.costoDirecto() + " sum=" + sumSubtotals);
+    }
+
+    /** Lo impreso suma: toda fila tiene 2 decimales y el costo total es la suma exacta de filas y CI. */
+    @Property(tries = 100)
+    void el_apu_impreso_suma_lo_que_muestra(@ForAll("apuSnapshots") ApuSnapshot snap) {
+        ApuCalculado r = Motor.calcularApu(snap, baseParams());
+
+        BigDecimal suma = r.costoIndirecto();
+        for (FilaCalculada f : r.filas()) {
+            assertEquals(2, f.costoFila().scale());
+            suma = suma.add(f.costoFila());
+        }
+        assertEquals(suma, r.costoTotal());
+        assertEquals(2, r.costoTotal().scale());
     }
 }

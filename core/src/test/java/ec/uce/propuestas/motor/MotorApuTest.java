@@ -5,252 +5,135 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.EnumMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Golden Master tests for the per-APU grain of the motor.
- * GM-01…GM-18: all 18 APUs from apus-sample-apus-cetro-medico-tulcan.json.
- * GM-22: HM formula spot-check.
- * GM-23: Annex C.7 APU built by hand.
- * GM-25: precision/rounding spot-check (motor CT rounded 2dp matches workbook display).
+ * Casos de referencia del motor a nivel de APU (plan 046).
  *
- * Comparison strategy:
- *   - costoTotal compared at scale 6 against fixture stored value at scale 6.
- *   - This handles floating-point noise in the fixture JSON (stored as IEEE 754 doubles).
- *   - costoDirecto compared similarly for fixtures that have exact values.
- *
- * The ParametrosCalculo used for Tulcan fixtures: %HM=5%, %CI_default=18%, descuento=0.
+ * <p>GM-01…GM-18 comparaban 18 APU con los valores sin redondear de una copia del libro. Los
+ * sustituye la comparación con los 309 APU publicados por la entidad: cada fila, cada subtotal, CD,
+ * CI y CT deben ser idénticos a lo impreso, sin tolerancia ni lista de excepciones.
  */
 class MotorApuTest {
 
     private static final ParametrosCalculo P_TULCAN =
             new ParametrosCalculo(new BigDecimal("0.0500"), new BigDecimal("0.1800"));
 
-    private static final String TULCAN_FILE = "apus-sample-apus-cetro-medico-tulcan.json";
-
-    /** Compare motor output at scale 6 against fixture value at scale 6. */
-    private static void assertEq6(String label, BigDecimal expected, BigDecimal actual) {
-        BigDecimal e = expected.setScale(6, RoundingMode.HALF_UP);
-        BigDecimal a = actual.setScale(6, RoundingMode.HALF_UP);
-        assertEquals(0, e.compareTo(a), label + ": expected=" + e + " actual=" + a);
+    static Stream<Arguments> apusPublicados() throws Exception {
+        return StreamSupport.stream(Fixtures.loadJson(Fixtures.APUS_PUBLICADOS).spliterator(), false)
+                .map(n -> Arguments.of(n.get("codigo").asText(), n));
     }
-
-    private static ApuCalculado computeApu(JsonNode root, String codigo) {
-        JsonNode node = Fixtures.findByCodigo(root, codigo);
-        ApuSnapshot snap = Fixtures.apuFromJson(node);
-        return Motor.calcularApu(snap, P_TULCAN);
-    }
-
-    // ── GM-01 ──────────────────────────────────────────────────────────────
 
     @Test
-    void GM_01_501BM6() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501BM6");
-        ApuSnapshot snap = Fixtures.apuFromJson(apuNode);
-        ApuCalculado out = Motor.calcularApu(snap, P_TULCAN);
-
-        // Fixture exact values (no float noise)
-        assertEquals(0, new BigDecimal("4.690875").compareTo(out.costoDirecto()), "501BM6 costoDirecto");
-        assertEquals(0, new BigDecimal("5.5352325").compareTo(out.costoTotal()), "501BM6 costoTotal");
+    void la_referencia_contiene_los_309_apus_y_sus_2753_filas() throws Exception {
+        int filas = 0;
+        JsonNode apus = Fixtures.loadJson(Fixtures.APUS_PUBLICADOS);
+        for (JsonNode apu : apus)
+            for (JsonNode s : apu.get("secciones")) filas += s.get("lineas").size();
+        assertEquals(309, apus.size());
+        assertEquals(2753, filas);
     }
 
-    // ── GM-02 ──────────────────────────────────────────────────────────────
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("apusPublicados")
+    void GM_01_a_18_cada_cifra_del_apu_publicado(String codigo, JsonNode publicado) {
+        ApuCalculado out = Motor.calcularApu(Fixtures.apuPublicado(publicado), P_TULCAN);
 
-    @Test
-    void GM_02_501B64() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501B64");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501B64");
-        assertEq6("501B64 costoTotal", fixtureCT, out.costoTotal());
+        Map<SeccionTipo, Iterator<FilaCalculada>> filas = new EnumMap<>(SeccionTipo.class);
+        for (SeccionTipo t : SeccionTipo.values()) {
+            // La herramienta menor va primero en la salida del motor; en la hoja ocupa cualquier lugar.
+            filas.put(
+                    t,
+                    out.filas().stream()
+                            .filter(f -> f.seccion() == t && !f.esHerramientaMenor())
+                            .iterator());
+        }
+        Map<SeccionTipo, BigDecimal> subtotales = Map.of(
+                SeccionTipo.EQUIPO, out.subtotalM(),
+                SeccionTipo.MANO_OBRA, out.subtotalN(),
+                SeccionTipo.MATERIAL, out.subtotalO(),
+                SeccionTipo.TRANSPORTE, out.subtotalP());
+        for (JsonNode seccion : publicado.get("secciones")) {
+            SeccionTipo tipo = SeccionTipo.valueOf(seccion.get("tipo").asText());
+            for (JsonNode linea : seccion.get("lineas")) {
+                BigDecimal costo = linea.has("esHerramientaMenor")
+                        ? out.costoHm()
+                        : filas.get(tipo).next().costoFila();
+                igual(codigo + " " + linea.get("descripcion").asText(), linea, "costo", costo);
+            }
+            igual(codigo + " subtotal " + tipo, seccion, "subtotal", subtotales.get(tipo));
+        }
+        igual(codigo + " CD", publicado, "costoDirecto", out.costoDirecto());
+        igual(codigo + " CI", publicado, "costoIndirecto", out.costoIndirecto());
+        igual(codigo + " CT", publicado, "costoTotal", out.costoTotal());
     }
 
-    // ── GM-03 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_03_501D1V() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501D1V");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501D1V");
-        assertEq6("501D1V costoTotal", fixtureCT, out.costoTotal());
+    private static void igual(String que, JsonNode nodo, String campo, BigDecimal calculado) {
+        BigDecimal publicado = Fixtures.bigDecimalOrNull(nodo, campo);
+        assertEquals(0, publicado.compareTo(calculado), que + ": publicado=" + publicado + " motor=" + calculado);
     }
 
-    // ── GM-04 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_04_501DQR() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501DQR");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501DQR");
-        assertEq6("501DQR costoTotal", fixtureCT, out.costoTotal());
+    private static ApuCalculado computeApu(String codigo) throws Exception {
+        return Motor.calcularApu(
+                Fixtures.apuPublicado(Fixtures.findByCodigo(Fixtures.loadJson(Fixtures.APUS_PUBLICADOS), codigo)),
+                P_TULCAN);
     }
 
-    // ── GM-05 ──────────────────────────────────────────────────────────────
+    // ── % de herramienta menor por APU ────────────────────────────────────
 
     @Test
-    void GM_05_501D00() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501D00");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501D00");
-        assertEq6("501D00 costoTotal", fixtureCT, out.costoTotal());
+    void el_porcentaje_de_herramienta_menor_del_apu_prevalece_sobre_el_del_proyecto() {
+        FilaSnapshot mo = new FilaSnapshot(
+                SeccionTipo.MANO_OBRA, false, BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("100"), null);
+        FilaSnapshot hm = new FilaSnapshot(SeccionTipo.EQUIPO, true, null, null, null, null);
+        List<FilaSnapshot> filas = List.of(hm, mo);
+
+        assertEquals(
+                new BigDecimal("5.00"),
+                Motor.calcularApu(new ApuSnapshot("A", null, null, filas), P_TULCAN)
+                        .costoHm());
+        assertEquals(
+                new BigDecimal("16.00"),
+                Motor.calcularApu(new ApuSnapshot("A", null, new BigDecimal("0.1600"), filas), P_TULCAN)
+                        .costoHm());
+        assertEquals(
+                new BigDecimal("0.00"),
+                Motor.calcularApu(new ApuSnapshot("A", null, BigDecimal.ZERO, filas), P_TULCAN)
+                        .costoHm());
     }
 
-    // ── GM-06 ──────────────────────────────────────────────────────────────
-
     @Test
-    void GM_06_501AKN() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501AKN");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501AKN");
-        assertEq6("501AKN costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-07 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_07_502897() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "502897");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "502897");
-        assertEq6("502897 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-08 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_08_500AT8() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "500AT8");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "500AT8");
-        assertEq6("500AT8 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-09 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_09_502ARV() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "502ARV");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "502ARV");
-        assertEq6("502ARV costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-10 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_10_503B30() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "503B30");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "503B30");
-        assertEq6("503B30 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-11 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_11_500ASU() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "500ASU");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "500ASU");
-        assertEq6("500ASU costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-12 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_12_501DH5() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501DH5");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501DH5");
-        assertEq6("501DH5 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-13 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_13_505APQ() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "505APQ");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "505APQ");
-        assertEq6("505APQ costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-14 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_14_504BA0() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "504BA0");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "504BA0");
-        assertEq6("504BA0 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-15 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_15_504B3I() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "504B3I");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "504B3I");
-        assertEq6("504B3I costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-16 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_16_500C2S() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "500C2S");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "500C2S");
-        assertEq6("500C2S costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-17 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_17_500AT1() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "500AT1");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "500AT1");
-        assertEq6("500AT1 costoTotal", fixtureCT, out.costoTotal());
-    }
-
-    // ── GM-18 ──────────────────────────────────────────────────────────────
-
-    @Test
-    void GM_18_501772() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        JsonNode apuNode = Fixtures.findByCodigo(root, "501772");
-        BigDecimal fixtureCT = new BigDecimal(apuNode.get("costoTotal").asText());
-        ApuCalculado out = computeApu(root, "501772");
-        assertEq6("501772 costoTotal", fixtureCT, out.costoTotal());
+    void la_fila_se_redondea_una_sola_vez_desde_el_producto_exacto() {
+        // 0,1 × 4,75 × 1,6 = 0,76. Redondear antes el costo hora (0,48) daría 0,77.
+        FilaSnapshot mo = new FilaSnapshot(
+                SeccionTipo.MANO_OBRA,
+                false,
+                new BigDecimal("0.1"),
+                new BigDecimal("1.6"),
+                new BigDecimal("4.75"),
+                null);
+        ApuCalculado out = Motor.calcularApu(new ApuSnapshot("A", BigDecimal.ZERO, List.of(mo)), P_TULCAN);
+        assertEquals(new BigDecimal("0.76"), out.costoTotal());
+        assertEquals(new BigDecimal("0.475000"), out.filas().get(0).costoHora());
     }
 
     // ── GM-22 — HM formula spot-check ─────────────────────────────────────
 
     @Test
     void GM_22_HM_formula_501BM6() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        ApuCalculado out = computeApu(root, "501BM6");
+        ApuCalculado out = computeApu("501BM6");
 
-        // subtotalN = 4.4675; HM = 5% × 4.4675 = 0.223375
-        assertEquals(0, new BigDecimal("0.223375").compareTo(out.costoHm()), "501BM6 costoHm should be 0.223375");
+        // subtotalN = 0.24 + 4.23 = 4.47; HM = 5% × 4.47 = 0.2235 → 0.22
+        assertEquals(new BigDecimal("0.22"), out.costoHm());
     }
 
     // ── GM-23 — Annex C.7 APU built by hand ───────────────────────────────
@@ -362,19 +245,9 @@ class MotorApuTest {
 
     // ── GM-25 — precision / rounding spot-check ────────────────────────────
 
-    /**
-     * GM-01's CT = 5.5352325 at 6dp. Rounded 2dp must equal 5.54 (workbook display).
-     * This is the ONE place we round to 2dp in tests — verifying the export math.
-     */
+    /** El PU publicado es 5.53. Sin redondear las filas saldría 5.5352325, que da 5.54. */
     @Test
     void GM_25_precision_rounding_501BM6() throws Exception {
-        JsonNode root = Fixtures.loadJson(TULCAN_FILE);
-        ApuCalculado out = computeApu(root, "501BM6");
-
-        BigDecimal rounded2dp = out.costoTotal().setScale(2, RoundingMode.HALF_UP);
-        assertEquals(
-                0,
-                new BigDecimal("5.54").compareTo(rounded2dp),
-                "501BM6 CT rounded 2dp should be 5.54, got " + rounded2dp);
+        assertEquals(new BigDecimal("5.53"), computeApu("501BM6").costoTotal());
     }
 }

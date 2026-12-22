@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Fully computed result for one APU. All monetary values at scale 6.
+ * Fully computed result for one APU. All monetary values carry 2 decimals (plan 046).
  *
  * <p>No-links (Plan 014): no {@code esAuxiliar} flag — APUs are ordinary,
  * independent analyses. Plan 015 retired the per-APU discount seam

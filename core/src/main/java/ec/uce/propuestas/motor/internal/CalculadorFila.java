@@ -4,29 +4,34 @@ import ec.uce.propuestas.motor.FilaCalculada;
 import ec.uce.propuestas.motor.FilaSnapshot;
 import ec.uce.propuestas.motor.SeccionTipo;
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.math.RoundingMode;
 
 /**
  * Package-private helper. Computes the cost for one row based on its section type.
  * Never exposed outside the motor internal package.
  *
- * Row-level costs carry full BigDecimal precision (no intermediate setScale calls).
- * The Motor accumulates them and rounds only at the final output boundary.
- * This matches Excel workbook behavior, ensuring 0.00 deviation on golden masters.
+ * <p>Regla de redondeo (plan 046): el costo de cada fila se redondea a 2 decimales
+ * {@code HALF_UP}, igual que en los APU publicados por la entidad. El producto se calcula exacto y
+ * se redondea una sola vez; {@code costoHora} es informativo y no interviene en el redondeo.
  */
 public final class CalculadorFila {
 
     private CalculadorFila() {}
 
-    private static final MathContext MC = new MathContext(20, RoundingMode.HALF_UP);
     static final int SCALE = 6;
+    /** Decimales de todo importe que se suma dentro del APU. */
+    static final int ESCALA_COSTO = 2;
 
-    /** EQUIPO row (not HM): costoHora = cantidad × tarifa; costoFila = costoHora × rendimiento. */
+    /** Redondeo único de los importes del APU: 2 decimales, {@code HALF_UP}. */
+    public static BigDecimal redondearCosto(BigDecimal exacto) {
+        return exacto.setScale(ESCALA_COSTO, RoundingMode.HALF_UP);
+    }
+
+    /** EQUIPO row (not HM): costoHora = cantidad × tarifa; costoFila = cantidad × tarifa × rendimiento. */
     public static FilaCalculada calcularEquipo(FilaSnapshot f) {
         BigDecimal precio = effectivePrice(f);
-        BigDecimal costoHora = f.cantidad().multiply(precio, MC);
-        BigDecimal costoFila = costoHora.multiply(f.rendimiento(), MC);
+        BigDecimal costoHora = f.cantidad().multiply(precio);
+        BigDecimal costoFila = redondearCosto(costoHora.multiply(f.rendimiento()));
         return new FilaCalculada(
                 SeccionTipo.EQUIPO,
                 false,
@@ -37,11 +42,11 @@ public final class CalculadorFila {
                 costoFila);
     }
 
-    /** MANO_OBRA row: costoHora = cantidad × jornal; costoFila = costoHora × rendimiento. */
+    /** MANO_OBRA row: costoHora = cantidad × jornal; costoFila = cantidad × jornal × rendimiento. */
     public static FilaCalculada calcularManoObra(FilaSnapshot f) {
         BigDecimal precio = effectivePrice(f);
-        BigDecimal costoHora = f.cantidad().multiply(precio, MC);
-        BigDecimal costoFila = costoHora.multiply(f.rendimiento(), MC);
+        BigDecimal costoHora = f.cantidad().multiply(precio);
+        BigDecimal costoFila = redondearCosto(costoHora.multiply(f.rendimiento()));
         return new FilaCalculada(
                 SeccionTipo.MANO_OBRA,
                 false,
@@ -62,7 +67,7 @@ public final class CalculadorFila {
      */
     public static FilaCalculada calcularMaterial(FilaSnapshot f) {
         BigDecimal precio = effectivePrice(f);
-        BigDecimal costoFila = f.cantidad().multiply(precio, MC);
+        BigDecimal costoFila = redondearCosto(f.cantidad().multiply(precio));
         return new FilaCalculada(SeccionTipo.MATERIAL, false, f.cantidad(), null, precio, null, costoFila);
     }
 
@@ -71,7 +76,7 @@ public final class CalculadorFila {
      */
     public static FilaCalculada calcularTransporte(FilaSnapshot f) {
         BigDecimal precio = effectivePrice(f);
-        BigDecimal costoFila = f.cantidad().multiply(precio, MC);
+        BigDecimal costoFila = redondearCosto(f.cantidad().multiply(precio));
         return new FilaCalculada(SeccionTipo.TRANSPORTE, false, f.cantidad(), null, precio, null, costoFila);
     }
 
