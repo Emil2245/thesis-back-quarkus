@@ -340,7 +340,9 @@ public class ApuCalculoService {
         int pStart = oStart + totalByTipo.get(SeccionTipo.MATERIAL);
 
         Map<Long, Integer> out = new HashMap<>();
-        int mNonHmCursor = mStart + 1; // salta el slot HM
+        // El motor solo reserva el primer lugar de M cuando el APU tiene fila de herramienta menor.
+        boolean tieneHm = entidades.stream().anyMatch(e -> e.esHerramientaMenor);
+        int mNonHmCursor = tieneHm ? mStart + 1 : mStart;
         int nCursor = nStart;
         int oCursor = oStart;
         int pCursor = pStart;
