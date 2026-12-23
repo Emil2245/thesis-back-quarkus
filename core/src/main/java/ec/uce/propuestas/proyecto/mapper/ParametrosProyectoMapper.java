@@ -1,5 +1,6 @@
 package ec.uce.propuestas.proyecto.mapper;
 
+import ec.uce.propuestas.motor.PerfilRedondeo;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoResponse;
 import ec.uce.propuestas.proyecto.entity.ParametrosProyecto;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
@@ -14,20 +15,7 @@ public final class ParametrosProyectoMapper {
      * El {@code BIGINT} interno nunca aparece en el JSON.
      */
     public static ParametrosProyectoResponse toResponse(ParametrosProyecto p, Proyecto proyectoPadre) {
-        return new ParametrosProyectoResponse(
-                proyectoPadre.publicId,
-                p.porcentajeHerramientaMenor,
-                p.porcentajeIndirecto,
-                p.iva,
-                p.moneda,
-                p.mostrarSeccionesVacias,
-                p.sufijosSeccionActivos,
-                p.mostrarSubtotalesSeccion,
-                p.mostrarSubtotalesPie,
-                p.mostrarNombreProyectoHeader,
-                p.enumerarApus,
-                p.mensajeFooter,
-                p.modoCodigoRubro);
+        return toResponse(p, proyectoPadre.publicId);
     }
 
     /** Variante de compatibilidad — el caller ya conoce el {@code publicId}. */
@@ -45,6 +33,8 @@ public final class ParametrosProyectoMapper {
                 p.mostrarNombreProyectoHeader,
                 p.enumerarApus,
                 p.mensajeFooter,
-                p.modoCodigoRubro);
+                p.modoCodigoRubro,
+                p.reglaRedondeo(),
+                PerfilRedondeo.de(p.reglaRedondeo()));
     }
 }

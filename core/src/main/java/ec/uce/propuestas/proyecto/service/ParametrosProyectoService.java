@@ -1,6 +1,8 @@
 package ec.uce.propuestas.proyecto.service;
 
+import ec.uce.propuestas.common.PorcentajeConverter;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.motor.ReglaRedondeo;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoEditarRequest;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoResponse;
 import ec.uce.propuestas.proyecto.dto.ParametrosSistemaEditarRequest;
@@ -51,6 +53,8 @@ public class ParametrosProyectoService {
             Long usuarioId, UUID proyectoPublicId, ParametrosProyectoEditarRequest req) {
         Proyecto proyecto = proyectoService.validarPropietario(usuarioId, proyectoPublicId);
         ParametrosSistema sistema = leerSistema();
+        PorcentajeConverter.validarDecimales(req.porcentajeHerramientaMenor(), "porcentajeHerramientaMenor");
+        PorcentajeConverter.validarDecimales(req.porcentajeIndirecto(), "porcentajeIndirecto");
         validarRangoDinamico(
                 req.porcentajeHerramientaMenor(), sistema.rangoHmMin, sistema.rangoHmMax, "porcentajeHerramientaMenor");
         if (req.porcentajeIndirecto() != null) {
@@ -77,11 +81,16 @@ public class ParametrosProyectoService {
         if (req.enumerarApus() != null) p.enumerarApus = req.enumerarApus();
         if (req.mensajeFooter() != null) p.mensajeFooter = req.mensajeFooter();
         if (req.modoCodigoRubro() != null) p.modoCodigoRubro = req.modoCodigoRubro();
+        ReglaRedondeo reglaPrevia = p.reglaRedondeo();
+        if (req.reglaRedondeo() != null) {
+            p.aplicarReglaRedondeo(req.reglaRedondeo().aRegla());
+        }
         parametrosRepository.persist(p);
         return new ParametrosProyectoCambio(
                 proyecto.publicId,
                 cambioNumerico(ciPrevio, p.porcentajeIndirecto),
                 cambioNumerico(hmPrevio, p.porcentajeHerramientaMenor),
+                !reglaPrevia.equals(p.reglaRedondeo()),
                 ParametrosProyectoMapper.toResponse(p, proyecto));
     }
 
@@ -150,6 +159,8 @@ public class ParametrosProyectoService {
     @Transactional
     public ParametrosSistema actualizarSistema(Long usuarioId, ParametrosSistemaEditarRequest req) {
         validarParesDeRangos(req);
+        PorcentajeConverter.validarDecimales(req.porcentajeHerramientaMenor(), "porcentajeHerramientaMenor");
+        PorcentajeConverter.validarDecimales(req.porcentajeIndirecto(), "porcentajeIndirecto");
         ParametrosSistema s = sistemaRepository.lockSingleton();
         if (s == null) throw ProblemaException.noEncontrado("Parámetros de sistema no inicializados");
 
@@ -222,9 +233,7 @@ public class ParametrosProyectoService {
 
     /** Mismo rango para el % del proyecto y para el propio de un APU. */
     public void validarRangoHerramientaMenor(BigDecimal valor) {
-        if (valor != null && valor.stripTrailingZeros().scale() > 4) {
-            throw ProblemaException.validacion("porcentajeHerramientaMenor admite hasta 4 decimales");
-        }
+        PorcentajeConverter.validarDecimales(valor, "porcentajeHerramientaMenor");
         ParametrosSistema sistema = leerSistema();
         validarRangoDinamico(valor, sistema.rangoHmMin, sistema.rangoHmMax, "porcentajeHerramientaMenor");
     }

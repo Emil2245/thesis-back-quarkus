@@ -74,7 +74,7 @@ public class ProyectoCiService {
     }
 
     /**
-     * Guarda los parámetros generales y, si cambia el %HM, recalcula todas las versiones del
+     * Guarda los parámetros generales y, si cambia el %HM o la regla de redondeo, recalcula todas las versiones del
      * proyecto en la misma transacción.
      */
     @Transactional
@@ -82,7 +82,7 @@ public class ProyectoCiService {
             Long usuarioId, UUID proyectoPublicId, ParametrosProyectoEditarRequest request) {
         ParametrosProyectoCambio cambio =
                 parametrosService.actualizarParametrosLegado(usuarioId, proyectoPublicId, request);
-        if (cambio.porcentajeHerramientaMenorCambio()) {
+        if (cambio.porcentajeHerramientaMenorCambio() || cambio.reglaRedondeoCambio()) {
             recalculoService.recalcularHmProyecto(proyectoService.validarPropietario(usuarioId, proyectoPublicId).id);
         }
         return cambio.parametros();

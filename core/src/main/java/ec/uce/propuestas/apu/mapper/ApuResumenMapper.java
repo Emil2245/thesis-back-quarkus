@@ -9,6 +9,13 @@ public final class ApuResumenMapper {
 
     public static ApuResumenResponse toResponse(Apu e, boolean vinculado) {
         return new ApuResumenResponse(
-                e.publicId, e.codigo, e.descripcion, e.unidad, e.costoDirecto, e.costoTotal, vinculado);
+                e.publicId,
+                e.codigo,
+                e.descripcion,
+                e.unidad,
+                e.costoDirecto,
+                e.costoTotal,
+                e.precioUnitario,
+                vinculado);
     }
 }

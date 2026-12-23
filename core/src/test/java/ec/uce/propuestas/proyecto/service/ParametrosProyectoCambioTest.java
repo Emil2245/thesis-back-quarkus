@@ -187,7 +187,8 @@ class ParametrosProyectoCambioTest {
                 nombreHeader,
                 enumerar,
                 footer,
-                modo);
+                modo,
+                null);
     }
 
     @Test

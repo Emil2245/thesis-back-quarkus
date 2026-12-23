@@ -10,6 +10,7 @@ import ec.uce.propuestas.apu.mapper.ApuResumenMapper;
 import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
+import ec.uce.propuestas.common.PorcentajeConverter;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.ReglaPrecio;
 import ec.uce.propuestas.common.UuidV7;
@@ -370,6 +371,7 @@ public class ApuCrudService {
     }
 
     private static void validarPorcentaje(BigDecimal valor, BigDecimal maximo, String campo) {
+        PorcentajeConverter.validarDecimales(valor, campo);
         if (valor != null && (valor.signum() < 0 || valor.compareTo(maximo) > 0)) {
             throw ProblemaException.validacion(campo + " fuera del rango permitido");
         }

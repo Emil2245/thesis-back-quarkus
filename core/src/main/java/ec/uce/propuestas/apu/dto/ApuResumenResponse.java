@@ -11,4 +11,5 @@ public record ApuResumenResponse(
         String unidad,
         BigDecimal costoDirecto,
         BigDecimal costoTotal,
+        BigDecimal precioUnitario,
         boolean vinculado) {}

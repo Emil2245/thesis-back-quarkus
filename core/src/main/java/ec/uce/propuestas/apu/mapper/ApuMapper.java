@@ -27,6 +27,7 @@ public final class ApuMapper {
                 e.costoDirecto,
                 e.costoIndirecto,
                 e.costoTotal,
+                e.precioUnitario,
                 e.porcentajeIndirecto,
                 porcentajeIndirectoEfectivo,
                 e.porcentajeHerramientaMenor,
