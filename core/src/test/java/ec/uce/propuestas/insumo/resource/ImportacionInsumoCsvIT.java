@@ -6,8 +6,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -130,6 +132,35 @@ class ImportacionInsumoCsvIT {
                 .post("/api/v1/auth/login");
         login.then().statusCode(200);
         return login.path("accessToken");
+    }
+
+    /** La segunda fila recalcula un APU cuyo cronograma tiene un avance inválido: no se guarda ninguna. */
+    @Test
+    void si_el_recalculo_de_una_fila_falla_no_dice_que_importo() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-recalculo@ex.com");
+        String insumo = obra.insumo("MO-1", "MANO_OBRA", "10");
+        String apu = obra.apu("A1");
+        obra.fila(apu, "MANO_OBRA", insumo, "1", "1");
+        obra.rubro(obra.capitulo("Obra"), apu, "1");
+        obra.cronograma(2);
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            assertEquals(1, st.executeUpdate("UPDATE actividad SET avance_por_periodo = '{\"x\": 1}'"));
+        }
+
+        Response r = obra.importarInsumos("codigo,tipo,descripcion,unidad,precio\n"
+                + "M-1,MATERIAL,Cemento,kg,1.50\n"
+                + "MO-1,MANO_OBRA,Insumo MO-1,h,11.00\n"
+                + "M-2,MATERIAL,Arena,m3,2.50\n");
+
+        assertEquals(400, r.statusCode(), r.asString());
+        assertTrue(r.jsonPath().getString("mensaje").startsWith("No se importó ninguna fila: la fila 3"), r.asString());
+        assertEquals("10.000000", campo("MO-1", "precio_unitario"));
+        obra.req()
+                .get("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                .then()
+                .statusCode(200)
+                .body("total", equalTo(1));
     }
 
     /** Un archivo ilegible es culpa del archivo: 400 con el motivo, nunca 500, en las tres rutas de importación. */

@@ -17,6 +17,7 @@ import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.PersistenceException;
@@ -108,6 +109,11 @@ public class ImportacionInsumoService {
                     actualizados++;
                 }
             } catch (ProblemaException e) {
+                // Si el recálculo falló, la transacción ya está anulada: no se guardaría ninguna fila.
+                if (QuarkusTransaction.isRollbackOnly()) {
+                    throw ProblemaException.validacion(
+                            "No se importó ninguna fila: la fila " + num + " no se pudo guardar. " + e.getMessage());
+                }
                 errores.add(new ErrorFila(num, "general", e.getMessage()));
             } catch (PersistenceException e) {
                 // La transacción quedó abortada: seguir informaría filas que no se guardan.
