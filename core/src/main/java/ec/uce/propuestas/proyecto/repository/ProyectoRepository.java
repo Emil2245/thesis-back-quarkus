@@ -18,7 +18,7 @@ import java.util.UUID;
 public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long> {
 
     public List<Proyecto> listarDePropietario(Long usuarioId, int pageIndex, int pageSize) {
-        return find("usuarioId = :usuarioId order by updatedAt desc", Parameters.with("usuarioId", usuarioId))
+        return find("usuarioId = :usuarioId order by updatedAt desc, id desc", Parameters.with("usuarioId", usuarioId))
                 .page(Page.of(pageIndex, pageSize))
                 .list();
     }
@@ -35,7 +35,7 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
             ql.append(" and (lower(str(nombreProyecto)) like :q or lower(str(codigo)) like :q)");
             params = params.and("q", "%" + q.toLowerCase() + "%");
         }
-        ql.append(" order by updatedAt desc");
+        ql.append(" order by updatedAt desc, id desc");
         return find(ql.toString(), params).page(Page.of(pageIndex, pageSize)).list();
     }
 

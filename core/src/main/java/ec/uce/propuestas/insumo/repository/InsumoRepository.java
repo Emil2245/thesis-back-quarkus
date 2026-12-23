@@ -132,7 +132,9 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
             int pageIndex,
             int pageSize) {
         Filtros f = filtros(baseId, tipo, q, desactualizadosOnly, desactualizadoCorte);
-        return find(f.sql, f.params).page(Page.of(pageIndex, pageSize)).list();
+        return find(f.sql + " order by codigo, id", f.params)
+                .page(Page.of(pageIndex, pageSize))
+                .list();
     }
 
     public long contarDeBaseConFiltros(
@@ -149,7 +151,7 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
             ql.append(" and (lower(codigo) like :q or lower(str(descripcion)) like :q)");
             params = params.and("q", "%" + q.toLowerCase() + "%");
         }
-        ql.append(" order by codigo");
+        ql.append(" order by codigo, id");
         return find(ql.toString(), params).page(Page.of(pageIndex, pageSize)).list();
     }
 

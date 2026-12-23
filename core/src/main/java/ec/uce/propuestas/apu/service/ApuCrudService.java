@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** CRUD del agregado {@code apu} + filas (P-19…P-22). Recibe usuarioId/proyectoId validados por el resource. */
@@ -251,8 +252,11 @@ public class ApuCrudService {
     }
 
     public Page<ApuResumenResponse> listar(Long presupuestoId, String q, int page, int size) {
-        List<ApuResumenResponse> items = apuRepository.listarDePresupuesto(presupuestoId, q, page, size).stream()
-                .map(a -> ApuResumenMapper.toResponse(a, apuRepository.estaVinculado(a.id)))
+        List<Apu> apus = apuRepository.listarDePresupuesto(presupuestoId, q, page, size);
+        Set<Long> vinculados =
+                apuRepository.idsVinculados(apus.stream().map(a -> a.id).toList());
+        List<ApuResumenResponse> items = apus.stream()
+                .map(a -> ApuResumenMapper.toResponse(a, vinculados.contains(a.id)))
                 .toList();
         long total = apuRepository.contarDePresupuesto(presupuestoId, q);
         return Page.of(items, total, page, size);
