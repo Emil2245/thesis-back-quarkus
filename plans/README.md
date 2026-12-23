@@ -22,6 +22,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`048-redondeo-configurable.md`](048-redondeo-configurable.md) | **HECHO en rama local** (2026-12-22): cada proyecto elige con cuántos decimales se calcula cada paso y qué hacer con los empates; seis perfiles con nombre. Comparado con diez documentos publicados. |
 | [`049-numeracion-rubros-y-subcapitulos.md`](049-numeracion-rubros-y-subcapitulos.md) | **Fallo corregido en rama local** (2026-12-22): un subcapítulo y un rubro del mismo capítulo recibían el mismo ítem. |
 | [`050-orden-lista-apus.md`](050-orden-lista-apus.md) | **Fallo corregido en rama local** (2026-12-22): la lista de APU paginaba sin orden; ahora sigue el del presupuesto. |
+| [`051-reparto-de-partida.md`](051-reparto-de-partida.md) | **Fallo corregido en rama local** (2026-12-22): los montos por mes se movían en cada recálculo; ahora se escala siempre desde el reparto de partida (V034). |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -47,7 +48,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **051**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **052**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

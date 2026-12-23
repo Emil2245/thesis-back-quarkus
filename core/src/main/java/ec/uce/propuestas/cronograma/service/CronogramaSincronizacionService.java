@@ -49,7 +49,8 @@ import java.util.Map;
  *   <li>Recalcular pesos re-escalando el mapa (Plan 021): cuando cambia
  *       {@code peso_ponderado}, el mapa se re-escala proporcionalmente
  *       ({@link AvancePatchCalculos#reescalar}) para que su suma siga igualando
- *       el peso; nunca se borra silenciosamente.</li>
+ *       el peso; nunca se borra silenciosamente. Se escala desde el reparto de
+ *       partida, no desde el recálculo anterior ({@link RepartoAvance}).</li>
  *   <li>Lock concurrente: adquiere {@code lockPresupuestoRow} antes de iterar;
  *       ordena por {@code item + codigo + precioTotal DESC} (orden canónico
  *       presupuestario).</li>
@@ -143,13 +144,8 @@ public class CronogramaSincronizacionService {
                 creada.avancePorPeriodo = CronogramaMapper.escribirMapa(AvancePatchCalculos.distribucionPorDefecto(
                         nuevoPeso, cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos));
                 actividadRepository.persist(creada);
-            } else if (existente.pesoPonderado == null || existente.pesoPonderado.compareTo(nuevoPeso) != 0) {
-                Map<String, String> mapa = CronogramaMapper.leerMapa(existente.avancePorPeriodo);
-                if (!mapa.isEmpty()) {
-                    existente.avancePorPeriodo = CronogramaMapper.escribirMapa(
-                            AvancePatchCalculos.reescalar(mapa, existente.pesoPonderado, nuevoPeso));
-                }
-                existente.pesoPonderado = nuevoPeso;
+            } else if (existente.pesoPonderado.compareTo(nuevoPeso) != 0) {
+                RepartoAvance.cambiarPeso(existente, nuevoPeso);
                 actividadRepository.persist(existente);
             }
         }

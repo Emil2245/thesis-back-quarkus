@@ -53,4 +53,13 @@ public class Actividad extends PanacheEntityBase {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "avance_por_periodo", nullable = false, columnDefinition = "jsonb")
     public String avancePorPeriodo;
+
+    /** Reparto desde el que se escala al recalcular (plan 051); nulo si es el avance actual. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "avance_partida", columnDefinition = "jsonb")
+    public String avancePartida;
+
+    /** Peso que tenía la actividad con {@link #avancePartida}. */
+    @Column(name = "peso_partida", precision = 11, scale = 8)
+    public BigDecimal pesoPartida;
 }

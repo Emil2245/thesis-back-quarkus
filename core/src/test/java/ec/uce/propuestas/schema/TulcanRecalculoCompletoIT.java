@@ -15,6 +15,7 @@ import ec.uce.propuestas.cronograma.service.VistasCronogramaService;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.presupuesto.service.VersionadoService;
 import ec.uce.propuestas.recalculo.RecalculoPendiente;
+import ec.uce.propuestas.recalculo.RecalculoService;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
@@ -49,6 +50,9 @@ class TulcanRecalculoCompletoIT {
     RecalculoPendiente recalculoPendiente;
 
     @Inject
+    RecalculoService recalculo;
+
+    @Inject
     VistasCronogramaService vistas;
 
     @Inject
@@ -73,6 +77,24 @@ class TulcanRecalculoCompletoIT {
 
         assertEquals(2, recalculoPendiente.procesar());
         assertEquals(0, recalculoPendiente.procesar(), "el recálculo se hace una sola vez");
+        coincideConLoPublicado(1);
+
+        // Ir a otros indirectos y volver no mueve ningún mes (plan 051).
+        long tulcan = Long.parseLong(
+                leerString("SELECT id::text FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
+        String avances = "SELECT string_agg(avance_por_periodo::text, ';' ORDER BY a.id) FROM actividad a "
+                + "JOIN cronograma c ON c.id = a.cronograma_id JOIN presupuesto p ON p.id = c.presupuesto_id "
+                + "WHERE p.proyecto_id = " + tulcan;
+        String antes = leerString(avances);
+        for (String indirectos : List.of("0.21", "0.07", "0.18")) {
+            try (Connection c = ds.getConnection();
+                    Statement st = c.createStatement()) {
+                st.execute("UPDATE parametros_proyecto SET porcentaje_indirecto = " + indirectos
+                        + " WHERE proyecto_id = " + tulcan);
+            }
+            recalculo.recalcularHmProyecto(tulcan);
+        }
+        assertEquals(antes, leerString(avances));
         coincideConLoPublicado(1);
 
         long ownerId = Long.parseLong(

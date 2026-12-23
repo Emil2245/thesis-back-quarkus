@@ -45,6 +45,7 @@ class UceSeedWeightedAdvanceMigrationTest {
         UUID cronograma;
         try (Connection c = dataSource.getConnection();
                 Statement s = c.createStatement()) {
+            CmtSeedWeightedAdvanceMigrationTest.columnasDePartida(s);
             cronograma = UUID.fromString(scalar(s, "SELECT public_id FROM cronograma WHERE id IN (" + UCE + ")"));
             assertEquals("12", deviations(s));
             try (ResultSet r = s.executeQuery(

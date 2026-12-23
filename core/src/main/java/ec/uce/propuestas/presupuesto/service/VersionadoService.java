@@ -477,7 +477,8 @@ public class VersionadoService {
 
         @SuppressWarnings("unchecked")
         List<Object[]> actividades = em().createNativeQuery(
-                        "select a.peso_ponderado, a.avance_por_periodo::text, a.rubro_id "
+                        "select a.peso_ponderado, a.avance_por_periodo::text, a.rubro_id, "
+                                + "a.avance_partida::text, a.peso_partida "
                                 + "from actividad a "
                                 + "where a.cronograma_id = ?1")
                 .setParameter(1, origenCronogramaId)
@@ -492,12 +493,15 @@ public class VersionadoService {
             }
 
             em().createNativeQuery(
-                            "insert into actividad (cronograma_id, rubro_id, peso_ponderado, avance_por_periodo) "
-                                    + "values (?1, ?2, ?3, cast(?4 as jsonb))")
+                            "insert into actividad (cronograma_id, rubro_id, peso_ponderado, avance_por_periodo, "
+                                    + "avance_partida, peso_partida) "
+                                    + "values (?1, ?2, ?3, cast(?4 as jsonb), cast(?5 as jsonb), cast(?6 as numeric))")
                     .setParameter(1, nuevoCronogramaId)
                     .setParameter(2, nuevoRubroId)
                     .setParameter(3, pesoPonderado)
                     .setParameter(4, avancePorPeriodo)
+                    .setParameter(5, (String) row[3])
+                    .setParameter(6, (BigDecimal) row[4])
                     .executeUpdate();
         }
     }
