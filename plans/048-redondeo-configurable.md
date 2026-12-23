@@ -111,8 +111,9 @@ calculado de cada uno: avisa si aparece otro y también si uno desaparece.
 
 ## Despliegue
 
-`reglaRedondeo` y `precioUnitario` son campos nuevos y el esquema del frontend es estricto: el
-frontend se despliega antes que el backend o a la vez. Core y Documentos se despliegan juntos.
+`reglaRedondeo` y `precioUnitario` son campos nuevos y el esquema del frontend es estricto en los
+dos sentidos (rechaza campos que no conoce y exige los que conoce): frontend y backend se despliegan
+a la vez. Core y Documentos se despliegan juntos.
 
 ## Criterios de terminado
 
