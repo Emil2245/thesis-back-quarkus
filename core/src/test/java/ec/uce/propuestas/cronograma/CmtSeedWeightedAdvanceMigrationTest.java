@@ -41,7 +41,7 @@ class CmtSeedWeightedAdvanceMigrationTest {
         Long owner;
         try (Connection c = dataSource.getConnection();
                 Statement s = c.createStatement()) {
-            columnasDePartida(s);
+            columnasPosteriores(s);
             preserved = preserved(s);
             original = scalar(s, "SELECT jsonb_agg(to_jsonb(a) ORDER BY id)::text FROM actividad a");
             assertEquals("298", scalar(s, "SELECT count(*) FROM actividad WHERE cronograma_id IN (" + CMT + ")"));
@@ -135,12 +135,14 @@ class CmtSeedWeightedAdvanceMigrationTest {
     }
 
     /**
-     * La entidad actual lee las columnas de V034 y esta prueba se detiene en una migración
+     * Las entidades actuales leen columnas de V034 y V035, y esta prueba se detiene en una migración
      * anterior: se añaden vacías para poder usar los servicios reales sobre el esquema antiguo.
      */
-    static void columnasDePartida(Statement s) throws Exception {
+    static void columnasPosteriores(Statement s) throws Exception {
         s.execute("ALTER TABLE actividad ADD COLUMN IF NOT EXISTS avance_partida JSONB, "
                 + "ADD COLUMN IF NOT EXISTS peso_partida NUMERIC(11,8)");
+        s.execute(
+                "ALTER TABLE proyecto ADD COLUMN IF NOT EXISTS disponible_para_copiar BOOLEAN NOT NULL DEFAULT FALSE");
     }
 
     private int migrate(String target) {
