@@ -1,6 +1,5 @@
 package ec.uce.propuestas.presupuesto.service;
 
-import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.common.ProblemaException;
@@ -57,7 +56,7 @@ import java.util.UUID;
  * abierta, comparte su contexto; sin transacción propia, Quarkus
  * gestiona la lectura con auto-commit. El método interno
  * {@link #seccionSubtotal(ApuCalculado, SeccionTipo)} reutiliza el
- * cálculo del motor a través de {@link ApuCalculoService#calcular(Apu)},
+ * cálculo del motor a través de {@link ApuCalculoService#calcularTodos},
  * introducido en este plan como seam read-only.</p>
  *
  * <p>Errores (07-api-contract.md §6):
@@ -70,11 +69,10 @@ import java.util.UUID;
  * <ul>
  *   <li>No se duplica la regla de redondeo (vive en
  *       {@code motor/ReglaRedondeo});
- *       {@code ApuCalculoService.calcular} reutiliza el cálculo del
+ *       {@code ApuCalculoService.calcularTodos} reutiliza el cálculo del
  *       motor tal cual.</li>
- *   <li>No se introduce cache de {@link ApuCalculado} (sería I-08 +
- *       P-26 stop condition; el árbol real IESS con 298 rubros
- *       permanece sub-segundo en esta versión).</li>
+ *   <li>No se guarda en caché: leyendo todos los APU de una vez son menos de 12 consultas,
+ *       también con 818 rubros (plan 054).</li>
  * </ul>
  */
 @ApplicationScoped
@@ -139,23 +137,14 @@ public class ResumenComponentesService {
             acumulado.put(tipo, BigDecimal.ZERO);
         }
 
-        // Cache de ApuCalculado por apuId para no recalcular el mismo APU varias
-        // veces si está en varios rubros (no debería pasar por D-09 1:1, pero
-        // defendemos contra regresiones y reduce round-trips en fixtures de prueba).
-        Map<Long, ApuCalculado> cache = new java.util.HashMap<>();
+        // Todos los APU se leen y calculan de una vez (plan 054): por separado son miles de consultas.
+        Map<Long, ApuCalculado> calculados = apuCalculoService.calcularTodos(
+                apuRepository.listarPorIds(rubros.stream().map(r -> r.apuId).toList()));
         BigDecimal costoIndirecto = BigDecimal.ZERO;
 
         for (Rubro r : rubros) {
-            ApuCalculado calc = cache.computeIfAbsent(r.apuId, apuId -> {
-                Apu apu = apuRepository.findById(apuId);
-                if (apu == null) {
-                    // D-09 garantiza 1:1 rubro↔apu. Defensa: si faltara el
-                    // APU, devolvemos un ApuCalculado neutro (sin invocar
-                    // al motor ni tocar la BD) para no romper la suma.
-                    return APU_CALCULADO_VACIO;
-                }
-                return apuCalculoService.calcular(apu);
-            });
+            // D-09 garantiza un APU por rubro; si faltara, el neutro evita romper la suma.
+            ApuCalculado calc = calculados.getOrDefault(r.apuId, APU_CALCULADO_VACIO);
 
             // Se reparte el precioTotal del rubro (ya persistido por el motor) entre
             // M/N/O/P y CI, de modo que Σ partes == Σ precioTotal == totalGeneral.

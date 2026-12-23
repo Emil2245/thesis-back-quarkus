@@ -23,11 +23,16 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * Cálculo de un APU (RNF-02 a nivel APU). Plan 023 introduce el seam
@@ -73,24 +78,70 @@ public class ApuCalculoService {
      * contexto transaccional propio.</p>
      */
     public ApuCalculado calcular(Apu apu) {
-        Long proyectoId = apuRepository
-                .proyectoDePresupuesto(apu.presupuestoId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
-        ParametrosProyecto params = parametrosService.obtenerEfectivosSinCrear(proyectoId);
+        return calcularTodos(List.of(apu)).get(apu.id);
+    }
 
-        List<ApuSeccion> secciones = seccionRepository.listarDeApu(apu.id);
-        secciones.sort(Comparator.comparingInt(s -> s.tipo.ordinal()));
-
-        Map<Long, List<ApuDetalle>> detalles = new HashMap<>();
-        Map<Long, Insumo> insumos = new HashMap<>();
-        for (ApuSeccion seccion : secciones) {
-            var rows = detalleRepository.listarDeSeccion(seccion.id);
-            detalles.put(seccion.id, rows);
-            for (ApuDetalle d : rows) {
-                if (d.insumoId != null) insumos.put(d.insumoId, insumoRepository.findById(d.insumoId));
+    /**
+     * Calcula varios APU sin guardar nada (plan 054). Las consultas no dependen de cuántos APU sean, solo
+     * de a cuántas versiones pertenecen. Devuelve cada resultado por el id de su APU.
+     */
+    public Map<Long, ApuCalculado> calcularTodos(Collection<Apu> apus) {
+        Map<Long, ApuCalculado> calculados = new HashMap<>();
+        porVersion(apus).forEach((presupuestoId, propios) -> {
+            ParametrosProyecto params = parametrosService.obtenerEfectivosSinCrear(proyectoDe(presupuestoId));
+            FilasDeApus filas = leerFilas(propios);
+            for (Apu apu : propios) {
+                calculados.put(apu.id, calcular(apu, filas.secciones(apu), filas.detalles(), filas.insumos(), params));
             }
+        });
+        return calculados;
+    }
+
+    /** Secciones y filas de varios APU, con los insumos que usan. */
+    private record FilasDeApus(
+            Map<Long, List<ApuSeccion>> seccionesPorApu,
+            Map<Long, List<ApuDetalle>> detalles,
+            Map<Long, Insumo> insumos) {
+
+        /** Secciones del APU en orden M, N, O, P. */
+        List<ApuSeccion> secciones(Apu apu) {
+            return seccionesPorApu.getOrDefault(apu.id, List.of());
         }
-        return calcular(apu, secciones, detalles, insumos, params);
+    }
+
+    /** Tres consultas para todos los APU: secciones, filas (en su orden) e insumos. */
+    private FilasDeApus leerFilas(Collection<Apu> apus) {
+        Map<Long, List<ApuSeccion>> seccionesPorApu = new HashMap<>();
+        Map<Long, List<ApuDetalle>> detalles = new HashMap<>();
+        for (ApuSeccion s :
+                seccionRepository.listarPorApus(apus.stream().map(a -> a.id).toList())) {
+            seccionesPorApu.computeIfAbsent(s.apuId, id -> new ArrayList<>()).add(s);
+            detalles.put(s.id, new ArrayList<>());
+        }
+        seccionesPorApu.values().forEach(propias -> propias.sort(Comparator.comparingInt(s -> s.tipo.ordinal())));
+        Set<Long> insumoIds = new HashSet<>();
+        for (ApuDetalle d : detalleRepository.listarPorSecciones(List.copyOf(detalles.keySet()))) {
+            detalles.get(d.seccionId).add(d);
+            if (d.insumoId != null) insumoIds.add(d.insumoId);
+        }
+        Map<Long, Insumo> insumos = new HashMap<>();
+        for (Insumo i : insumoRepository.listarPorIds(insumoIds)) insumos.put(i.id, i);
+        return new FilasDeApus(seccionesPorApu, detalles, insumos);
+    }
+
+    /** Agrupa por versión, en orden, para que las listas de ids de cada consulta no crezcan con el proyecto. */
+    private static SortedMap<Long, List<Apu>> porVersion(Collection<Apu> apus) {
+        SortedMap<Long, List<Apu>> grupos = new TreeMap<>();
+        for (Apu apu : apus) {
+            grupos.computeIfAbsent(apu.presupuestoId, id -> new ArrayList<>()).add(apu);
+        }
+        return grupos;
+    }
+
+    private Long proyectoDe(Long presupuestoId) {
+        return apuRepository
+                .proyectoDePresupuesto(presupuestoId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
     }
 
     /**
