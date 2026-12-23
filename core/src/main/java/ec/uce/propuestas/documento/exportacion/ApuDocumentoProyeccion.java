@@ -103,7 +103,8 @@ public final class ApuDocumentoProyeccion {
         rubros.sort(Comparator.comparing(SnapshotDocumento.Rubro::item, ItemJerarquico.ORDEN)
                 .thenComparing(r -> r.id().toString()));
         var seleccion = new LinkedHashSet<UUID>();
-        // Precio unitario que imprime el presupuesto (igual al costo total del APU): es el «Valor ofertado» del APU.
+        // Precio unitario que imprime el presupuesto (costo total del APU con los decimales de la regla): es el «Valor
+        // ofertado» del APU.
         var precioOfertado = new HashMap<UUID, BigDecimal>();
         for (var r : rubros) {
             seleccion.add(r.apuId());

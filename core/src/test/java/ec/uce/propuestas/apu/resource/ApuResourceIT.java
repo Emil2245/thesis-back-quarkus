@@ -1693,9 +1693,9 @@ class ApuResourceIT {
         java.util.Set<String> resumenKeys = (java.util.Set<String>)
                 (java.util.Set<?>) json.getMap("resumen").keySet();
         org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.Set.of("cd", "ci", "ct"),
+                java.util.Set.of("cd", "ci", "ct", "pu"),
                 resumenKeys,
-                "resumen expone exactamente los 5 campos del contrato");
+                "resumen expone exactamente los 4 campos del contrato");
 
         @SuppressWarnings("unchecked")
         java.util.Set<String> parametrosKeys = (java.util.Set<String>)

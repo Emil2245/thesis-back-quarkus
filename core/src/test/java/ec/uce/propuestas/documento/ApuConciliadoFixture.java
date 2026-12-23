@@ -140,7 +140,8 @@ final class ApuConciliadoFixture {
                 false,
                 false,
                 "Este precio no incluye IVA",
-                "ITEM");
+                "ITEM",
+                p.reglaRedondeo());
         var rubros = new ArrayList<SnapshotDocumento.Rubro>();
         int k = 1;
         for (var a : apus) {

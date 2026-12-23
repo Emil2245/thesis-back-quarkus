@@ -46,6 +46,7 @@ class DocumentoSnapshotTest {
                 BigDecimal.ZERO,
                 BigDecimal.ONE,
                 BigDecimal.ZERO,
+                BigDecimal.ONE,
                 BigDecimal.ONE);
         var secciones = new ArrayList<SnapshotDocumento.Seccion>();
         var apu = new SnapshotDocumento.Apu(

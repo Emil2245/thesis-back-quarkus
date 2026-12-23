@@ -98,8 +98,7 @@ public class VersionSnapshotBuilder {
             throw ProblemaException.noEncontrado("Presupuesto no encontrado");
         }
         ParametrosProyecto params = parametrosService.obtenerOCrear(presupuesto.proyectoId);
-        ParametrosCalculo motorParams =
-                new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto);
+        ParametrosCalculo motorParams = params.paraMotor();
 
         // All tree state belongs to this build and this budget only.
         Map<Long, List<Capitulo>> hijosPorPadre = new HashMap<>();

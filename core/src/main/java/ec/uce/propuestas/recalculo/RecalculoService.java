@@ -92,8 +92,8 @@ public class RecalculoService {
     }
 
     /**
-     * El %HM afecta a todos los APU del proyecto, también a los que tienen %CI propio: recalcula
-     * cada uno y consolida una vez cada versión vinculada.
+     * El %HM y la regla de redondeo afectan a todos los APU del proyecto, también a los que tienen
+     * %CI propio: recalcula cada uno y consolida una vez cada versión vinculada.
      */
     @Transactional
     public void recalcularHmProyecto(Long proyectoId) {

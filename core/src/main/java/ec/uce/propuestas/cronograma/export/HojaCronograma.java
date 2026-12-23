@@ -52,7 +52,8 @@ public final class HojaCronograma {
             String institucion,
             String subdireccion,
             int precisionDinero,
-            int precisionPorcentaje) {
+            int precisionPorcentaje,
+            int precisionPrecioUnitario) {
         public ProyeccionXlsx {
             capitulos = capitulos == null ? List.of() : List.copyOf(capitulos);
             institucion = institucion == null ? "" : institucion;
@@ -80,7 +81,8 @@ public final class HojaCronograma {
                     "",
                     "",
                     2,
-                    4);
+                    4,
+                    2);
         }
 
         /** Texto de la fila de institución del encabezado, vacío si el proyecto no la tiene. */

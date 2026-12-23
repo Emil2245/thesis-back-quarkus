@@ -17,8 +17,8 @@ import java.util.Objects;
  */
 public record ApuSnapshot(
         String codigo,
-        BigDecimal porcentajeIndirecto, // scale 4, per-APU override; null = inherit project default
-        BigDecimal porcentajeHerramientaMenor, // scale 4, per-APU override; null = inherit project value
+        BigDecimal porcentajeIndirecto, // per-APU override; null = inherit project default
+        BigDecimal porcentajeHerramientaMenor, // per-APU override; null = inherit project value
         List<FilaSnapshot> filas // in original workbook order
         ) {
     public ApuSnapshot {

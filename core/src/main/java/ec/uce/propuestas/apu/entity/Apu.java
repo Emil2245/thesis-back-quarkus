@@ -1,7 +1,9 @@
 package ec.uce.propuestas.apu.entity;
 
+import ec.uce.propuestas.common.PorcentajeConverter;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import jakarta.persistence.Convert;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,11 +35,13 @@ public class Apu extends PanacheEntityBase {
     @Column(nullable = false, length = 10)
     public String unidad;
 
-    @Column(name = "porcentaje_indirecto", precision = 5, scale = 4)
+    @Convert(converter = PorcentajeConverter.class)
+    @Column(name = "porcentaje_indirecto", precision = 7, scale = 6)
     public BigDecimal porcentajeIndirecto;
 
     /** % de herramienta menor propio del APU; {@code null} hereda el del proyecto (plan 046). */
-    @Column(name = "porcentaje_herramienta_menor", precision = 5, scale = 4)
+    @Convert(converter = PorcentajeConverter.class)
+    @Column(name = "porcentaje_herramienta_menor", precision = 7, scale = 6)
     public BigDecimal porcentajeHerramientaMenor;
 
     public BigDecimal porcentajeHerramientaMenorEfectivo(BigDecimal delProyecto) {
@@ -55,6 +59,10 @@ public class Apu extends PanacheEntityBase {
 
     @Column(name = "costo_total", nullable = false, precision = 14, scale = 6)
     public BigDecimal costoTotal = BigDecimal.ZERO;
+
+    /** Costo total con los decimales de la regla del proyecto; lo calcula el motor (plan 048). */
+    @Column(name = "precio_unitario", nullable = false, precision = 14, scale = 6)
+    public BigDecimal precioUnitario = BigDecimal.ZERO;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     public Instant createdAt;

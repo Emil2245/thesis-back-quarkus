@@ -91,7 +91,7 @@ class CentroMedicoTulcanSeedIT {
         assertEquals(
                 "500ATC=0.0800|500BP2=0.1600|500C7C=0.0100|501BB9=0.0100|501BD7=0.0100|501BMK=0.0100|501BXR=0.0100",
                 queryString(
-                        "SELECT string_agg(a.codigo || '=' || a.porcentaje_herramienta_menor, '|' ORDER BY a.codigo) "
+                        "SELECT string_agg(a.codigo || '=' || a.porcentaje_herramienta_menor::numeric(5,4), '|' ORDER BY a.codigo) "
                                 + "FROM apu a " + cmtApuScope()),
                 "V029 records the published minor-tools percentage of seven APUs");
         assertEquals(
@@ -196,7 +196,7 @@ class CentroMedicoTulcanSeedIT {
             List<String> otherOverrideProjects) {}
 
     private static String cmtOverridesFingerprintSql() {
-        return "SELECT md5(coalesce(string_agg(concat_ws('|', a.codigo, a.porcentaje_indirecto), E'\\n' "
+        return "SELECT md5(coalesce(string_agg(concat_ws('|', a.codigo, a.porcentaje_indirecto::numeric(5,4)), E'\\n' "
                 + "ORDER BY a.codigo, a.id), '')) FROM apu a "
                 + "JOIN presupuesto p ON p.id = a.presupuesto_id JOIN proyecto pr ON pr.id = p.proyecto_id "
                 + "WHERE pr.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = 1";

@@ -72,13 +72,13 @@ class HerramientaMenorPorApuIT {
     }
 
     @Test
-    void fuera_de_rango_o_con_mas_de_4_decimales_se_rechaza() {
+    void fuera_de_rango_o_con_mas_de_6_decimales_se_rechaza() {
         ObraApi obra = ObraApi.nueva(mailbox, "hm046d@ex.com");
         String apu = apuConManoDeObra(obra, "A1");
 
         cambiar(obra, apu, "0.99").statusCode(400).body("codigo", equalTo("validacion"));
         cambiar(obra, apu, "-0.01").statusCode(400);
-        cambiar(obra, apu, "0.01234").statusCode(400);
+        cambiar(obra, apu, "0.0123456").statusCode(400);
 
         assertCostos(obra, apu, "0.05", "10.50");
     }

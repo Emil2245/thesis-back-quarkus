@@ -12,7 +12,8 @@ public record FilaCalculada(
         BigDecimal cantidad,
         BigDecimal rendimiento,
         BigDecimal precioUnitarioEfectivo, // COALESCE(overridePrecio, precioInsumo, cdAuxiliar)
-        BigDecimal costoHora, // EQUIPO/MO only: cantidad × precio; null for MATERIAL/TRANSPORTE/HM
+        BigDecimal
+                costoHora, // EQUIPO/MO only: cantidad × precio; null for MATERIAL/TRANSPORTE/HM; informativo, escala 6
         BigDecimal costoFila // final row cost
         ) {
     public FilaCalculada {

@@ -36,8 +36,9 @@ import java.util.UUID;
  *   <li>{@code costoIndirecto}: línea propia con
  *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}, nunca
  *       negativo. Invariante: {@code Σ porComponente + costoIndirecto ==
- *       totalGeneral} exacto a escala 6. Como el precio unitario es el costo
- *       total del APU (plan 046), esta línea es el CI sin ningún ajuste.</li>
+ *       totalGeneral} exacto a escala 6. Es el resto hasta el total,
+ *       así que incluye la diferencia de redondeo entre el precio unitario y el costo
+ *       total del APU, y la del renglón si la regla lo redondea (plan 048).</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 con
  *       {@code HALF_UP}. Proviene del write-through
  *       {@code presupuesto.total} (que ahora SÍ es igual a Σ componentes +
@@ -68,7 +69,7 @@ import java.util.UUID;
  * <p>Decisiones locked:
  * <ul>
  *   <li>No se duplica la regla de redondeo (vive en
- *       {@code motor/internal/CalculadorFila});
+ *       {@code motor/ReglaRedondeo});
  *       {@code ApuCalculoService.calcular} reutiliza el cálculo del
  *       motor tal cual.</li>
  *   <li>No se introduce cache de {@link ApuCalculado} (sería I-08 +
@@ -95,6 +96,7 @@ public class ResumenComponentesService {
     private static final ApuCalculado APU_CALCULADO_VACIO = new ApuCalculado(
             "",
             List.of(),
+            BigDecimal.ZERO,
             BigDecimal.ZERO,
             BigDecimal.ZERO,
             BigDecimal.ZERO,
@@ -218,7 +220,7 @@ public class ResumenComponentesService {
         BigDecimal[] resto = new BigDecimal[n];
         BigDecimal asignado = BigDecimal.ZERO;
         for (int i = 0; i < n; i++) {
-            BigDecimal exacta = objetivo.multiply(pesos[i]).divide(sumaPesos, 12, RoundingMode.HALF_UP);
+            BigDecimal exacta = objetivo.multiply(pesos[i]).divide(sumaPesos, 12, RoundingMode.DOWN);
             out[i] = exacta.setScale(ESCALA, RoundingMode.DOWN);
             resto[i] = exacta.subtract(out[i]);
             asignado = asignado.add(out[i]);

@@ -86,7 +86,8 @@ public class ProyeccionDocumentoService {
                 p.mostrarNombreProyectoHeader,
                 p.enumerarApus,
                 p.mensajeFooter,
-                p.modoCodigoRubro.name());
+                p.modoCodigoRubro.name(),
+                p.reglaRedondeo());
         var responsables = firmantes.listarDeProyecto(proyecto.id).stream()
                 .map(f -> {
                     exigir(Objects.equals(f.proyectoId, proyecto.id) && f.publicId != null, "Firmante ilegible");

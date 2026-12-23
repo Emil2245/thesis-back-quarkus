@@ -1,7 +1,9 @@
 package ec.uce.propuestas.proyecto.entity;
 
+import ec.uce.propuestas.common.PorcentajeConverter;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import jakarta.persistence.Convert;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -19,10 +21,12 @@ public class ParametrosSistema extends PanacheEntityBase {
     @Column(nullable = false)
     public Short id;
 
-    @Column(name = "porcentaje_herramienta_menor", nullable = false, precision = 5, scale = 4)
+    @Convert(converter = PorcentajeConverter.class)
+    @Column(name = "porcentaje_herramienta_menor", nullable = false, precision = 7, scale = 6)
     public BigDecimal porcentajeHerramientaMenor;
 
-    @Column(name = "porcentaje_indirecto", precision = 5, scale = 4)
+    @Convert(converter = PorcentajeConverter.class)
+    @Column(name = "porcentaje_indirecto", precision = 7, scale = 6)
     public BigDecimal porcentajeIndirecto;
 
     @Column(nullable = false, precision = 5, scale = 4)

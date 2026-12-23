@@ -26,7 +26,8 @@ final class ApuDocumentoFixture {
                 activos,
                 activos,
                 TEXTO,
-                "ITEM");
+                "ITEM",
+                p.reglaRedondeo());
         var a = apu(20, override);
         var b = apu(21, null);
         var hijo = new SnapshotDocumento.Capitulo(

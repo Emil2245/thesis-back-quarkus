@@ -119,7 +119,7 @@ public class ApuCalculoService {
         }
         return Motor.calcularApu(
                 new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
-                new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
+                params.paraMotor());
     }
 
     /**
@@ -153,7 +153,7 @@ public class ApuCalculoService {
         ParametrosProyecto params = parametrosService.obtenerOCrear(proyectoId);
         for (ApuDetalle d : entidades) {
             FilaCalculada fc = calc.get(calcIdx.get(d.id));
-            d.costo = fc.costoFila();
+            d.costo = guardable(fc.costoFila());
             if (fc.costoHora() != null) d.costoHora = fc.costoHora();
             if (d.esHerramientaMenor) {
                 d.descripcion =
@@ -163,20 +163,21 @@ public class ApuCalculoService {
         }
 
         for (ApuSeccion s : secciones) {
-            s.subtotal = switch (s.tipo) {
-                case EQUIPO -> out.subtotalM();
-                case MANO_OBRA -> out.subtotalN();
-                case MATERIAL -> out.subtotalO();
-                case TRANSPORTE -> out.subtotalP();
-            };
+            s.subtotal = guardable(subtotalDeSeccion(out, s.tipo));
             seccionRepository.persist(s);
         }
 
-        apu.costoDirecto = out.costoDirecto();
-        apu.costoIndirecto = out.costoIndirecto();
-        apu.costoTotal = out.costoTotal();
+        apu.costoDirecto = guardable(out.costoDirecto());
+        apu.costoIndirecto = guardable(out.costoIndirecto());
+        apu.costoTotal = guardable(out.costoTotal());
+        apu.precioUnitario = out.precioUnitario();
         apuRepository.persist(apu);
         return out;
+    }
+
+    /** Un costo sin redondear puede traer más de 6 decimales; se recorta aquí a lo que cabe en la base. */
+    private static BigDecimal guardable(BigDecimal exacto) {
+        return exacto.scale() > 6 ? escala6(exacto) : exacto;
     }
 
     /** Resuelve el precio efectivo de una fila: COALESCE(override, Insumo.precio). */
@@ -265,13 +266,13 @@ public class ApuCalculoService {
 
         ApuCalculado out = Motor.calcularApu(
                 new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
-                new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
+                params.paraMotor());
 
         return new ApuCalculoResponse(
                 apu.publicId,
                 apu.codigo,
                 buildParametros(params, apu),
-                buildSecciones(secciones, entidades, out),
+                buildSecciones(secciones, entidades, out, params.reglaRedondeo().costoHora() != null),
                 buildResumen(out, apu));
     }
 
@@ -286,7 +287,7 @@ public class ApuCalculoService {
     }
 
     private List<ApuCalculoSeccion> buildSecciones(
-            List<ApuSeccion> secciones, List<ApuDetalle> entidades, ApuCalculado out) {
+            List<ApuSeccion> secciones, List<ApuDetalle> entidades, ApuCalculado out, boolean costoHoraRedondeado) {
         // ApuCalculado.todasFilas está en orden M (HM primero, luego resto de Equipo), N, O, P.
         // entidades está en orden persistido (orden ascendente dentro de sección).
         // Hay que casar cada entidad con su FilaCalculada por sección/posición/HM;
@@ -304,7 +305,7 @@ public class ApuCalculoService {
             ApuSeccion seccion = seccionById.get(d.seccionId);
             FilaCalculada fc = calc.get(calcIdxByDetalleId.get(d.id));
             Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-            porSeccion.get(seccion.tipo).add(buildLinea(d, fc, out, insumo));
+            porSeccion.get(seccion.tipo).add(buildLinea(d, fc, out, insumo, costoHoraRedondeado));
         }
         // Plan 03 — el response sale en orden persistido (orden ascendente), nunca HM-primero.
         for (List<ApuCalculoLinea> ls : porSeccion.values()) {
@@ -371,7 +372,8 @@ public class ApuCalculoService {
         return out;
     }
 
-    private ApuCalculoLinea buildLinea(ApuDetalle d, FilaCalculada fc, ApuCalculado out, Insumo insumo) {
+    private ApuCalculoLinea buildLinea(
+            ApuDetalle d, FilaCalculada fc, ApuCalculado out, Insumo insumo, boolean costoHoraRedondeado) {
         String operacion;
         BigDecimal resultado = escala6(fc.costoFila());
         if (fc.esHerramientaMenor()) {
@@ -381,8 +383,11 @@ public class ApuCalculoService {
             operacion = pctDecimal.toPlainString() + " × "
                     + escala6(out.subtotalN()).toPlainString();
         } else if (fc.seccion() == SeccionTipo.EQUIPO || fc.seccion() == SeccionTipo.MANO_OBRA) {
-            operacion = escala6(fc.cantidad()).toPlainString()
-                    + " × " + escala6(fc.precioUnitarioEfectivo()).toPlainString()
+            // Con el costo hora redondeado, la fila parte de él y no de cantidad × tarifa.
+            operacion = (costoHoraRedondeado
+                            ? fc.costoHora().toPlainString()
+                            : escala6(fc.cantidad()).toPlainString() + " × "
+                                    + escala6(fc.precioUnitarioEfectivo()).toPlainString())
                     + " × " + escala6(fc.rendimiento()).toPlainString();
         } else {
             // MATERIAL / TRANSPORTE
@@ -420,8 +425,8 @@ public class ApuCalculoService {
         BigDecimal ci = escala6(out.costoIndirecto());
         BigDecimal ct = escala6(out.costoTotal());
         // Plan 015: P-24/S-24 withdrawn — DTO ya no expone cdAjustado ni
-        // operacionCdAjustado. Queda {cd, ci, ct} únicamente.
-        return new ApuCalculoResumen(cd, ci, ct);
+        // operacionCdAjustado. Queda {cd, ci, ct, pu}.
+        return new ApuCalculoResumen(cd, ci, ct, escala6(out.precioUnitario()));
     }
 
     private static BigDecimal subtotalDeSeccion(ApuCalculado out, SeccionTipo tipo) {

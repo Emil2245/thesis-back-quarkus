@@ -14,6 +14,7 @@ import ec.uce.propuestas.presupuesto.entity.Rubro;
 import ec.uce.propuestas.presupuesto.repository.CapituloRepository;
 import ec.uce.propuestas.presupuesto.repository.RubroRepository;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
+import ec.uce.propuestas.proyecto.service.ParametrosProyectoService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -58,6 +59,9 @@ public class CronogramaProyeccionExportService {
 
     @Inject
     ec.uce.propuestas.common.config.DisplayConfig display;
+
+    @Inject
+    ParametrosProyectoService parametrosService;
 
     /**
      * Proyección XLSX/PDF: misma estructura que la hoja del cronograma
@@ -141,7 +145,13 @@ public class CronogramaProyeccionExportService {
                 proyecto.direccionInstitucional,
                 proyecto.subdireccionInstitucional,
                 display.precision(),
-                display.precisionPorcentaje());
+                display.precisionPorcentaje(),
+                Math.max(
+                        display.precision(),
+                        parametrosService
+                                .obtenerEfectivosSinCrear(proyecto.id)
+                                .reglaRedondeo()
+                                .precioUnitario()));
     }
 
     /**

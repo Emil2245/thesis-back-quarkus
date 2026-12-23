@@ -108,8 +108,8 @@ class ProyectoCiServiceIT {
 
     private String ciRate(String proyectoPublicId) throws Exception {
         try (Connection con = ds.getConnection();
-                PreparedStatement ps =
-                        con.prepareStatement("SELECT pp.porcentaje_indirecto::text FROM parametros_proyecto pp "
+                PreparedStatement ps = con.prepareStatement(
+                        "SELECT pp.porcentaje_indirecto::numeric(5,4)::text FROM parametros_proyecto pp "
                                 + "JOIN proyecto pr ON pr.id=pp.proyecto_id WHERE pr.public_id=?::uuid")) {
             ps.setString(1, proyectoPublicId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -171,8 +171,8 @@ class ProyectoCiServiceIT {
 
     private String overrideCi(String apuPublicId) throws Exception {
         try (Connection con = ds.getConnection();
-                PreparedStatement ps =
-                        con.prepareStatement("SELECT porcentaje_indirecto FROM apu WHERE public_id=?::uuid")) {
+                PreparedStatement ps = con.prepareStatement(
+                        "SELECT porcentaje_indirecto::numeric(5,4) FROM apu WHERE public_id=?::uuid")) {
             ps.setString(1, apuPublicId);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -763,14 +763,14 @@ class ProyectoCiServiceIT {
     }
 
     @Test
-    void rechaza_porcentaje_indirecto_con_mas_de_cuatro_decimales_sin_redondear() throws Exception {
+    void rechaza_porcentaje_indirecto_con_mas_de_seis_decimales_sin_redondear() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "project-ci-scale@ex.com");
         String proyectoId = crearProyecto(token);
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of(
-                        "porcentajeIndirecto", "0.12345",
+                        "porcentajeIndirecto", "0.1234567",
                         "ciIndividualHabilitado", true,
                         "politicaOverrides", "PRESERVAR"))
                 .when()
