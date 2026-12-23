@@ -27,6 +27,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`053-edicion-simultanea-e-insumos-de-plantilla.md`](053-edicion-simultanea-e-insumos-de-plantilla.md) | **Corregido en rama local** (2026-12-23). Uno: el recálculo pisaba el reparto del cronograma que otra petición guardaba a la vez; orden único de los bloqueos. Dos: una plantilla o una elección manual usaba otro insumo con el mismo código; ahora se comparan tipo, descripción y unidad. |
 | [`054-velocidad-con-proyectos-grandes.md`](054-velocidad-con-proyectos-grandes.md) | **HECHO en rama local** (2026-12-23): con 818 APU, el desglose, las ediciones, el recálculo y la copia de versión pasan de hasta 29 s a menos de 0,6 s, con las mismas cifras. Reglas para no volver a consultar APU por APU. |
 | [`055-proyectos-de-ejemplo.md`](055-proyectos-de-ejemplo.md) | **HECHO en rama local** (2026-12-23): proyectos de un administrador que cualquier usuario puede copiar; sus datos salen de Flyway a `semillas/`. Aplicar una plantilla de 818 APU baja de más de 17 s a unos 3 s y la lista de plantillas ya no envía su contenido. |
+| [`056-compresion-y-borrado-restaurado.md`](056-compresion-y-borrado-restaurado.md) | **Corregido en rama local** (2026-12-23): en una base restaurada con `pg_dump` no se podía borrar una versión con rubros, porque las cascadas siguen el orden en que se crearon las claves. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -52,7 +53,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **056**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **057**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

@@ -244,9 +244,12 @@ public class VersionadoService {
 
     /**
      * Plan 024 — borrar una versión no vigente. La vigente devuelve 409
-     * {@code version-vigente-protegida}. La cascade de V001 barre capítulos,
-     * rubros, APUs, secciones, detalles y cronograma del presupuesto borrado;
-     * una versión hermana permanece intacta.
+     * {@code version-vigente-protegida}. La cascade de V001 barre lo demás; una
+     * versión hermana permanece intacta.
+     *
+     * <p>Los capítulos, con sus rubros, salen primero: {@code rubro.apu_id} es RESTRICT y la cascade sigue
+     * el orden en que se crearon las FK. {@code pg_dump} las recrea por nombre, con {@code apu} antes que
+     * {@code capitulo}, y en una base restaurada no se podía borrar ninguna versión con rubros (plan 056).
      */
     @Transactional
     public void eliminar(UUID presupuestoPublicId, Long callerUsuarioId) {
@@ -259,9 +262,10 @@ public class VersionadoService {
                     "La versión vigente no puede eliminarse; marque otra como vigente primero.");
         }
 
-        em().createNativeQuery("delete from presupuesto where id = ?1")
-                .setParameter(1, p.id)
-                .executeUpdate();
+        for (String sql :
+                List.of("delete from capitulo where presupuesto_id = ?1", "delete from presupuesto where id = ?1")) {
+            em().createNativeQuery(sql).setParameter(1, p.id).executeUpdate();
+        }
         em().flush();
         em().clear();
     }
