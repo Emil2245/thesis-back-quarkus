@@ -5,6 +5,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +37,17 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                 .getResultList()
                 .stream()
                 .findFirst();
+    }
+
+    /** Las de la lista que el caller puede ver, con la misma regla que {@link #findByPublicIdAndOwnerScope}. */
+    public List<PlantillaApu> listarVisibles(Collection<UUID> publicIds, Long callerUsuarioId) {
+        return find(
+                        "publicId in ?1 and (tipo = ?2 or tipo = ?3 and usuarioId = ?4)",
+                        publicIds,
+                        PlantillaApu.Tipo.SISTEMA,
+                        PlantillaApu.Tipo.PERSONAL,
+                        callerUsuarioId)
+                .list();
     }
 
     /** Plan 036 — lookup administrativo restringido a plantillas SISTEMA. */

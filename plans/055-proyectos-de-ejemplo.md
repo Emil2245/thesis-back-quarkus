@@ -1,6 +1,6 @@
 # 055 — Proyectos de ejemplo que cualquiera puede copiar
 
-- **Estado:** en curso (2026-12-23), en la rama local `fix/redondeo-oficial`.
+- **Estado:** hecho (2026-12-23), en la rama local `fix/redondeo-oficial`.
 - **Origen:** etapa 6 de `thesis-docs/plan/roadmap/04-ejemplos-y-velocidad.md`.
 - **Fuera de alcance:** pantallas, copiar proyectos no marcados (ni propios ni ajenos), motor y V001–V034.
 
@@ -76,3 +76,39 @@ renumera, así que los importes son los del original.
 
 Medido con 1,5 CPU: 0,8–0,9 s con 818 APU, 0,4–0,6 s con 298 y 0,2 s con dos versiones de 11; dos copias de la
 grande a la vez, 1,5 s cada una.
+
+## Parte 3. Plantillas en bloque
+
+Aplicar una plantilla consultaba la base por cada fila y recalculaba APU por APU. Con 818 APU llegó a pasar de
+60 s y dar error 500. Ahora sigue las reglas del [054](054-velocidad-con-proyectos-grandes.md):
+
+- `ResolverInsumoPlantillaService.leerInsumos` lee de una vez los insumos del proyecto y los candidatos de las
+  demás bases. Los APU se arman en memoria, con las reglas de identidad del plan 053.
+- `AltaEnBloque` guarda con una sentencia por tabla. Las filas viajan como JSON y PostgreSQL las abre con
+  `jsonb_to_recordset`. Una columna nueva que la plantilla deba llenar se añade ahí.
+- Se recalcula una vez, al final. Lo usan la plantilla de proyecto y el lote de plantillas de APU.
+- Guardar un proyecto como plantilla también lee en bloque.
+- `GET /plantillas-proyecto` ya no trae `snapshotEstructura`; el detalle, `GET /plantillas-proyecto/{id}`, sí. La
+  lista de plantillas de APU ya era ligera.
+
+RE-CEP, 818 APU, Core con 1,5 CPU y prioridad mínima. Segundos y sentencias que recibe PostgreSQL:
+
+| Operación | Antes | Después |
+|---|---:|---:|
+| Guardar como plantilla | 18,9 s · 4 840 | 2,1 s · 12 |
+| Aplicar la plantilla | error 500 a los 60 s; otra vez, 17,8–23,1 s | 3,2 s la primera y 1,8 s la segunda · 855 |
+| Lote de 20 plantillas de APU | 1,9–2,9 s · 2 040 | 1,2–1,6 s · 1 170 |
+| Lista con esa plantilla | 966 958 bytes | 278 bytes |
+
+Las sentencias que quedan son escrituras del recálculo, una por APU o rubro, en lotes de 50. El proyecto creado,
+el lote, las advertencias y los eventos salieron iguales con el código anterior y el nuevo. En el contenido
+guardado solo cambia cómo se escribe un porcentaje de herramienta menor: `0.0000` donde decía `0.000000`.
+
+## Criterios de terminado
+
+```bash
+./gradlew :core:test --tests '*ejemplo*' --tests '*CopiaDeVersionIT' --tests '*SeedIT' \
+  --tests 'ec.uce.propuestas.plantilla.*' --tests '*PlantillaLote*' --tests '*PlantillasEntreProyectosRealesIT' \
+  --tests '*ComparacionPublicadosTest'
+# BUILD SUCCESSFUL
+```

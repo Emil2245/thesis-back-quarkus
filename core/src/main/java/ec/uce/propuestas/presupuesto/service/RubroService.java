@@ -21,6 +21,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -123,20 +124,22 @@ public class RubroService {
      *   <li>Cantidad > 0 (validado en DTO).</li>
      * </ol>
      */
-    public Rubro crearRubroAppendOnlySinRecalculo(Presupuesto presupuesto, Capitulo capitulo, Apu apu) {
-        String item = numeracionRubros.renumerarYSiguiente(capitulo);
-        Rubro rubro = new Rubro();
-        rubro.capituloId = capitulo.id;
-        rubro.apuId = apu.id;
-        rubro.codigo = apu.codigo;
-        rubro.descripcion = apu.descripcion;
-        rubro.unidad = apu.unidad;
-        rubro.cantidad = BigDecimal.ONE;
-        rubro.item = item;
-        rubro.precioUnitario = BigDecimal.ZERO;
-        rubro.precioTotal = BigDecimal.ZERO;
-        rubroRepository.persist(rubro);
-        return rubro;
+    public void crearRubrosAppendOnlySinRecalculo(Capitulo capitulo, List<Apu> apus) {
+        Iterator<String> items =
+                numeracionRubros.renumerarYSiguientes(capitulo, apus.size()).iterator();
+        for (Apu apu : apus) {
+            Rubro rubro = new Rubro();
+            rubro.capituloId = capitulo.id;
+            rubro.apuId = apu.id;
+            rubro.codigo = apu.codigo;
+            rubro.descripcion = apu.descripcion;
+            rubro.unidad = apu.unidad;
+            rubro.cantidad = BigDecimal.ONE;
+            rubro.item = items.next();
+            rubro.precioUnitario = BigDecimal.ZERO;
+            rubro.precioTotal = BigDecimal.ZERO;
+            rubroRepository.persist(rubro);
+        }
     }
 
     public PresupuestoResponse cargarArbol(Long presupuestoId) {

@@ -69,7 +69,8 @@ public class SnapshotApuMapper {
             BigDecimal rendimiento,
             BigDecimal porcentajeHerramientaMenor,
             String insumoDescripcion,
-            String insumoUnidad) {
+            String insumoUnidad)
+            implements FilaDePlantilla {
 
         public SnapshotFila(
                 String seccionTipo,
@@ -93,8 +94,22 @@ public class SnapshotApuMapper {
                     insumo.unidad());
         }
 
-        ReferenciaInsumo insumo() {
+        @Override
+        public ReferenciaInsumo insumo() {
             return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
+        }
+
+        /** La sección la dice el bloque; el JSON de la fila no la repite. */
+        SnapshotFila enSeccion(String tipo) {
+            return new SnapshotFila(
+                    tipo,
+                    esHerramientaMenor,
+                    insumoCodigo,
+                    cantidad,
+                    rendimiento,
+                    porcentajeHerramientaMenor,
+                    insumoDescripcion,
+                    insumoUnidad);
         }
 
         /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto destino. */

@@ -145,7 +145,8 @@ class PlantillasEntreProyectosRealesIT {
 
         Map<String, Integer> resultado = new TreeMap<>();
         QuarkusTransaction.requiringNew().timeout(120).run(() -> {
-            var insumos = resolver.leerInsumos(vacio);
+            var insumos = resolver.leerInsumos(
+                    vacio, deTulcan.stream().map(i -> i.referencia()).toList());
             for (DeTulcan i : deTulcan) {
                 var r = resolver.resolver(i.referencia(), i.tipo(), insumos);
                 resultado.merge(

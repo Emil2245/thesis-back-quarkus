@@ -39,6 +39,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -83,41 +84,6 @@ public class ApuCrudService {
 
     @Inject
     LogActividadService logActividadService;
-
-    /**
-     * Plan 04 (P-26) — Crea un APU. Variante principal: si
-     * {@code req.plantillaId()} viene, delega la materialización a
-     * {@link PlantillaApuService#aplicarPlantilla} y devuelve el par
-     * (response + advertencias) para que el resource decida el código HTTP
-     * final. Sin plantillaId, el comportamiento es el de la versión previa.
-     *
-     * <p>Si viene {@code plantillaId} pero el caller no la ve (404), este
-     * método propaga el 404 vía el seam {@link PlantillaApuService#cargarPorOwner}.
-     */
-    @Transactional
-    public ResultadoCrear crearSinRecalculo(Long presupuestoId, ApuCrearRequest req, Long callerUsuarioId) {
-        validarOverrideIndividualHabilitado(presupuestoId, null);
-        if (req.codigo() != null
-                && !req.codigo().isBlank()
-                && apuRepository
-                        .findByPresupuestoYCodigo(presupuestoId, req.codigo())
-                        .isPresent()) {
-            throw ProblemaException.codigoDuplicado("Código duplicado en esta versión del presupuesto");
-        }
-        Apu apu = new Apu();
-        apu.presupuestoId = presupuestoId;
-        apu.codigo = req.codigo() != null && !req.codigo().isBlank() ? req.codigo() : siguienteCodigo(presupuestoId);
-        apu.descripcion = req.descripcion();
-        apu.unidad = req.unidad();
-        apuRepository.persist(apu);
-        apuRepository.flush();
-        crearSecciones(apu);
-        apuRepository.persist(apu);
-        PlantillaApu plantilla = plantillaApuService.cargarPorOwner(req.plantillaId(), callerUsuarioId);
-        List<AdvertenciaPlantillaResponse> advertencias = plantillaApuService.aplicarPlantilla(apu, plantilla);
-        emitir(apu, EventoLogActividad.APU_CREADO);
-        return new ResultadoCrear(respuestaCompleta(apu), advertencias);
-    }
 
     /**
      * Creates only the APU aggregate skeleton for an enclosing transaction.
@@ -198,11 +164,21 @@ public class ApuCrudService {
         return d;
     }
 
+    /** El mismo evento, si quien llama ya sabe de quién es el proyecto. */
+    public void emitirCreacion(Apu apu, Long usuarioId) {
+        logActividadService.emitir(usuarioId, EventoLogActividad.APU_CREADO, "apu", apu.publicId, Map.of());
+    }
+
     /** Emits the canonical APU creation event inside the caller's transaction. */
     public void emitirCreacionManual(Apu apu) {
         emitir(apu, EventoLogActividad.APU_CREADO);
     }
 
+    /**
+     * Plan 04 (P-26) — Crea un APU. Si {@code req.plantillaId()} viene, delega las filas a
+     * {@link PlantillaApuService#aplicarPlantilla} y devuelve también las advertencias, para que el resource
+     * decida el código HTTP. Una plantilla que el caller no ve es 404.
+     */
     @Transactional
     public ResultadoCrear crear(Long presupuestoId, ApuCrearRequest req, Long callerUsuarioId) {
         validarOverrideIndividualHabilitado(presupuestoId, null);
@@ -662,13 +638,23 @@ public class ApuCrudService {
 
     /** {@code APU-n} desde la cantidad de APU + 1, saltando los códigos que ya existen (H-2.2). */
     String siguienteCodigo(Long presupuestoId) {
-        long n = apuRepository.contarDePresupuesto(presupuestoId, null) + 1;
-        String codigo = String.format("APU-%03d", n);
-        while (apuRepository.findByPresupuestoYCodigo(presupuestoId, codigo).isPresent()) {
-            n++;
-            codigo = String.format("APU-%03d", n);
+        return siguientesCodigos(presupuestoId, 1).getFirst();
+    }
+
+    /** Códigos libres para varios APU nuevos de la misma versión. */
+    public List<String> siguientesCodigos(Long presupuestoId, int cuantos) {
+        Set<String> usados = new HashSet<>(apuRepository
+                .getEntityManager()
+                .createQuery("select a.codigo from Apu a where a.presupuestoId = ?1", String.class)
+                .setParameter(1, presupuestoId)
+                .getResultList());
+        List<String> nuevos = new ArrayList<>();
+        while (nuevos.size() < cuantos) {
+            int n = usados.size() + 1;
+            while (!usados.add(String.format("APU-%03d", n))) n++;
+            nuevos.add(String.format("APU-%03d", n));
         }
-        return codigo;
+        return nuevos;
     }
 
     static BigDecimal rendimientoSegunSeccion(SeccionTipo tipo, BigDecimal rendimiento) {

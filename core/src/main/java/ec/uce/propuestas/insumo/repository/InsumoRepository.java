@@ -74,6 +74,25 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
                 .list();
     }
 
+    /**
+     * Los insumos de las bases CENTRAL no archivadas y después los de las PERSONAL del usuario, por antigüedad,
+     * cuyo código o el original del que deriva ({@code CodigoDerivado.raiz}) está en la lista.
+     */
+    @SuppressWarnings("unchecked")
+    public List<Insumo> listarPorRaizDeCodigo(Collection<String> raices, Long usuarioId) {
+        if (raices.isEmpty()) return List.of();
+        return getEntityManager()
+                .createNativeQuery(
+                        "select i.* from insumo i join base_insumos b on b.id = i.base_id "
+                                + "where regexp_replace(i.codigo, ' \\([0-9]+\\)$', '') in (:raices) and not b.archivada "
+                                + "and (b.tipo = 'CENTRAL' or b.tipo = 'PERSONAL' and b.usuario_id = :usuario) "
+                                + "order by b.tipo <> 'CENTRAL', i.id",
+                        Insumo.class)
+                .setParameter("raices", raices)
+                .setParameter("usuario", usuarioId)
+                .getResultList();
+    }
+
     public long contarDeBase(Long baseId) {
         return count("baseId = :baseId", Parameters.with("baseId", baseId));
     }

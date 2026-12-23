@@ -152,7 +152,8 @@ public class SnapshotProyectoMapper {
             BigDecimal rendimiento,
             BigDecimal porcentajeHerramientaMenor,
             String insumoDescripcion,
-            String insumoUnidad) {
+            String insumoUnidad)
+            implements FilaDePlantilla {
 
         public SnapshotFilaApu(
                 String seccionTipo,
@@ -176,7 +177,8 @@ public class SnapshotProyectoMapper {
                     insumo.unidad());
         }
 
-        ReferenciaInsumo insumo() {
+        @Override
+        public ReferenciaInsumo insumo() {
             return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
         }
 

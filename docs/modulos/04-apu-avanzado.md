@@ -345,8 +345,8 @@ Lo guardado va a escala 6 y el total se redondea a 2 decimales solo al imprimir.
 
 **PlantillaProyectoResource** (P-46) — **DONE**, Plan 06
 (planes-para-estar-al-dia/06):
-- `GET /plantillas-proyecto` — lista del usuario
-- `GET /plantillas-proyecto/{id}` — detalle propio
+- `GET /plantillas-proyecto` — lista del usuario, sin el contenido
+- `GET /plantillas-proyecto/{id}` — detalle propio, con `snapshotEstructura`
 - `POST /proyectos/{proyectoId}/guardar-plantilla` — guardar snapshot backend-authored
 - `POST /proyectos/desde-plantilla/{plantillaId}` — crear proyecto NUEVO BORRADOR
 - `DELETE /plantillas-proyecto/{id}` — eliminar (no afecta proyectos ya creados)

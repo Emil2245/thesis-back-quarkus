@@ -26,7 +26,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`052-proyectos-upec-precargados.md`](052-proyectos-upec-precargados.md) | **HECHO en rama local** (2026-12-23): de dónde salen los datos de los dos proyectos de la UPEC. Cómo se cargan lo cambió el 055. |
 | [`053-edicion-simultanea-e-insumos-de-plantilla.md`](053-edicion-simultanea-e-insumos-de-plantilla.md) | **Corregido en rama local** (2026-12-23). Uno: el recálculo pisaba el reparto del cronograma que otra petición guardaba a la vez; orden único de los bloqueos. Dos: una plantilla o una elección manual usaba otro insumo con el mismo código; ahora se comparan tipo, descripción y unidad. |
 | [`054-velocidad-con-proyectos-grandes.md`](054-velocidad-con-proyectos-grandes.md) | **HECHO en rama local** (2026-12-23): con 818 APU, el desglose, las ediciones, el recálculo y la copia de versión pasan de hasta 29 s a menos de 0,6 s, con las mismas cifras. Reglas para no volver a consultar APU por APU. |
-| [`055-proyectos-de-ejemplo.md`](055-proyectos-de-ejemplo.md) | **EN CURSO en rama local** (2026-12-23): proyectos de un administrador que cualquier usuario puede copiar; sus datos salen de Flyway a `semillas/`. |
+| [`055-proyectos-de-ejemplo.md`](055-proyectos-de-ejemplo.md) | **HECHO en rama local** (2026-12-23): proyectos de un administrador que cualquier usuario puede copiar; sus datos salen de Flyway a `semillas/`. Aplicar una plantilla de 818 APU baja de más de 17 s a unos 3 s y la lista de plantillas ya no envía su contenido. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 

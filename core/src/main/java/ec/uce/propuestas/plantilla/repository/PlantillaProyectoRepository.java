@@ -1,11 +1,13 @@
 package ec.uce.propuestas.plantilla.repository;
 
+import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResumenResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.entity.PlantillaProyecto;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,15 +45,28 @@ public class PlantillaProyectoRepository implements PanacheRepositoryBase<Planti
      * después sus PERSONALES (más recientes primero, el orden que ya tenía
      * el listado owner-only de Plan 06).
      */
-    public List<PlantillaProyecto> listarVisibles(Long callerUsuarioId) {
-        List<PlantillaProyecto> sistema = find(
-                        "tipo = :sistema order by nombre, id", Parameters.with("sistema", PlantillaApu.Tipo.SISTEMA))
-                .list();
-        List<PlantillaProyecto> propias = find(
-                        "usuarioId = :caller order by fechaCreacion desc", Parameters.with("caller", callerUsuarioId))
-                .list();
-        return java.util.stream.Stream.concat(sistema.stream(), propias.stream())
-                .toList();
+    public List<PlantillaProyectoResumenResponse> listarVisibles(Long callerUsuarioId, PlantillaApu.Tipo tipo) {
+        // Sin traer el contenido, que en una plantilla grande pasa de 900 KB (plan 055).
+        String resumen = "select new ec.uce.propuestas.plantilla.dto.PlantillaProyectoResumenResponse("
+                + "p.publicId, p.nombre, p.tipo, p.descripcion, p.fechaCreacion) from PlantillaProyecto p ";
+        List<PlantillaProyectoResumenResponse> visibles = new ArrayList<>();
+        if (tipo != PlantillaApu.Tipo.PERSONAL) {
+            visibles.addAll(getEntityManager()
+                    .createQuery(
+                            resumen + "where p.tipo = ?1 order by p.nombre, p.id",
+                            PlantillaProyectoResumenResponse.class)
+                    .setParameter(1, PlantillaApu.Tipo.SISTEMA)
+                    .getResultList());
+        }
+        if (tipo != PlantillaApu.Tipo.SISTEMA) {
+            visibles.addAll(getEntityManager()
+                    .createQuery(
+                            resumen + "where p.usuarioId = ?1 order by p.fechaCreacion desc, p.id desc",
+                            PlantillaProyectoResumenResponse.class)
+                    .setParameter(1, callerUsuarioId)
+                    .getResultList());
+        }
+        return visibles;
     }
 
     public Optional<PlantillaProyecto> findSistemaByPublicId(UUID publicId) {

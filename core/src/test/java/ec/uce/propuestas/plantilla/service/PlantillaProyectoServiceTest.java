@@ -13,6 +13,7 @@ import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResponse;
+import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResumenResponse;
 import ec.uce.propuestas.plantilla.dto.ProyectoDesdePlantillaResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaProyecto;
 import ec.uce.propuestas.plantilla.repository.PlantillaProyectoRepository;
@@ -104,8 +105,8 @@ class PlantillaProyectoServiceTest {
         persistirPresupuestoVigente(pAlice.id);
         PlantillaProyecto plantillaAlice = persistPlantillaDesdeProyecto(alice.id, pAlice.publicId, "Plantilla Alice");
 
-        List<PlantillaProyectoResponse> deAlice = plantillaProyectoService.listar(alice.id, null);
-        List<PlantillaProyectoResponse> deBob = plantillaProyectoService.listar(bob.id, null);
+        List<PlantillaProyectoResumenResponse> deAlice = plantillaProyectoService.listar(alice.id, null);
+        List<PlantillaProyectoResumenResponse> deBob = plantillaProyectoService.listar(bob.id, null);
 
         assertEquals(1, deAlice.size(), "Alice ve su plantilla");
         assertEquals(plantillaAlice.publicId, deAlice.get(0).id());

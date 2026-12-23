@@ -19,6 +19,7 @@ import ec.uce.propuestas.recalculo.RecalculoService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.List;
 import java.util.UUID;
 
 /** Atomic orchestration for creating a complete manual APU and its rubro. */
@@ -71,7 +72,7 @@ public class ApuManualCompletoService {
             apuService.agregarDetalleEnLote(apu.id, detalle, callerUsuarioId);
         }
 
-        rubroService.crearRubroAppendOnlySinRecalculo(presupuesto, destino, apu);
+        rubroService.crearRubrosAppendOnlySinRecalculo(destino, List.of(apu));
         // The APU cache must be write-through before the version consolidation so
         // both GET /apus/{id} and the rubro use the same calculated values.
         apuCalculoService.recalcular(apu);

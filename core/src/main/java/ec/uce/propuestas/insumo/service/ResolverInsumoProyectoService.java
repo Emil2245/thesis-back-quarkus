@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Resolver de "copia al usar" (N04 §A9, plan 02 §2): garantiza que toda fila de
@@ -168,40 +169,40 @@ public class ResolverInsumoProyectoService {
      * nunca pisa una existente (D-07).
      */
     private Insumo copiarOReusar(Insumo origen, Long proyectoId) {
-        BaseInsumos baseDestino = baseInsumosService.asegurarBaseProyecto(proyectoId);
-        Destino destino = buscarDestino(origen, baseDestino.id);
-        if (destino.existente() != null) {
-            return destino.existente();
+        Long base = baseInsumosService.asegurarBaseProyecto(proyectoId).id;
+        Insumo usado = mismoOCopia(origen, codigo -> insumoRepository.findByBaseYcodigo(base, codigo));
+        if (usado.id == null) {
+            usado.baseId = base;
+            insumoRepository.persist(usado);
         }
-        Insumo nuevo = new Insumo();
-        nuevo.baseId = baseDestino.id;
-        nuevo.codigo = destino.codigoLibre();
-        nuevo.tipo = origen.tipo;
-        nuevo.descripcion = origen.descripcion;
-        nuevo.unidad = origen.unidad;
-        nuevo.precioUnitario = origen.precioUnitario;
-        insumoRepository.persist(nuevo);
-        return nuevo;
+        return usado;
     }
 
     /** El insumo del proyecto que se reutilizaría al elegir {@code origen}, si ya lo tiene. */
     public Optional<Insumo> yaEnProyecto(Insumo origen, Long baseProyectoId) {
-        return Optional.ofNullable(buscarDestino(origen, baseProyectoId).existente());
+        return Optional.of(mismoOCopia(origen, codigo -> insumoRepository.findByBaseYcodigo(baseProyectoId, codigo)))
+                .filter(i -> i.id != null);
     }
 
-    /** El mismo insumo si ya está en la base; si no, el primer código libre para copiarlo. */
-    private record Destino(Insumo existente, String codigoLibre) {}
-
-    private Destino buscarDestino(Insumo origen, Long baseId) {
+    /**
+     * El mismo insumo si ya está en el proyecto; si no, una copia sin guardar, con el primer código libre.
+     *
+     * @param conCodigo el insumo del proyecto que tiene ese código
+     */
+    public static Insumo mismoOCopia(Insumo origen, Function<String, Optional<Insumo>> conCodigo) {
         IdentidadInsumo buscado = IdentidadInsumo.de(origen);
         String codigo = origen.codigo;
         for (int numero = 2; ; numero++) {
-            Optional<Insumo> ocupante = insumoRepository.findByBaseYcodigo(baseId, codigo);
+            Optional<Insumo> ocupante = conCodigo.apply(codigo);
+            if (ocupante.isPresent() && buscado.esDe(ocupante.get())) return ocupante.get();
             if (ocupante.isEmpty()) {
-                return new Destino(null, codigo);
-            }
-            if (buscado.esDe(ocupante.get())) {
-                return new Destino(ocupante.get(), null);
+                Insumo copia = new Insumo();
+                copia.codigo = codigo;
+                copia.tipo = origen.tipo;
+                copia.descripcion = origen.descripcion;
+                copia.unidad = origen.unidad;
+                copia.precioUnitario = origen.precioUnitario;
+                return copia;
             }
             codigo = CodigoDerivado.derivar(origen.codigo, numero);
         }

@@ -16,8 +16,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Plan 04 (P-26, N04 §B.4) y plan 053 — busca el insumo que nombra una plantilla. Vale solo el mismo insumo
@@ -45,9 +51,6 @@ public class ResolverInsumoPlantillaService {
     @Inject
     ProyectoRepository proyectoRepository;
 
-    @Inject
-    ResolverInsumoProyectoService resolverInsumoProyecto;
-
     /** El insumo PROYECTO a usar, si alguno vale, y la advertencia, si hay algo que avisar. */
     public record Resultado(Optional<Insumo> insumoProyecto, AdvertenciaPlantillaResponse advertencia) {
 
@@ -56,46 +59,110 @@ public class ResolverInsumoPlantillaService {
         }
     }
 
-    /** Lee los insumos del proyecto; se llama una vez por plantilla aplicada, con el proyecto ya bloqueado. */
+    /**
+     * Lee de una vez los insumos del proyecto y los de las demás bases que pueden servir para estas
+     * referencias. Se llama con el proyecto ya bloqueado.
+     */
     @Transactional
-    public InsumosDelProyecto leerInsumos(Long proyectoId) {
+    public InsumosDelProyecto leerInsumos(Long proyectoId, Collection<ReferenciaInsumo> referencias) {
         Proyecto proyecto = proyectoRepository
                 .findByIdOptional(proyectoId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Proyecto no encontrado"));
-        return new InsumosDelProyecto(proyecto, insumoRepository.listarDeProyecto(proyectoId));
+        Set<String> raices = referencias.stream()
+                .map(ReferenciaInsumo::codigo)
+                .filter(c -> c != null && !c.isBlank())
+                .map(CodigoDerivado::raiz)
+                .collect(Collectors.toSet());
+        return new InsumosDelProyecto(
+                proyecto,
+                insumoRepository.listarDeProyecto(proyectoId),
+                insumoRepository.listarPorRaizDeCodigo(raices, proyecto.usuarioId));
     }
 
     /**
-     * Escribe en la fila el insumo que nombra la plantilla o la deja pendiente.
+     * Arma un APU con las filas de una plantilla, sin guardar nada. Cada fila lleva su insumo del proyecto o
+     * queda pendiente. Si la plantilla no trae herramienta menor en EQUIPO se añade la primera, salvo que diga
+     * que el APU original no la tenía (plan 053).
      *
-     * @return la advertencia, si hay algo que avisar
+     * @param advertencias recibe las que haya que avisar, una por insumo
      */
-    @Transactional
-    public Optional<AdvertenciaPlantillaResponse> asignar(
-            ApuDetalle fila, ReferenciaInsumo referencia, SeccionTipo seccion, InsumosDelProyecto delProyecto) {
-        Resultado resultado = resolver(referencia, seccion, delProyecto);
+    ApuDePlantilla armar(
+            String codigo,
+            String descripcion,
+            String unidad,
+            List<? extends FilaDePlantilla> filas,
+            boolean sinHerramientaMenor,
+            InsumosDelProyecto insumos,
+            Set<AdvertenciaPlantillaResponse> advertencias) {
+        List<ApuDePlantilla.Fila> armadas = new ArrayList<>();
+        Map<SeccionTipo, Integer> usadas = new EnumMap<>(SeccionTipo.class);
+        BigDecimal porcentajeHm = null;
+        boolean conHm = filas.stream()
+                .anyMatch(
+                        f -> f.esHerramientaMenor() && SeccionTipo.EQUIPO.name().equals(f.seccionTipo()));
+        if (!conHm && !sinHerramientaMenor) {
+            armadas.add(herramientaMenor(SeccionTipo.EQUIPO));
+            usadas.put(SeccionTipo.EQUIPO, 1);
+        }
+        for (FilaDePlantilla f : filas) {
+            SeccionTipo seccion;
+            try {
+                seccion = SeccionTipo.valueOf(f.seccionTipo());
+            } catch (IllegalArgumentException | NullPointerException e) {
+                continue;
+            }
+            ApuDePlantilla.Fila armada;
+            if (f.esHerramientaMenor()) {
+                armada = herramientaMenor(seccion);
+                porcentajeHm = f.porcentajeHerramientaMenor();
+            } else {
+                armada = conInsumo(f, seccion, insumos, advertencias);
+            }
+            armada.detalle().orden = usadas.merge(seccion, 1, Integer::sum).shortValue();
+            armadas.add(armada);
+        }
+        return new ApuDePlantilla(codigo, descripcion, unidad, porcentajeHm, armadas);
+    }
+
+    private static ApuDePlantilla.Fila herramientaMenor(SeccionTipo seccion) {
+        ApuDetalle d = new ApuDetalle();
+        d.esHerramientaMenor = true;
+        d.descripcion = "Herramienta Menor";
+        d.orden = 1;
+        return new ApuDePlantilla.Fila(seccion, d, null);
+    }
+
+    private ApuDePlantilla.Fila conInsumo(
+            FilaDePlantilla origen,
+            SeccionTipo seccion,
+            InsumosDelProyecto insumos,
+            Set<AdvertenciaPlantillaResponse> advertencias) {
+        boolean porHora = seccion == SeccionTipo.EQUIPO || seccion == SeccionTipo.MANO_OBRA;
+        ApuDetalle d = new ApuDetalle();
+        d.cantidad = origen.cantidad() != null ? origen.cantidad() : BigDecimal.ONE;
+        if (porHora) d.rendimiento = origen.rendimiento() != null ? origen.rendimiento() : BigDecimal.ONE;
+
+        ReferenciaInsumo referencia = origen.insumo();
+        Resultado resultado = resolver(referencia, seccion, insumos);
+        if (resultado.advertencia() != null) advertencias.add(resultado.advertencia());
+        Insumo insumo = resultado.insumoProyecto().orElse(null);
         String unidad;
-        if (resultado.insumoProyecto().isPresent()) {
-            Insumo insumo = resultado.insumoProyecto().get();
-            fila.insumoId = insumo.id;
-            fila.descripcion = insumo.descripcion;
+        if (insumo != null) {
+            d.descripcion = insumo.descripcion;
             unidad = insumo.unidad;
         } else {
-            fila.insumoId = null;
-            fila.descripcion = Optional.ofNullable(referencia.descripcion())
+            d.descripcion = Optional.ofNullable(referencia.descripcion())
                     .or(() -> Optional.ofNullable(referencia.codigo()))
                     .orElse("(código ausente)");
             unidad = referencia.unidad() == null ? "u" : referencia.unidad();
-            switch (seccion) {
-                case EQUIPO, MANO_OBRA -> fila.tarifaJornal = BigDecimal.ZERO;
-                case MATERIAL, TRANSPORTE -> fila.precioUnitarioTarifa = BigDecimal.ZERO;
+            if (porHora) {
+                d.tarifaJornal = BigDecimal.ZERO;
+            } else {
+                d.precioUnitarioTarifa = BigDecimal.ZERO;
             }
         }
-        fila.unidad = switch (seccion) {
-            case EQUIPO, MANO_OBRA -> "h";
-            case MATERIAL, TRANSPORTE -> unidad;
-        };
-        return Optional.ofNullable(resultado.advertencia());
+        d.unidad = porHora ? "h" : unidad;
+        return new ApuDePlantilla.Fila(seccion, d, insumo);
     }
 
     /**
@@ -124,16 +191,21 @@ public class ResolverInsumoPlantillaService {
                         .or(() -> delProyecto.unicoDeAntes(identidad.get()));
 
         boolean estaba = usado.isPresent();
-        List<Insumo> enOtrasBases = estaba ? List.of() : conCodigo(codigo, delProyecto.proyecto());
+        List<Insumo> enOtrasBases = estaba
+                ? List.of()
+                : delProyecto
+                        .conMismaRaizEnOtrasBases(codigo)
+                        .filter(i -> i.codigo.equals(codigo))
+                        .toList();
         if (!estaba) {
             usado = enOtrasBases.stream()
                     .filter(i -> identidad.map(buscada -> buscada.esDe(i)).orElse(i.tipo == tipo))
                     .findFirst()
-                    .or(() -> identidad.flatMap(buscada -> conMismaRaiz(codigo, tipo, delProyecto.proyecto()).stream()
+                    .or(() -> identidad.flatMap(buscada -> delProyecto
+                            .conMismaRaizEnOtrasBases(codigo)
                             .filter(buscada::esDe)
                             .findFirst()))
-                    .map(i -> resolverInsumoProyecto.materializarOReusar(i.id, delProyecto.proyecto().id));
-            usado.ifPresent(delProyecto::agregar);
+                    .map(delProyecto::traer);
         }
 
         if (usado.isPresent()) {
@@ -158,36 +230,5 @@ public class ResolverInsumoPlantillaService {
                 .filter(i -> i.tipo == usado.tipo)
                 .map(i -> AdvertenciaPlantillaResponse.codigoDerivado(codigo, i, usado))
                 .orElse(null);
-    }
-
-    private List<Insumo> conCodigo(String codigo, Proyecto proyecto) {
-        return buscar("i.codigo = ?1", proyecto, codigo);
-    }
-
-    /** Códigos derivados entre sí. Solo se usa cuando el exacto no sirvió. */
-    private List<Insumo> conMismaRaiz(String codigo, TipoInsumo tipo, Proyecto proyecto) {
-        String raiz = CodigoDerivado.raiz(codigo);
-        return buscar("i.tipo = ?3 and (i.codigo = ?1 or locate(?4, i.codigo) = 1)", proyecto, raiz, tipo, raiz + " (")
-                .stream()
-                .filter(i -> CodigoDerivado.raiz(i.codigo).equals(raiz))
-                .toList();
-    }
-
-    /** Insumos de las bases CENTRAL y PERSONAL visibles que cumplen la condición, en el orden de búsqueda. */
-    private List<Insumo> buscar(String condicion, Proyecto proyecto, String codigo, Object... demas) {
-        var consulta = insumoRepository
-                .getEntityManager()
-                .createQuery(
-                        "select i from Insumo i, BaseInsumos b where i.baseId = b.id and (" + condicion + ") "
-                                + "and b.archivada = false and (b.tipo = TipoBase.CENTRAL "
-                                + "or (b.tipo = TipoBase.PERSONAL and b.usuarioId = ?2)) "
-                                + "order by case when b.tipo = TipoBase.CENTRAL then 0 else 1 end, i.id",
-                        Insumo.class)
-                .setParameter(1, codigo)
-                .setParameter(2, proyecto.usuarioId);
-        for (int i = 0; i < demas.length; i++) {
-            consulta.setParameter(3 + i, demas[i]);
-        }
-        return consulta.getResultList();
     }
 }

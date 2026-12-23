@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Plan 049 — único sitio que calcula el {@code item} de un rubro.
@@ -37,10 +38,17 @@ public class NumeracionRubros {
 
     /** Renumera los rubros directos del capítulo y devuelve el ítem que le toca al siguiente. */
     public String renumerarYSiguiente(Capitulo capitulo) {
+        return renumerarYSiguientes(capitulo, 1).getFirst();
+    }
+
+    /** Igual, con los ítems de los {@code cuantos} rubros que se van a añadir. */
+    public List<String> renumerarYSiguientes(Capitulo capitulo, int cuantos) {
         int subcapitulos = (int) capituloRepository.count("parentId", capitulo.id);
         int rubros = renumerar(capitulo, subcapitulos, rubroRepository.listarPorCapitulo(capitulo.id));
         rubroRepository.flush();
-        return item(capitulo, subcapitulos, rubros + 1);
+        return IntStream.rangeClosed(1, cuantos)
+                .mapToObj(n -> item(capitulo, subcapitulos, rubros + n))
+                .toList();
     }
 
     /** Renumera los rubros de todos los capítulos del presupuesto. */

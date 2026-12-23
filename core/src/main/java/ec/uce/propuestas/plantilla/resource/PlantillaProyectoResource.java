@@ -3,6 +3,7 @@ package ec.uce.propuestas.plantilla.resource;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResponse;
+import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResumenResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.service.PlantillaProyectoService;
 import ec.uce.propuestas.usuario.UsuarioRepository;
@@ -55,11 +56,11 @@ public class PlantillaProyectoResource {
     /**
      * GET /plantillas-proyecto?tipo= — Plan 044: SISTEMA + PERSONALES del
      * caller. {@code tipo} opcional (SISTEMA | PERSONAL), como en
-     * {@code GET /plantillas-apu}.
+     * {@code GET /plantillas-apu}. No trae el contenido de cada plantilla: ese va en el detalle.
      */
     @GET
     @Consumes(MediaType.WILDCARD)
-    public List<PlantillaProyectoResponse> listar(@QueryParam("tipo") String tipo) {
+    public List<PlantillaProyectoResumenResponse> listar(@QueryParam("tipo") String tipo) {
         PlantillaApu.Tipo filtro = null;
         if (tipo != null && !tipo.isBlank()) {
             try {

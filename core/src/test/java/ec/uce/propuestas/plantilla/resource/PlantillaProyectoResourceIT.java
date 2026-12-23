@@ -157,6 +157,8 @@ class PlantillaProyectoResourceIT {
                 .get("/api/v1/plantillas-proyecto")
                 .then()
                 .statusCode(200)
+                // El contenido solo va en el detalle (plan 055).
+                .body("findAll { it.containsKey('snapshotEstructura') }", hasSize(0))
                 .extract()
                 .jsonPath()
                 .getList("id");

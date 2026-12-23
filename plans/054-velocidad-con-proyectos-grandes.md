@@ -71,8 +71,7 @@ menos de 1 s por versión. El Core no pasó de 620 MB con un montón de 384 MB.
 
 - Editar una cantidad cambia el peso de todas las actividades, así que escribe una fila por rubro.
 - El tiempo crece con el número de versiones: un cambio del proyecto las recalcula todas.
-- Aplicar una plantilla de proyecto o un lote de plantillas de APU (`PlantillaProyectoService`,
-  `PlantillaLoteService`) sigue recalculando APU por APU.
+- Aplicar plantillas quedó fuera; lo resuelve el plan [055](055-proyectos-de-ejemplo.md).
 - La primera respuesta de una edición puede escribir `12.500000` donde antes decía `12.50`. El valor es el mismo
   y coincide con el de la lectura posterior.
 - `apu.updated_at` ya no cambia si el recálculo deja el APU igual. La API no lo publica.

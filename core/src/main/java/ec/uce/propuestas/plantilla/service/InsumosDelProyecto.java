@@ -3,6 +3,7 @@ package ec.uce.propuestas.plantilla.service;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.service.CodigoDerivado;
 import ec.uce.propuestas.insumo.service.IdentidadInsumo;
+import ec.uce.propuestas.insumo.service.ResolverInsumoProyectoService;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,8 +14,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Los insumos del proyecto mientras se aplica una plantilla (plan 053). Se leen una vez y aquí se añaden los
- * que se van copiando, para no consultar la base en cada fila.
+ * Los insumos del proyecto mientras se aplican plantillas, y los que se les parecen en las demás bases (planes
+ * 053 y 055). Se leen una vez; aquí se añaden los que se van copiando, para no consultar la base en cada fila.
  *
  * <p>Una copia recién hecha se encuentra por su código, pero no por identidad: si el catálogo tiene el mismo
  * insumo con dos códigos y dos precios, la plantilla que usa los dos debe seguir usando los dos.
@@ -23,22 +24,55 @@ public final class InsumosDelProyecto {
 
     private final Proyecto proyecto;
     private final List<Insumo> deAntes;
-    private final Map<String, List<Insumo>> porRaiz = new HashMap<>();
+    private final List<Insumo> copiados = new ArrayList<>();
+    private final Map<String, List<Insumo>> porRaiz;
+    private final Map<String, List<Insumo>> deOtrasBases;
     private Map<IdentidadInsumo, List<Insumo>> porIdentidad;
 
-    InsumosDelProyecto(Proyecto proyecto, List<Insumo> insumos) {
+    /** @param deOtrasBases los de las bases CENTRAL y PERSONAL visibles, en el orden en que se buscan */
+    InsumosDelProyecto(Proyecto proyecto, List<Insumo> insumos, List<Insumo> deOtrasBases) {
+        this(proyecto, insumos, agrupar(deOtrasBases));
+    }
+
+    private InsumosDelProyecto(Proyecto proyecto, List<Insumo> insumos, Map<String, List<Insumo>> deOtrasBases) {
         this.proyecto = proyecto;
         this.deAntes = insumos;
-        insumos.forEach(this::agregar);
+        this.porRaiz = agrupar(insumos);
+        this.deOtrasBases = deOtrasBases;
+    }
+
+    private static Map<String, List<Insumo>> agrupar(List<Insumo> insumos) {
+        return insumos.stream()
+                .collect(Collectors.groupingBy(
+                        i -> CodigoDerivado.raiz(i.codigo), HashMap::new, Collectors.toCollection(ArrayList::new)));
+    }
+
+    /** Para la plantilla siguiente del mismo lote: lo que copió esta ya está en el proyecto. */
+    public InsumosDelProyecto paraLaSiguiente() {
+        return new InsumosDelProyecto(
+                proyecto, Stream.concat(deAntes.stream(), copiados.stream()).toList(), deOtrasBases);
     }
 
     Proyecto proyecto() {
         return proyecto;
     }
 
-    void agregar(Insumo insumo) {
-        List<Insumo> misma = porRaiz.computeIfAbsent(CodigoDerivado.raiz(insumo.codigo), r -> new ArrayList<>());
-        if (!misma.contains(insumo)) misma.add(insumo);
+    /** Los copiados que faltan por guardar, también los de las plantillas anteriores del lote. */
+    List<Insumo> sinGuardar() {
+        return Stream.concat(deAntes.stream(), copiados.stream())
+                .filter(i -> i.id == null)
+                .toList();
+    }
+
+    /** Trae al proyecto un insumo de otra base. Queda sin guardar si el proyecto no lo tenía. */
+    Insumo traer(Insumo origen) {
+        Insumo usado = ResolverInsumoProyectoService.mismoOCopia(origen, this::conCodigo);
+        if (conCodigo(usado.codigo).isEmpty()) {
+            copiados.add(usado);
+            porRaiz.computeIfAbsent(CodigoDerivado.raiz(usado.codigo), r -> new ArrayList<>())
+                    .add(usado);
+        }
+        return usado;
     }
 
     Optional<Insumo> conCodigo(String codigo) {
@@ -48,6 +82,11 @@ public final class InsumosDelProyecto {
     /** Códigos derivados entre sí: {@code EQ-0001} y {@code EQ-0001 (2)}. */
     Stream<Insumo> conMismaRaiz(String codigo) {
         return porRaiz.getOrDefault(CodigoDerivado.raiz(codigo), List.of()).stream();
+    }
+
+    /** Lo mismo que {@link #conMismaRaiz}, en las demás bases. */
+    Stream<Insumo> conMismaRaizEnOtrasBases(String codigo) {
+        return deOtrasBases.getOrDefault(CodigoDerivado.raiz(codigo), List.of()).stream();
     }
 
     /** El insumo que ya estaba con cualquier código. Vacío si hay varios: pueden tener precios distintos. */
