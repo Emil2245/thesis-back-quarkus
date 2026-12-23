@@ -263,6 +263,10 @@ public class CronogramaProyeccionExportService {
                     cap.descripcion == null ? "" : cap.descripcion,
                     cap.total == null ? BigDecimal.ZERO : cap.total.setScale(6, RoundingMode.HALF_UP),
                     out.size()));
+            // Primero los subcapítulos y luego los rubros directos, como los ítems y como el presupuesto (plan 049).
+            for (NodoCap h : hijos) {
+                h.recolectar(out, capitulos, actPorRubro, n);
+            }
             // Rubros en orden estable: item + id.
             List<Rubro> orden = new ArrayList<>(rubrosList);
             orden.sort(Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN)
@@ -294,9 +298,6 @@ public class CronogramaProyeccionExportService {
                                 ac.peso),
                         pctInmutable,
                         monto));
-            }
-            for (NodoCap h : hijos) {
-                h.recolectar(out, capitulos, actPorRubro, n);
             }
         }
     }

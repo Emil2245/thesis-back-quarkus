@@ -1,0 +1,71 @@
+package ec.uce.propuestas.presupuesto.service;
+
+import ec.uce.propuestas.common.ItemJerarquico;
+import ec.uce.propuestas.presupuesto.entity.Capitulo;
+import ec.uce.propuestas.presupuesto.entity.Rubro;
+import ec.uce.propuestas.presupuesto.repository.CapituloRepository;
+import ec.uce.propuestas.presupuesto.repository.RubroRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/**
+ * Plan 049 — único sitio que calcula el {@code item} de un rubro.
+ *
+ * <p>Los rubros directos de un capítulo continúan la numeración de sus subcapítulos directos: con dos
+ * subcapítulos («1.1» y «1.2») el primer rubro es «1.3». Sin subcapítulos empiezan en «1.1».
+ *
+ * <p>Renumerar conserva el orden que tenían los rubros (ítem en orden natural y, si empatan, id), solo
+ * escribe los que cambian y no recalcula precios. Trabaja sobre entidades gestionadas dentro de la
+ * transacción de quien llama. {@code rubro.item} no tiene restricción UNIQUE, así que basta una pasada.
+ */
+@ApplicationScoped
+public class NumeracionRubros {
+
+    private static final Comparator<Rubro> ORDEN =
+            Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN).thenComparing(r -> r.id);
+
+    @Inject
+    CapituloRepository capituloRepository;
+
+    @Inject
+    RubroRepository rubroRepository;
+
+    /** Renumera los rubros directos del capítulo y devuelve el ítem que le toca al siguiente. */
+    public String renumerarYSiguiente(Capitulo capitulo) {
+        int subcapitulos = (int) capituloRepository.count("parentId", capitulo.id);
+        int rubros = renumerar(capitulo, subcapitulos);
+        rubroRepository.flush();
+        return item(capitulo, subcapitulos, rubros + 1);
+    }
+
+    /** Renumera los rubros de todos los capítulos del presupuesto. */
+    public void renumerarPresupuesto(Long presupuestoId) {
+        List<Capitulo> capitulos = capituloRepository.listarPorPresupuesto(presupuestoId);
+        Map<Long, Long> subcapitulos = capitulos.stream()
+                .map(c -> c.parentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
+        for (Capitulo c : capitulos) {
+            renumerar(c, subcapitulos.getOrDefault(c.id, 0L).intValue());
+        }
+        rubroRepository.flush();
+    }
+
+    private int renumerar(Capitulo capitulo, int subcapitulos) {
+        List<Rubro> rubros = rubroRepository.listarPorCapitulo(capitulo.id);
+        rubros.sort(ORDEN);
+        for (int i = 0; i < rubros.size(); i++) {
+            rubros.get(i).item = item(capitulo, subcapitulos, i + 1);
+        }
+        return rubros.size();
+    }
+
+    private static String item(Capitulo capitulo, int subcapitulos, int posicion) {
+        return capitulo.item + "." + (subcapitulos + posicion);
+    }
+}

@@ -133,6 +133,9 @@ public class VersionadoService {
     RecalculoService recalculoService;
 
     @Inject
+    NumeracionRubros numeracionRubros;
+
+    @Inject
     ec.uce.propuestas.apu.service.ApuCalculoService apuCalculoService;
 
     @Inject
@@ -198,7 +201,8 @@ public class VersionadoService {
         em().flush();
 
         Map<Long, Long> rubroViejoANuevo = copiarRubros(origen.id, nuevo.id);
-        em().flush();
+        // Un origen guardado con la numeración antigua se corrige en la copia (plan 049).
+        numeracionRubros.renumerarPresupuesto(nuevo.id);
 
         copiarCronogramaYActividad(origen.id, nuevo.id, rubroViejoANuevo);
         em().flush();

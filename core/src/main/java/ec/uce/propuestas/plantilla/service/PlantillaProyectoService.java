@@ -20,6 +20,7 @@ import ec.uce.propuestas.plantilla.entity.PlantillaProyecto;
 import ec.uce.propuestas.plantilla.repository.PlantillaProyectoRepository;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
 import ec.uce.propuestas.presupuesto.repository.PresupuestoRepository;
+import ec.uce.propuestas.presupuesto.service.NumeracionRubros;
 import ec.uce.propuestas.proyecto.dto.ProyectoResponse;
 import ec.uce.propuestas.proyecto.entity.EstadoProyecto;
 import ec.uce.propuestas.proyecto.entity.ModoCodigoRubro;
@@ -119,6 +120,9 @@ public class PlantillaProyectoService {
 
     @Inject
     RecalculoService recalculoService;
+
+    @Inject
+    NumeracionRubros numeracionRubros;
 
     @Inject
     ResolverInsumoPlantillaService resolverInsumoPlantilla;
@@ -543,6 +547,9 @@ public class PlantillaProyectoService {
                 reconstruirCapitulosRecursivos(cap, null, presupuesto.id, nuevo.id, advertencias);
             }
         }
+
+        // Una plantilla guardada con la numeración antigua se corrige al aplicarla (plan 049).
+        numeracionRubros.renumerarPresupuesto(presupuesto.id);
 
         // 6) Recalcular write-through de los APUs creados (totales, subtotales de sección).
         for (Apu apu : apuCreadosEnTransaccion(nuevo.id)) {

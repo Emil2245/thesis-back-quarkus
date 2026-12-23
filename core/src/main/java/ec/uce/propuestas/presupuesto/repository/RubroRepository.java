@@ -78,10 +78,8 @@ public class RubroRepository implements PanacheRepositoryBase<Rubro, Long> {
      * los rubros de un solo capítulo (51 filas en el peor caso IESS), no una
      * tabla entera.</p>
      *
-     * <p>Importa más de lo que parece: sus dos llamadores de escritura
-     * ({@code RubroService.compactarRubrosDelCapitulo} y
-     * {@code CapituloService.normalizarItemsDeRubros}) reasignan y PERSISTEN
-     * {@code item} según la posición en esta lista.</p>
+     * <p>Importa más de lo que parece: {@code NumeracionRubros} reasigna y
+     * PERSISTE {@code item} según la posición en esta lista.</p>
      *
      * <p>El resultado se copia a un {@link ArrayList} antes de ordenar:
      * {@code find(...).list()} puede devolver una lista inmutable.</p>

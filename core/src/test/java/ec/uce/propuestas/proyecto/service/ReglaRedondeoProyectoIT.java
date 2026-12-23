@@ -374,8 +374,8 @@ class ReglaRedondeoProyectoIT {
         assertEquals(1, arbol.getList("capitulos[0].subcapitulos[0].rubros").size());
         igual("30", arbol.getString("capitulos[0].subcapitulos[0].total"));
         igual("50", arbol.getString("capitulos[0].total"));
-        // Hoy el renglón y el subcapítulo reciben el mismo número.
-        assertEquals("1.1", arbol.getString("capitulos[0].rubros[0].item"));
+        // El renglón se numera después del subcapítulo (plan 049).
+        assertEquals("1.2", arbol.getString("capitulos[0].rubros[0].item"));
         assertEquals("1.1", arbol.getString("capitulos[0].subcapitulos[0].item"));
     }
 
