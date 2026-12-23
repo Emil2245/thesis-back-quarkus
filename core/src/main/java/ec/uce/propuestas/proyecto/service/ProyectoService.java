@@ -104,6 +104,17 @@ public class ProyectoService {
         return ProyectoMapper.toResponse(p);
     }
 
+    /** Plan 055: el proyecto aparece o deja de aparecer entre los ejemplos que cualquiera puede copiar. */
+    @Transactional
+    public ProyectoResponse marcarDisponibleParaCopiar(Long usuarioId, UUID publicId, boolean disponible) {
+        if (!proyectoRepository.marcarDisponibleParaCopiar(publicId, usuarioId, disponible)) {
+            throw ProblemaException.noEncontrado("Proyecto no encontrado");
+        }
+        Proyecto p = validarPropietario(usuarioId, publicId);
+        logActividadService.emitir(usuarioId, EventoLogActividad.PROYECTO_EDITADO, "proyecto", p.publicId, Map.of());
+        return ProyectoMapper.toResponse(p);
+    }
+
     @Transactional
     public void eliminar(Long usuarioId, UUID publicId) {
         Proyecto p = validarPropietario(usuarioId, publicId);

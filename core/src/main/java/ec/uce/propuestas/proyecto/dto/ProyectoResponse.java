@@ -23,4 +23,5 @@ public record ProyectoResponse(
         String direccionInstitucional,
         String subdireccionInstitucional,
         boolean tieneLogo,
+        boolean disponibleParaCopiar,
         Instant updatedAt) {}

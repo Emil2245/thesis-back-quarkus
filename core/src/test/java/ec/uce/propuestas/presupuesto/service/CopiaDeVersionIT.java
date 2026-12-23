@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ec.uce.propuestas.common.TablaCopiada;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.recalculo.RecalculoService;
 import ec.uce.propuestas.support.ProyectosSembrados;
@@ -47,40 +48,6 @@ class CopiaDeVersionIT {
             "descuento_global_snapshot",
             "presupuesto_descuento_global");
 
-    /** Contenido de una versión, con cada fila identificada por su clave y sin ids ni fechas de escritura. */
-    private static final String CONTENIDO = """
-            SELECT concat_ws(' | ', 'capitulo', c.item, padre.item, c.orden,
-                             to_jsonb(c) - '{id,public_id,presupuesto_id,parent_id}'::text[])
-            FROM capitulo c LEFT JOIN capitulo padre ON padre.id = c.parent_id WHERE c.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'apu', to_jsonb(a) - '{id,public_id,presupuesto_id,created_at,updated_at}'::text[])
-            FROM apu a WHERE a.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'seccion', a.codigo, to_jsonb(s) - '{id,apu_id}'::text[])
-            FROM apu_seccion s JOIN apu a ON a.id = s.apu_id WHERE a.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'detalle', a.codigo, s.tipo, to_jsonb(d) - '{id,public_id,seccion_id}'::text[])
-            FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a ON a.id = s.apu_id
-            WHERE a.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'rubro', c.item, a.codigo, a.presupuesto_id = c.presupuesto_id,
-                             to_jsonb(r) - '{id,public_id,capitulo_id,apu_id}'::text[])
-            FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id JOIN apu a ON a.id = r.apu_id
-            WHERE c.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'cronograma', to_jsonb(k) - '{id,public_id,presupuesto_id,updated_at}'::text[])
-            FROM cronograma k WHERE k.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'actividad', r.item, a.codigo, a.presupuesto_id = k.presupuesto_id,
-                             to_jsonb(t) - '{id,public_id,cronograma_id,rubro_id}'::text[])
-            FROM actividad t JOIN cronograma k ON k.id = t.cronograma_id JOIN rubro r ON r.id = t.rubro_id
-            JOIN apu a ON a.id = r.apu_id WHERE k.presupuesto_id = :v
-            UNION ALL
-            SELECT concat_ws(' | ', 'presupuesto', p.proyecto_id, p.porcentaje_indirecto, p.total)
-            FROM presupuesto p WHERE p.id = :v
-            ORDER BY 1
-            """;
-
     @Inject
     DataSource ds;
 
@@ -103,15 +70,15 @@ class CopiaDeVersionIT {
     /** Si falla por una columna nueva, decláralo en {@link CopiaDeVersion#TABLAS}: se copia, se asigna o se omite. */
     @Test
     void cada_columna_de_las_tablas_copiadas_esta_decidida() {
-        for (CopiaDeVersion.Tabla t : CopiaDeVersion.TABLAS) {
+        for (TablaCopiada t : CopiaDeVersion.TABLAS) {
             List<String> declaradas = Stream.of(t.copiadas(), t.asignadas().keySet(), t.sinCopiar())
                     .flatMap(c -> c.stream())
                     .sorted()
                     .toList();
-            assertEquals(columnas(t.nombre()), declaradas, t.nombre());
+            assertEquals(base.columnas(t.nombre()), declaradas, t.nombre());
         }
         assertEquals(
-                columnas("presupuesto"),
+                base.columnas("presupuesto"),
                 COLUMNAS_DE_PRESUPUESTO.stream().sorted().toList(),
                 "presupuesto");
     }
@@ -139,13 +106,13 @@ class CopiaDeVersionIT {
                 base.version(ProyectosSembrados.TULCAN, 1),
                 base.version(ProyectosSembrados.RECEP, 1))) {
             QuarkusTransaction.requiringNew().run(() -> recalculo.recalcularHmProyecto(origen.proyectoId()));
-            List<String> antes = contenido(origen.id());
+            List<String> antes = base.contenidoDeVersion(origen.id());
 
             long copia = copiar(origen);
 
             assertNotEquals(origen.id(), copia);
-            assertEquals(antes, contenido(copia), origen.toString());
-            assertEquals(antes, contenido(origen.id()), "el origen cambió: " + origen);
+            assertEquals(antes, base.contenidoDeVersion(copia), origen.toString());
+            assertEquals(antes, base.contenidoDeVersion(origen.id()), "el origen cambió: " + origen);
         }
     }
 
@@ -193,18 +160,5 @@ class CopiaDeVersionIT {
                 .toString();
         return Long.parseLong(base.leer("SELECT id FROM presupuesto WHERE public_id = '" + nueva + "'")
                 .getFirst());
-    }
-
-    private List<String> contenido(long version) {
-        return base.leer(CONTENIDO.replace(":v", Long.toString(version)));
-    }
-
-    private List<String> columnas(String tabla) {
-        return base
-                .leer("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
-                        + "AND table_name = '" + tabla + "'")
-                .stream()
-                .sorted()
-                .toList();
     }
 }

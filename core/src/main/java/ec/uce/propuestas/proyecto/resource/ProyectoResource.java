@@ -5,6 +5,7 @@ import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.common.dto.Page;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionResponse;
 import ec.uce.propuestas.presupuesto.service.PresupuestoService;
+import ec.uce.propuestas.proyecto.dto.DisponibleParaCopiarRequest;
 import ec.uce.propuestas.proyecto.dto.ParametrosSistemaEditarRequest;
 import ec.uce.propuestas.proyecto.dto.ParametrosSistemaResponse;
 import ec.uce.propuestas.proyecto.dto.ProyectoCrearRequest;
@@ -19,6 +20,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -110,6 +112,15 @@ public class ProyectoResource {
     public ProyectoResponse editar(@PathParam("proyectoId") String proyectoId, @Valid ProyectoEditarRequest req) {
         UUID publicId = UuidV7.parse(proyectoId);
         return proyectoService.actualizar(usuarioId(), publicId, req);
+    }
+
+    /** Plan 055 — un administrador ofrece o retira uno de sus proyectos como ejemplo. */
+    @PUT
+    @Path("/{proyectoId}/disponible-para-copiar")
+    @RolesAllowed("SUPER_ADMIN")
+    public ProyectoResponse marcarDisponibleParaCopiar(
+            @PathParam("proyectoId") String proyectoId, @NotNull @Valid DisponibleParaCopiarRequest req) {
+        return proyectoService.marcarDisponibleParaCopiar(usuarioId(), UuidV7.parse(proyectoId), req.disponible());
     }
 
     @DELETE

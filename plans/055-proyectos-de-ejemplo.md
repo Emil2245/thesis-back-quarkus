@@ -41,3 +41,38 @@ python3 scripts/genera_semilla_proyecto.py RE-CEP-UPEC-2025-014 3 $C --psql "$Q"
 
 Solo lee, y repite byte a byte la misma salida. Se detiene si el proyecto tiene firmantes; `--sin-firmantes` los
 omite.
+
+## Parte 2. Marcar, ver y copiar
+
+| Ruta (`/api/v1`) | Quién | Qué hace |
+|---|---|---|
+| `PUT /proyectos/{id}/disponible-para-copiar` `{disponible}` | SUPER_ADMIN, sobre proyectos suyos | Marca o retira; 200 con el proyecto. 403 a un usuario normal, 404 si es ajeno |
+| `GET /proyectos-ejemplo` | cualquier sesión | Ficha de cada ejemplo, por nombre; sin dueño ni correo |
+| `POST /proyectos-ejemplo/{id}/copias` `{nombre?}` | cualquier sesión | 201 con el proyecto nuevo. El cuerpo va siempre, aunque sea `{}` |
+
+- La copia da el mismo 404 si el proyecto no existe, no está marcado, fue retirado o su dueño ya no es un
+  SUPER_ADMIN activo. Vale también para un proyecto propio: solo se copia lo marcado.
+- Copiar no abre el original: leerlo y editarlo sigue siendo solo de su dueño.
+- `ProyectoResponse` añade `disponibleParaCopiar`. Esa columna la escribe solo su ruta, para que guardar los datos
+  del proyecto a la vez no vuelva a marcarlo.
+
+**La copia.** `CopiaDeProyecto` pasa parámetros, regla de redondeo, insumos y todas las versiones, cada una con
+`CopiaDeVersion`. Son `INSERT … SELECT`: su número depende de las versiones y no de los APU. No recalcula ni
+renumera, así que los importes son los del original.
+
+| No se copia | Por qué |
+|---|---|
+| Firmantes | son personas |
+| Marca, estado y plantilla de origen | la copia nace en borrador y sin marcar |
+| Exportaciones | son del original |
+| Fechas de creación | son las de la copia; la de cada precio sí pasa, porque copiarlo no lo revisa |
+
+- El logo se copia: va dentro de la fila `proyecto`.
+- Si el original usa un insumo que no es de su base (queda alguno de antes), en la copia se vuelve propio, con su
+  precio.
+- El original se bloquea compartido, primero el proyecto y luego sus versiones por id (plan 053): dos copias van a
+  la vez, una edición espera y retirarlo mientras alguien espera da 404.
+- `CopiaDeProyectoIT` falla si una tabla copiada gana una columna, o el proyecto una tabla, y nadie decide qué hacer.
+
+Medido con 1,5 CPU: 0,8–0,9 s con 818 APU, 0,4–0,6 s con 298 y 0,2 s con dos versiones de 11; dos copias de la
+grande a la vez, 1,5 s cada una.

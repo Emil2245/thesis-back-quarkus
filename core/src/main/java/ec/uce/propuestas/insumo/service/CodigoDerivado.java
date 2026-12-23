@@ -21,7 +21,7 @@ public final class CodigoDerivado {
         return SUFIJO.matcher(codigo).replaceFirst("");
     }
 
-    static String derivar(String codigo, int numero) {
+    public static String derivar(String codigo, int numero) {
         String sufijo = " (" + numero + ")";
         String raiz = raiz(codigo);
         return raiz.substring(0, Math.min(raiz.length(), LARGO_MAXIMO - sufijo.length())) + sufijo;

@@ -74,6 +74,10 @@ public class Proyecto extends PanacheEntityBase {
     @Column(name = "plantilla_proyecto_origen_id")
     public Long plantillaProyectoOrigenId;
 
+    /** Plan 055. La escribe solo su ruta: guardar el proyecto desde otra pantalla no debe volver a marcarlo. */
+    @Column(name = "disponible_para_copiar", insertable = false, updatable = false)
+    public boolean disponibleParaCopiar;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     public Instant createdAt;
 

@@ -25,6 +25,9 @@ public class BaseInsumosService {
     public static final int PAGE_SIZE_DEFAULT = 25;
     public static final long DESACTUALIZADO_DAYS = 90;
 
+    /** Seguido del id interno del proyecto. */
+    public static final String NOMBRE_BASE_PROYECTO = "Insumos del proyecto #";
+
     @Inject
     BaseInsumosRepository baseInsumosRepository;
 
@@ -39,7 +42,7 @@ public class BaseInsumosService {
     public BaseInsumos asegurarBaseProyecto(Long proyectoId) {
         return baseInsumosRepository.findByProyecto(proyectoId).orElseGet(() -> {
             BaseInsumos base = new BaseInsumos();
-            base.nombre = "Insumos del proyecto #" + proyectoId;
+            base.nombre = NOMBRE_BASE_PROYECTO + proyectoId;
             base.tipo = TipoBase.PROYECTO;
             base.proyectoId = proyectoId;
             base.archivada = false;

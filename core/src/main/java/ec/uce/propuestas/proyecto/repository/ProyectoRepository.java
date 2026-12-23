@@ -73,6 +73,18 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
         return true;
     }
 
+    /** Espera a las copias en marcha. {@code false} si el proyecto no es del usuario. */
+    public boolean marcarDisponibleParaCopiar(UUID publicId, Long usuarioId, boolean disponible) {
+        return getEntityManager()
+                        .createNativeQuery("update proyecto set disponible_para_copiar = ?3, updated_at = now() "
+                                + "where public_id = ?1 and usuario_id = ?2")
+                        .setParameter(1, publicId)
+                        .setParameter(2, usuarioId)
+                        .setParameter(3, disponible)
+                        .executeUpdate()
+                == 1;
+    }
+
     /** Valida propiedad (RNF-05): devuelve vacío si el proyecto no es del usuario. */
     public Optional<Proyecto> findByIdYPropietario(Long id, Long usuarioId) {
         return find(

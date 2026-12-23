@@ -36,6 +36,56 @@ public final class ProyectosSembrados {
 
     public static final String ADMIN = "admin@uce.edu.ec";
 
+    /** Contenido de una versión, con cada fila identificada por su clave y sin ids ni fechas de escritura. */
+    private static final String CONTENIDO = """
+            SELECT concat_ws(' | ', 'capitulo', c.item, padre.item, c.orden,
+                             to_jsonb(c) - '{id,public_id,presupuesto_id,parent_id}'::text[])
+            FROM capitulo c LEFT JOIN capitulo padre ON padre.id = c.parent_id WHERE c.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'apu', to_jsonb(a) - '{id,public_id,presupuesto_id,created_at,updated_at}'::text[])
+            FROM apu a WHERE a.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'seccion', a.codigo, to_jsonb(s) - '{id,apu_id}'::text[])
+            FROM apu_seccion s JOIN apu a ON a.id = s.apu_id WHERE a.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'detalle', a.codigo, s.tipo, INSUMO)
+            FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a ON a.id = s.apu_id
+            WHERE a.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'rubro', c.item, a.codigo, a.presupuesto_id = c.presupuesto_id,
+                             to_jsonb(r) - '{id,public_id,capitulo_id,apu_id}'::text[])
+            FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id JOIN apu a ON a.id = r.apu_id
+            WHERE c.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'cronograma', to_jsonb(k) - '{id,public_id,presupuesto_id,updated_at}'::text[])
+            FROM cronograma k WHERE k.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'actividad', r.item, a.codigo, a.presupuesto_id = k.presupuesto_id,
+                             to_jsonb(t) - '{id,public_id,cronograma_id,rubro_id}'::text[])
+            FROM actividad t JOIN cronograma k ON k.id = t.cronograma_id JOIN rubro r ON r.id = t.rubro_id
+            JOIN apu a ON a.id = r.apu_id WHERE k.presupuesto_id = :v
+            UNION ALL
+            SELECT concat_ws(' | ', 'presupuesto', PRESUPUESTO, p.porcentaje_indirecto, p.total)
+            FROM presupuesto p WHERE p.id = :v
+            ORDER BY 1
+            """;
+
+    /** Lo que tiene un proyecto aparte de sus versiones. */
+    private static final String CONTENIDO_DE_PROYECTO = """
+            SELECT concat_ws(' | ', 'proyecto', to_jsonb(y) - '{id,public_id,usuario_id,nombre_proyecto,estado,
+                   disponible_para_copiar,plantilla_proyecto_origen_id,created_at,updated_at}'::text[])
+            FROM proyecto y WHERE y.id = :y
+            UNION ALL
+            SELECT concat_ws(' | ', 'parametros', to_jsonb(q) - '{proyecto_id,updated_at}'::text[])
+            FROM parametros_proyecto q WHERE q.proyecto_id = :y
+            UNION ALL
+            SELECT concat_ws(' | ', 'insumo', b.archivada, to_jsonb(i) - '{id,public_id,base_id,created_at}'::text[])
+            FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = :y
+            UNION ALL
+            SELECT concat_ws(' | ', 'pendiente de recalcular', count(*)) FROM recalculo_pendiente WHERE proyecto_id = :y
+            ORDER BY 1
+            """;
+
     private final DataSource ds;
 
     private ProyectosSembrados(DataSource ds) {
@@ -78,6 +128,42 @@ public final class ProyectosSembrados {
                 Long.parseLong(f[2]),
                 UUID.fromString(f[3]),
                 Long.parseLong(f[4]));
+    }
+
+    public List<String> contenidoDeVersion(long version) {
+        return leer(CONTENIDO
+                .replace("INSUMO", "to_jsonb(d) - '{id,public_id,seccion_id}'::text[]")
+                .replace("PRESUPUESTO", "p.proyecto_id")
+                .replace(":v", Long.toString(version)));
+    }
+
+    /** Todas las versiones, con cada insumo por su código: en otro proyecto tiene otro id. */
+    public List<String> contenidoDeProyecto(long proyecto) {
+        List<String> filas = new ArrayList<>(leer(CONTENIDO_DE_PROYECTO.replace(":y", Long.toString(proyecto))));
+        for (String version :
+                leer("SELECT id FROM presupuesto WHERE proyecto_id = " + proyecto + " ORDER BY version")) {
+            filas.addAll(leer(CONTENIDO
+                    .replace(
+                            "INSUMO",
+                            "(SELECT concat(i.codigo, ' de su base: ', b.proyecto_id IS NOT DISTINCT FROM " + proyecto
+                                    + ") FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE i.id = d.insumo_id), "
+                                    + "to_jsonb(d) - '{id,public_id,seccion_id,insumo_id}'::text[]")
+                    .replace(
+                            "PRESUPUESTO",
+                            "p.version, p.es_vigente, p.notas, 'copia de', "
+                                    + "(SELECT concat(q.version, q.proyecto_id = p.proyecto_id) FROM presupuesto q "
+                                    + "WHERE q.id = p.origen_id)")
+                    .replace(":v", version)));
+        }
+        return filas;
+    }
+
+    public List<String> columnas(String tabla) {
+        return leer("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND table_name = '" + tabla + "'")
+                .stream()
+                .sorted()
+                .toList();
     }
 
     /** Primera columna de cada fila, como texto. */
