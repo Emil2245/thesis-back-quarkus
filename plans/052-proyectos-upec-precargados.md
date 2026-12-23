@@ -62,3 +62,7 @@ Las 36 migraciones suman 2.9 s. El listado de proyectos de john tarda 10 ms.
 
 `CentroMedicoTulcanSeedIT` contaba los proyectos con indirectos propios que V017 habilitó. V035 siembra
 después otro proyecto así, y la consulta lo excluye por su código. Los valores esperados no cambian.
+
+`ApuDocumentoEvidenceIT` y `PresupuestoDocumentoEvidenceIT` esperan ahora 17 consultas en vez de 16. No es por
+esta semilla: desde V033 el cronograma de Tulcán está revisado y la captura calcula también la huella del
+presupuesto, una sola consulta más; antes se detenía al no encontrar revisión.

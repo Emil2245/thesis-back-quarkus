@@ -315,7 +315,8 @@ class ApuDocumentoEvidenceIT {
                         .append('\n');
                 assertTrue(
                         captured.preflight().exportable(), captured.preflight().toString());
-                assertEquals(16, captureQueries);
+                // 17: desde V033 el cronograma sembrado está revisado y se compara la huella del presupuesto.
+                assertEquals(17, captureQueries);
                 assertEquals(jakarta.transaction.Status.STATUS_NO_TRANSACTION, tm.getStatus());
                 var contract = DocumentoContratoMapper.proyectar(captured, "apus", options);
                 Files.writeString(DIRECTORY.resolve(name + "-projection.txt"), contract.toString());
@@ -331,7 +332,7 @@ class ApuDocumentoEvidenceIT {
                 PresupuestoDocumentoEvidenceIT.contractRubros(contract, rows);
             }
             assertEquals(count, rows.size());
-            assertEquals(16, queries);
+            assertEquals(17, queries);
             Files.writeString(DIRECTORY.resolve("parity-diagnostics.txt"), drift.toString());
             manifest.append("canonicalTotalDriftCount=")
                     .append(drift.toString().lines().count())

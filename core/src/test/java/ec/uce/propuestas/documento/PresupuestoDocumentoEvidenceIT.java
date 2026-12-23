@@ -206,7 +206,8 @@ class PresupuestoDocumentoEvidenceIT {
             }
             assertEquals(298, persistedCount);
             assertEquals(persistedCount, rows.size());
-            assertEquals(16, captureQueries);
+            // 17: desde V033 el cronograma sembrado está revisado y se compara la huella del presupuesto.
+            assertEquals(17, captureQueries);
         } finally {
             for (var pool : ManagementFactory.getMemoryPoolMXBeans()) {
                 var peak = pool.getPeakUsage();
