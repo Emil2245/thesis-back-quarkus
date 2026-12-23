@@ -8,7 +8,6 @@ import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.dto.Page;
-import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
@@ -25,9 +24,11 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -175,16 +176,15 @@ public class PlantillaApuService {
     /**
      * Crea una plantilla PERSONAL a partir de un APU existente del caller.
      * El snapshot se construye sin precios efectivos (writer price-free —
-     * Plan 04 §1): se preservan código de insumo, cantidad, rendimiento,
-     * sección, orden y fila HM. Cargar la plantilla NUNCA arrastra un
-     * precio del APU origen — los precios se recalculan desde la base del
-     * proyecto al aplicar.
+     * Plan 04 §1): se preservan código, descripción y unidad del insumo, cantidad,
+     * rendimiento, sección, orden y fila HM (o que no la tenía, plan 053).
+     * Cargar la plantilla NUNCA arrastra un precio del APU origen — los precios
+     * se recalculan desde la base del proyecto al aplicar.
      *
      * <p>Para filas con {@code insumoId} resuelto se persiste el código del
-     * insumo. Para filas pendientes ({@code insumoId = null}) se conserva el
-     * código pendiente guardado en {@code descripcion} (establecido en la
-     * carga inicial de la plantilla) — así un APU incompleto sigue siendo
-     * accionable al guardarse como plantilla.
+     * insumo. Las filas pendientes ({@code insumoId = null}) no guardan su
+     * código: la descripción ocupa su lugar y se conserva la unidad
+     * ({@link ReferenciaInsumo}).
      */
     @Transactional
     public PlantillaApuResumenResponse guardarDesdeApu(Long apuId, PlantillaApuCrearRequest req, Long callerUsuarioId) {
@@ -221,7 +221,11 @@ public class PlantillaApuService {
      * caller; este método solo serializa su estructura mediante el writer canónico.
      */
     public String serializarSnapshotDesdeApu(Apu apu) {
-        return snapshotApuMapper.escribir(construirSnapshotDesdeApu(apu));
+        List<SnapshotApuMapper.SnapshotBloque> bloques = construirSnapshotDesdeApu(apu);
+        boolean sinHerramientaMenor = bloques.stream()
+                .flatMap(b -> b.lineas().stream())
+                .noneMatch(SnapshotApuMapper.SnapshotFila::esHerramientaMenor);
+        return snapshotApuMapper.escribir(bloques, sinHerramientaMenor);
     }
 
     private List<SnapshotApuMapper.SnapshotBloque> construirSnapshotDesdeApu(Apu apu) {
@@ -236,33 +240,16 @@ public class PlantillaApuService {
                         d.esHerramientaMenor
                                 ? SnapshotApuMapper.SnapshotFila.herramientaMenor(
                                         s.tipo.name(), apu.porcentajeHerramientaMenor)
-                                : new SnapshotApuMapper.SnapshotFila(
-                                        s.tipo.name(), false, insumoCodigoDe(d), d.cantidad, d.rendimiento));
+                                : SnapshotApuMapper.SnapshotFila.deInsumo(
+                                        s.tipo.name(), referenciaDe(d), d.cantidad, d.rendimiento));
             }
             out.add(new SnapshotApuMapper.SnapshotBloque(s.tipo.name(), filas));
         }
         return out;
     }
 
-    /**
-     * Resuelve el código de insumo a persistir en el snapshot:
-     * <ul>
-     *   <li>HM → null (la fila HM no tiene insumo).</li>
-     *   <li>Fila con {@code insumoId} → código del insumo.</li>
-     *   <li>Fila pendiente ({@code insumoId = null}) → preserva el código
-     *       pendiente guardado en {@code descripcion}.</li>
-     * </ul>
-     */
-    private String insumoCodigoDe(ApuDetalle d) {
-        if (d.esHerramientaMenor) return null;
-        if (d.insumoId != null) {
-            Insumo insumo = insumoRepository.findById(d.insumoId);
-            if (insumo != null) {
-                return insumo.codigo;
-            }
-        }
-        // Pendiente: preservar el código que la carga inicial guardó en descripcion.
-        return d.descripcion;
+    private ReferenciaInsumo referenciaDe(ApuDetalle d) {
+        return ReferenciaInsumo.de(d, d.insumoId == null ? null : insumoRepository.findById(d.insumoId));
     }
 
     // =========================================================================
@@ -284,7 +271,8 @@ public class PlantillaApuService {
      *       §N04 §B.4).</li>
      *   <li>Si el snapshot no traía HM, shift las filas no-HM del bloque M
      *       +1 e inserta la fila HM auto-recreada en {@code orden=1} para
-     *       mantener la invariante de orden único y contiguo por sección.</li>
+     *       mantener la invariante de orden único y contiguo por sección.
+     *       Salvo que declare que el APU original no la tenía (plan 053).</li>
      * </ol>
      *
      * <p>El motor opera con la regla "fila pendiente → override 0 en la
@@ -321,7 +309,8 @@ public class PlantillaApuService {
             seccionRepository.findByApuYTipo(apu.id, t).ifPresent(s -> secMap.put(t, s));
         }
 
-        List<AdvertenciaPlantillaResponse> advertencias = new ArrayList<>();
+        // Una por insumo, aunque se repita en varias filas.
+        Set<AdvertenciaPlantillaResponse> advertencias = new LinkedHashSet<>();
         List<SnapshotApuMapper.SnapshotBloque> bloques = snapshotApuMapper.leer(plantilla.snapshotSecciones);
 
         for (SnapshotApuMapper.SnapshotBloque bloque : bloques) {
@@ -350,33 +339,9 @@ public class PlantillaApuService {
                     d.rendimiento = (tipo == SeccionTipo.EQUIPO || tipo == SeccionTipo.MANO_OBRA)
                             ? (f.rendimiento() != null ? f.rendimiento() : BigDecimal.ONE)
                             : null;
-                    ResolverInsumoPlantillaService.Resultado r =
-                            resolverInsumoPlantilla.resolver(f.insumoCodigo(), tipo, proyectoId);
-                    if (r.insumoProyecto().isPresent()) {
-                        Insumo insumo = r.insumoProyecto().get();
-                        d.insumoId = insumo.id;
-                        d.descripcion = insumo.descripcion;
-                        d.unidad = switch (tipo) {
-                            case EQUIPO, MANO_OBRA -> "h";
-                            case MATERIAL, TRANSPORTE -> insumo.unidad;
-                        };
-                    } else {
-                        // Pendiente — fila sin insumo; el motor recibe override=0 vía
-                        // snapshotDeDetalle cuando insumoId=null y la columna de la
-                        // sección está vacía. Marcamos la fila como pendiente con
-                        // descripcion=insumoCodigo para que reaparecer "guardar como
-                        // plantilla" siga siendo accionable.
-                        d.insumoId = null;
-                        d.descripcion = f.insumoCodigo() != null ? f.insumoCodigo() : "(código ausente)";
-                        d.unidad = switch (tipo) {
-                            case EQUIPO, MANO_OBRA -> "h";
-                            case MATERIAL, TRANSPORTE -> "u";
-                        };
-                        escribirOverridePendiente(d, tipo);
-                        if (r.advertencia() != null) {
-                            advertencias.add(r.advertencia());
-                        }
-                    }
+                    resolverInsumoPlantilla
+                            .asignar(d, f.insumo(), tipo, proyectoId)
+                            .ifPresent(advertencias::add);
                 }
                 detalleRepository.persist(d);
             }
@@ -387,7 +352,7 @@ public class PlantillaApuService {
         // invariante de orden único y contiguo por sección.
         boolean hmEnEquipo =
                 detalleRepository.listarDeSeccion(equipo.id).stream().anyMatch(x -> x.esHerramientaMenor);
-        if (!hmEnEquipo) {
+        if (!hmEnEquipo && !snapshotApuMapper.sinHerramientaMenor(plantilla.snapshotSecciones)) {
             List<ApuDetalle> equipoActuales = detalleRepository.listarDeSeccion(equipo.id);
             for (ApuDetalle d : equipoActuales) {
                 d.orden = (short) (d.orden + 1);
@@ -401,14 +366,7 @@ public class PlantillaApuService {
             detalleRepository.persist(hm);
         }
 
-        return advertencias;
-    }
-
-    private static void escribirOverridePendiente(ApuDetalle detalle, SeccionTipo tipo) {
-        switch (tipo) {
-            case EQUIPO, MANO_OBRA -> detalle.tarifaJornal = BigDecimal.ZERO;
-            case MATERIAL, TRANSPORTE -> detalle.precioUnitarioTarifa = BigDecimal.ZERO;
-        }
+        return List.copyOf(advertencias);
     }
 
     // =========================================================================

@@ -144,9 +144,10 @@ ec/uce/propuestas/insumo/
   `publicId` UUIDv7 fresco. Ediciones posteriores del CENTRAL NO se propagan.
 - **PERSONAL del dueño del proyecto** → igual que CENTRAL (copia).
 - **PERSONAL de otro dueño** → `404 no-encontrado`.
-- **Dedup estricto por `(base_id, codigo)`**: si ya existe una fila con el
-  mismo `codigo` en la base destino, se reusa y NO se crea una nueva
-  (preserva D-07).
+- **Sin duplicar ni sustituir (D-07, [`plans/053`](../../plans/053-edicion-simultanea-e-insumos-de-plantilla.md)):**
+  si la base destino ya tiene ese `codigo` y es el mismo insumo (tipo,
+  descripción y unidad), se reusa. Si el `codigo` es de otro insumo, se crea la
+  copia con un código derivado, `EQ-0001 (2)`.
 
 **`CopiaBaseService.copiar(CopiarBaseRequest)`** — copia masiva (bulk), P-17:
 

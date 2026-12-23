@@ -1,0 +1,35 @@
+package ec.uce.propuestas.insumo.service;
+
+import ec.uce.propuestas.insumo.entity.Insumo;
+import ec.uce.propuestas.insumo.entity.TipoInsumo;
+import java.text.Normalizer;
+import java.util.Locale;
+
+/**
+ * Lo que hace que dos insumos sean el mismo: tipo, descripción y unidad (plan 053). El código no basta,
+ * porque cada proyecto numera los suyos y {@code EQ-0001} puede ser un martillo o una retroexcavadora.
+ * No cuentan mayúsculas, tildes ni espacios repetidos; la eñe sí.
+ */
+public record IdentidadInsumo(TipoInsumo tipo, String descripcion, String unidad) {
+
+    public IdentidadInsumo {
+        descripcion = normalizar(descripcion);
+        unidad = normalizar(unidad);
+    }
+
+    public static IdentidadInsumo de(Insumo insumo) {
+        return new IdentidadInsumo(insumo.tipo, insumo.descripcion, insumo.unidad);
+    }
+
+    public boolean esDe(Insumo insumo) {
+        return equals(de(insumo));
+    }
+
+    private static String normalizar(String texto) {
+        return Normalizer.normalize(texto, Normalizer.Form.NFD)
+                .replaceAll("(?<![nN])\\p{M}+", "")
+                .replaceAll("[\\s\\u00A0]+", " ")
+                .strip()
+                .toLowerCase(Locale.ROOT);
+    }
+}

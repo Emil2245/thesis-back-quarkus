@@ -260,7 +260,8 @@ Proyecto cargarDesdePlantilla(long plantillaId, String nombreNuevo, long duenoId
 `cargarDesdePlantilla` aplica la misma lógica de `cargarPlantillaApu`
 (Plan 04 P-26): deep copy de capítulos + rubros (sin cantidad) + APUs
 (snapshot sin precios); insumos con fallback (CENTRAL/PERSONAL → PROYECTO);
-APUs incompletos marcados con advertencia.
+APUs incompletos marcados con advertencia. Cuándo vale un insumo y qué avisa:
+[`plans/053`](../../plans/053-edicion-simultanea-e-insumos-de-plantilla.md).
 
 ### 2.8 `InsumoCrudService` (02-insumo) — estado actual
 

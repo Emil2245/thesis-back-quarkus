@@ -45,6 +45,7 @@ import java.util.List;
  *                        "filas": [
  *                          { "seccionTipo": "EQUIPO", "esHerramientaMenor": true },
  *                          { "seccionTipo": "MANO_OBRA", "insumoCodigo": "MO-001",
+ *                            "insumoDescripcion": "Peón", "insumoUnidad": "h",
  *                            "cantidad": "0.100000", "rendimiento": "0.100000" }
  *                        ] } }
  *           ] }
@@ -52,6 +53,9 @@ import java.util.List;
  *   ]
  * }
  * </pre>
+ *
+ * <p><b>Plan 053:</b> {@code insumoDescripcion}, {@code insumoUnidad} y {@code "sinHerramientaMenor": true}
+ * (dentro de {@code apu}) significan lo mismo que en {@link SnapshotApuMapper}.
  *
  * <p><b>Cabecera reutilizable (P-46, N04 §A8):</b> el bloque
  * {@code cabecera} arrastra los campos del proyecto que son seguros de
@@ -146,7 +150,9 @@ public class SnapshotProyectoMapper {
             String insumoCodigo,
             BigDecimal cantidad,
             BigDecimal rendimiento,
-            BigDecimal porcentajeHerramientaMenor) {
+            BigDecimal porcentajeHerramientaMenor,
+            String insumoDescripcion,
+            String insumoUnidad) {
 
         public SnapshotFilaApu(
                 String seccionTipo,
@@ -154,18 +160,47 @@ public class SnapshotProyectoMapper {
                 String insumoCodigo,
                 BigDecimal cantidad,
                 BigDecimal rendimiento) {
-            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null);
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null);
+        }
+
+        static SnapshotFilaApu deInsumo(
+                String seccionTipo, ReferenciaInsumo insumo, BigDecimal cantidad, BigDecimal rendimiento) {
+            return new SnapshotFilaApu(
+                    seccionTipo,
+                    false,
+                    insumo.codigo(),
+                    cantidad,
+                    rendimiento,
+                    null,
+                    insumo.descripcion(),
+                    insumo.unidad());
+        }
+
+        ReferenciaInsumo insumo() {
+            return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
         }
 
         /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto. */
         static SnapshotFilaApu herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
-            return new SnapshotFilaApu(seccionTipo, true, null, null, null, porcentaje);
+            return new SnapshotFilaApu(seccionTipo, true, null, null, null, porcentaje, null, null);
         }
     }
 
-    /** APU estructural embebido en cada rubro (D-09 1:1). */
+    /**
+     * APU estructural embebido en cada rubro (D-09 1:1). {@code sinHerramientaMenor}: el original no tiene
+     * esa fila; {@code false} si la tiene o si la plantilla no lo dice.
+     */
     public record SnapshotApuEstructural(
-            String codigo, String descripcion, String unidad, List<SnapshotFilaApu> filas) {}
+            String codigo,
+            String descripcion,
+            String unidad,
+            List<SnapshotFilaApu> filas,
+            boolean sinHerramientaMenor) {
+
+        public SnapshotApuEstructural(String codigo, String descripcion, String unidad, List<SnapshotFilaApu> filas) {
+            this(codigo, descripcion, unidad, filas, false);
+        }
+    }
 
     /**
      * Sub-bloque estructural de un rubro. Una rubro nunca arrastra
@@ -349,6 +384,7 @@ public class SnapshotProyectoMapper {
         if (a.codigo() != null) n.put("codigo", a.codigo());
         if (a.descripcion() != null) n.put("descripcion", a.descripcion());
         if (a.unidad() != null) n.put("unidad", a.unidad());
+        if (a.sinHerramientaMenor()) n.put("sinHerramientaMenor", true);
         if (a.filas() != null && !a.filas().isEmpty()) {
             ArrayNode filas = JsonNodeFactory.instance.arrayNode();
             for (SnapshotFilaApu f : a.filas()) {
@@ -362,7 +398,7 @@ public class SnapshotProyectoMapper {
                                 f.porcentajeHerramientaMenor().toPlainString());
                     }
                 } else {
-                    if (f.insumoCodigo() != null) fn.put("insumoCodigo", f.insumoCodigo());
+                    f.insumo().escribir(fn);
                     if (f.cantidad() != null) fn.put("cantidad", f.cantidad().toPlainString());
                     if (f.rendimiento() != null)
                         fn.put("rendimiento", f.rendimiento().toPlainString());
@@ -534,13 +570,17 @@ public class SnapshotProyectoMapper {
                 filas.add(leerFilaApu(f));
             }
         }
-        return new SnapshotApuEstructural(codigo, descripcion, unidad, filas);
+        return new SnapshotApuEstructural(
+                codigo,
+                descripcion,
+                unidad,
+                filas,
+                n.path("sinHerramientaMenor").asBoolean(false));
     }
 
     private SnapshotFilaApu leerFilaApu(JsonNode n) {
         boolean hm = n.path("esHerramientaMenor").asBoolean(false);
         String seccionTipo = textOrNull(n, "seccionTipo");
-        String insumoCodigo = textOrNull(n, "insumoCodigo");
         BigDecimal cantidad = decimalOrNull(n, "cantidad");
         BigDecimal rendimiento = decimalOrNull(n, "rendimiento");
         // Ignoramos silenciosamente los campos heredados del V004 (precios,
@@ -550,7 +590,7 @@ public class SnapshotProyectoMapper {
         // destino; los IDs se regeneran).
         return hm
                 ? SnapshotFilaApu.herramientaMenor(seccionTipo, decimalOrNull(n, "porcentajeHerramientaMenor"))
-                : new SnapshotFilaApu(seccionTipo, false, insumoCodigo, cantidad, rendimiento);
+                : SnapshotFilaApu.deInsumo(seccionTipo, ReferenciaInsumo.leer(n), cantidad, rendimiento);
     }
 
     private static String textOrNull(JsonNode n, String field) {

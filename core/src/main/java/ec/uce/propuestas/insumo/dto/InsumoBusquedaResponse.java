@@ -25,6 +25,6 @@ public record InsumoBusquedaResponse(
         String baseNombre,
         @JsonInclude(JsonInclude.Include.NON_NULL) EnProyecto enProyecto) {
 
-    /** Lo que el proyecto ya tiene guardado con ese código; {@code null} si no lo tiene. */
+    /** Lo que el proyecto ya tiene guardado de ese mismo insumo; {@code null} si no lo tiene. */
     public record EnProyecto(BigDecimal precioUnitario, String unidad) {}
 }

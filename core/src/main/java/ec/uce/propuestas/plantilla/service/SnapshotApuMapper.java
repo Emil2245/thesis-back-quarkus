@@ -22,16 +22,21 @@ import java.util.List;
  *   "secciones": [
  *     { "tipo": "EQUIPO", "lineas": [ { "esHerramientaMenor": true } ] },
  *     { "tipo": "MANO_OBRA",
- *       "lineas": [ { "insumoCodigo": "MO-001", "cantidad": "0.1", "rendimiento": "0.5" } ] },
+ *       "lineas": [ { "insumoCodigo": "MO-001", "insumoDescripcion": "Peón", "insumoUnidad": "h",
+ *                      "cantidad": "0.1", "rendimiento": "0.5" } ] },
  *     { "tipo": "MATERIAL", "lineas": [] },
  *     { "tipo": "TRANSPORTE", "lineas": [] }
  *   ]
  * }
  * </pre>
  *
+ * <p><b>Plan 053:</b> {@code insumoDescripcion} e {@code insumoUnidad} dicen de qué insumo es el código; las
+ * plantillas anteriores no las traen. {@code "sinHerramientaMenor": true}, junto a {@code secciones}, dice
+ * que el APU original no tenía esa fila; si falta, la plantilla no lo dice y al aplicarla se añade.
+ *
  * <p><b>Snapshot price-free (Plan 04 §1, N04 §B.4):</b> el writer NUNCA
  * persiste precios efectivos, IDs de insumo ni referencias al APU origen.
- * Sólo conserva código, cantidad, rendimiento, sección, orden y fila HM.
+ * Sólo conserva la referencia al insumo, cantidad, rendimiento, sección, orden y fila HM.
  * Al aplicar la plantilla, los precios efectivos siempre se recalculan
  * desde la base PROYECTO del proyecto destino (con fallback a CENTRAL /
  * PERSONAL del dueño del proyecto). Esta regla elimina el "override
@@ -62,7 +67,9 @@ public class SnapshotApuMapper {
             String insumoCodigo,
             BigDecimal cantidad,
             BigDecimal rendimiento,
-            BigDecimal porcentajeHerramientaMenor) {
+            BigDecimal porcentajeHerramientaMenor,
+            String insumoDescripcion,
+            String insumoUnidad) {
 
         public SnapshotFila(
                 String seccionTipo,
@@ -70,12 +77,29 @@ public class SnapshotApuMapper {
                 String insumoCodigo,
                 BigDecimal cantidad,
                 BigDecimal rendimiento) {
-            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null);
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null);
+        }
+
+        static SnapshotFila deInsumo(
+                String seccionTipo, ReferenciaInsumo insumo, BigDecimal cantidad, BigDecimal rendimiento) {
+            return new SnapshotFila(
+                    seccionTipo,
+                    false,
+                    insumo.codigo(),
+                    cantidad,
+                    rendimiento,
+                    null,
+                    insumo.descripcion(),
+                    insumo.unidad());
+        }
+
+        ReferenciaInsumo insumo() {
+            return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
         }
 
         /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto destino. */
         static SnapshotFila herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
-            return new SnapshotFila(seccionTipo, true, null, null, null, porcentaje);
+            return new SnapshotFila(seccionTipo, true, null, null, null, porcentaje, null, null);
         }
     }
 
@@ -103,7 +127,15 @@ public class SnapshotApuMapper {
      * al aplicar la plantilla.
      */
     public String escribir(List<SnapshotBloque> bloques) {
+        return escribir(bloques, false);
+    }
+
+    /** @param sinHerramientaMenor el APU original no tiene la fila: que tampoco la tenga al aplicarla */
+    public String escribir(List<SnapshotBloque> bloques, boolean sinHerramientaMenor) {
         ObjectNode root = JsonNodeFactory.instance.objectNode();
+        if (sinHerramientaMenor) {
+            root.put("sinHerramientaMenor", true);
+        }
         ArrayNode secciones = JsonNodeFactory.instance.arrayNode();
         for (SnapshotBloque b : bloques) {
             ObjectNode seccion = JsonNodeFactory.instance.objectNode();
@@ -117,9 +149,7 @@ public class SnapshotApuMapper {
                         n.put("porcentajeHerramientaMenor", fila.porcentajeHerramientaMenor.toPlainString());
                     }
                 } else {
-                    if (fila.insumoCodigo != null) {
-                        n.put("insumoCodigo", fila.insumoCodigo);
-                    }
+                    fila.insumo().escribir(n);
                     if (fila.cantidad != null) {
                         n.put("cantidad", fila.cantidad.toPlainString());
                     }
@@ -180,9 +210,13 @@ public class SnapshotApuMapper {
         }
     }
 
+    /** {@code true} solo si la plantilla lo declara; una anterior al plan 053 no lo dice. */
+    public boolean sinHerramientaMenor(String jsonb) {
+        return parseJson(jsonb).path("sinHerramientaMenor").asBoolean(false);
+    }
+
     private static SnapshotFila leerFila(JsonNode l) {
         boolean hm = l.path("esHerramientaMenor").asBoolean(false);
-        String insumoCodigo = textOrNull(l, "insumoCodigo");
         BigDecimal cantidad = decimalOrNull(l, "cantidad");
         BigDecimal rendimiento = decimalOrNull(l, "rendimiento");
         // Ignoramos silenciosamente los campos de precio heredados del seed V004
@@ -192,7 +226,7 @@ public class SnapshotApuMapper {
         // la plantilla (los precios se recalculan desde la base destino).
         return hm
                 ? SnapshotFila.herramientaMenor(null, decimalOrNull(l, "porcentajeHerramientaMenor"))
-                : new SnapshotFila(null, false, insumoCodigo, cantidad, rendimiento);
+                : SnapshotFila.deInsumo(null, ReferenciaInsumo.leer(l), cantidad, rendimiento);
     }
 
     private static String textOrNull(JsonNode n, String field) {

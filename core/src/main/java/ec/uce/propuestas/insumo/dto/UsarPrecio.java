@@ -1,6 +1,6 @@
 package ec.uce.propuestas.insumo.dto;
 
-/** Precio que usa una fila de APU cuando el proyecto ya tiene ese código con otro precio. */
+/** Precio que usa una fila de APU cuando el proyecto ya tiene ese mismo insumo con otro precio. */
 public enum UsarPrecio {
     /** El que ya tiene el proyecto. */
     PROYECTO,

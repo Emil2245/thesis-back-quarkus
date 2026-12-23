@@ -24,7 +24,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`050-orden-lista-apus.md`](050-orden-lista-apus.md) | **Fallo corregido en rama local** (2026-12-22): la lista de APU paginaba sin orden; ahora sigue el del presupuesto. |
 | [`051-reparto-de-partida.md`](051-reparto-de-partida.md) | **Fallo corregido en rama local** (2026-12-22): los montos por mes se movían en cada recálculo; ahora se escala siempre desde el reparto de partida (V034). |
 | [`052-proyectos-upec-precargados.md`](052-proyectos-upec-precargados.md) | **HECHO en rama local** (2026-12-23): una instalación nueva trae los dos proyectos de la UPEC (V035 y V036), y cómo regenerarlos. |
-| [`053-edicion-simultanea-e-insumos-de-plantilla.md`](053-edicion-simultanea-e-insumos-de-plantilla.md) | **Fallo corregido en rama local** (2026-12-23): el recálculo pisaba el reparto del cronograma que otra petición guardaba a la vez; orden único de los bloqueos. |
+| [`053-edicion-simultanea-e-insumos-de-plantilla.md`](053-edicion-simultanea-e-insumos-de-plantilla.md) | **Corregido en rama local** (2026-12-23). Uno: el recálculo pisaba el reparto del cronograma que otra petición guardaba a la vez; orden único de los bloqueos. Dos: una plantilla o una elección manual usaba otro insumo con el mismo código; ahora se comparan tipo, descripción y unidad. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 

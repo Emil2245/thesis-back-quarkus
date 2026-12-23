@@ -13,6 +13,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -31,10 +32,12 @@ import java.util.UUID;
  *       identidad externa fresca por copia.</li>
  *   <li>Si el insumo fuente es PERSONAL de un dueño distinto al del proyecto,
  *       no es visible: {@code 404 no-encontrado}.</li>
- *   <li>La deduplicación es estricta por {@code (base_id, codigo)}: si ya existe
- *       una fila con el mismo {@code codigo} en la base destino, se reusa y NO
- *       se crea una nueva. Ediciones posteriores del insumo fuente NO se
+ *   <li>Si la base destino ya tiene el mismo insumo con ese {@code codigo}, se reusa
+ *       y NO se crea una fila nueva. «El mismo» es mismo tipo, descripción y unidad
+ *       ({@link IdentidadInsumo}). Ediciones posteriores del insumo fuente NO se
  *       propagan al destino — la copia es independiente.</li>
+ *   <li>Si ese {@code codigo} es de otro insumo, se copia con un código derivado
+ *       ({@link CodigoDerivado}): nunca se sustituye uno por otro (plan 053).</li>
  * </ul>
  *
  * <p>Plan 07 — el método público recibe el {@code publicId} UUIDv7 del insumo
@@ -64,8 +67,8 @@ public class ResolverInsumoProyectoService {
      * capa de resource al validar owner del APU). Devuelve el insumo PROYECTO
      * que el APU debe referenciar. Materializa una copia si el origen es
      * CENTRAL o PERSONAL (del dueño del proyecto); reusa el existente si el
-     * origen ya es PROYECTO del mismo proyecto o si ya hay una fila con el
-     * mismo {@code codigo} en la base destino.
+     * origen ya es PROYECTO del mismo proyecto o si la base destino ya tiene el
+     * mismo insumo.
      *
      * @param insumoPublicId identidad externa UUIDv7 del insumo fuente (ya validada por owner)
      * @param proyectoId     BIGINT interno del proyecto dueño del APU
@@ -82,29 +85,24 @@ public class ResolverInsumoProyectoService {
 
     /**
      * Como {@link #materializarOReusar(UUID, Long, Long)}, pero no cambia el precio en silencio:
-     * si el proyecto ya tiene el código con otro precio o unidad, exige decir cuál usar y, si no,
-     * responde 409 {@code insumo-precio-distinto} con los dos precios.
+     * si el proyecto ya tiene el mismo insumo con otro precio, exige decir cuál usar y, si no,
+     * responde 409 {@code insumo-precio-distinto} con los dos precios. Si lo que tiene con ese código
+     * es otro insumo, no hay nada que elegir: se copia el elegido, con su precio y un código derivado.
      */
     @Transactional
     public Eleccion elegir(UUID insumoPublicId, Long proyectoId, Long callerUsuarioId, UsarPrecio usarPrecio) {
         Insumo origen = buscarVisible(insumoPublicId, callerUsuarioId);
         Insumo usado = materializarOReusarDesdeInterno(origen.id, proyectoId);
-        boolean mismaUnidad = origen.unidad.strip().equalsIgnoreCase(usado.unidad.strip());
-        boolean mismoPrecio = origen.precioUnitario.compareTo(usado.precioUnitario) == 0;
-        // Con otro tipo la fila no es válida: lo rechaza quien la agrega.
-        if (usado.tipo != origen.tipo || (mismaUnidad && mismoPrecio) || usarPrecio == UsarPrecio.PROYECTO) {
+        if (origen.precioUnitario.compareTo(usado.precioUnitario) == 0 || usarPrecio == UsarPrecio.PROYECTO) {
             return new Eleccion(usado, null);
         }
-        if (usarPrecio == UsarPrecio.ELEGIDO && mismaUnidad) {
+        if (usarPrecio == UsarPrecio.ELEGIDO) {
             return new Eleccion(usado, origen.precioUnitario);
         }
-        String mensaje = mismaUnidad
-                ? "El proyecto ya tiene el insumo %s con otro precio: elija cuál usar"
-                : "El proyecto ya tiene el insumo %s con otra unidad: solo puede usarse el del proyecto";
         throw ProblemaException.conDetalles(
                 409,
                 "insumo-precio-distinto",
-                mensaje.formatted(usado.codigo),
+                "El proyecto ya tiene el insumo %s con otro precio: elija cuál usar".formatted(usado.codigo),
                 Map.of(
                         "codigo", usado.codigo,
                         "precioProyecto", usado.precioUnitario,
@@ -165,22 +163,47 @@ public class ResolverInsumoProyectoService {
     }
 
     /**
-     * Asegura la base PROYECTO del proyecto y devuelve la fila {@code (base_id,
-     * codigo)} existente, o crea una copia independiente con los campos
-     * snapshot del origen. La fila nunca pisa una existente (D-07).
+     * Asegura la base PROYECTO del proyecto y devuelve el mismo insumo si ya está,
+     * o crea una copia independiente con los campos snapshot del origen. La fila
+     * nunca pisa una existente (D-07).
      */
     private Insumo copiarOReusar(Insumo origen, Long proyectoId) {
         BaseInsumos baseDestino = baseInsumosService.asegurarBaseProyecto(proyectoId);
-        return insumoRepository.findByBaseYcodigo(baseDestino.id, origen.codigo).orElseGet(() -> {
-            Insumo nuevo = new Insumo();
-            nuevo.baseId = baseDestino.id;
-            nuevo.codigo = origen.codigo;
-            nuevo.tipo = origen.tipo;
-            nuevo.descripcion = origen.descripcion;
-            nuevo.unidad = origen.unidad;
-            nuevo.precioUnitario = origen.precioUnitario;
-            insumoRepository.persist(nuevo);
-            return nuevo;
-        });
+        Destino destino = buscarDestino(origen, baseDestino.id);
+        if (destino.existente() != null) {
+            return destino.existente();
+        }
+        Insumo nuevo = new Insumo();
+        nuevo.baseId = baseDestino.id;
+        nuevo.codigo = destino.codigoLibre();
+        nuevo.tipo = origen.tipo;
+        nuevo.descripcion = origen.descripcion;
+        nuevo.unidad = origen.unidad;
+        nuevo.precioUnitario = origen.precioUnitario;
+        insumoRepository.persist(nuevo);
+        return nuevo;
+    }
+
+    /** El insumo del proyecto que se reutilizaría al elegir {@code origen}, si ya lo tiene. */
+    public Optional<Insumo> yaEnProyecto(Insumo origen, Long baseProyectoId) {
+        return Optional.ofNullable(buscarDestino(origen, baseProyectoId).existente());
+    }
+
+    /** El mismo insumo si ya está en la base; si no, el primer código libre para copiarlo. */
+    private record Destino(Insumo existente, String codigoLibre) {}
+
+    private Destino buscarDestino(Insumo origen, Long baseId) {
+        IdentidadInsumo buscado = IdentidadInsumo.de(origen);
+        String codigo = origen.codigo;
+        for (int numero = 2; ; numero++) {
+            Optional<Insumo> ocupante = insumoRepository.findByBaseYcodigo(baseId, codigo);
+            if (ocupante.isEmpty()) {
+                return new Destino(null, codigo);
+            }
+            if (buscado.esDe(ocupante.get())) {
+                return new Destino(ocupante.get(), null);
+            }
+            codigo = CodigoDerivado.derivar(origen.codigo, numero);
+        }
     }
 }

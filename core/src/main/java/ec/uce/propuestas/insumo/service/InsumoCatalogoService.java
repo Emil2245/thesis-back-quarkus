@@ -34,6 +34,9 @@ public class InsumoCatalogoService {
     @Inject
     BaseInsumosService baseInsumosService;
 
+    @Inject
+    ResolverInsumoProyectoService resolverInsumoProyecto;
+
     public Page<InsumoBusquedaResponse> buscar(
             Long proyectoId, String q, boolean soloCentrales, boolean soloLocales, int pageIndex, int pageSize) {
         List<BaseInsumos> bases = new ArrayList<>();
@@ -82,15 +85,20 @@ public class InsumoCatalogoService {
                             desactualizado(i, corte),
                             esCentral ? "CENTRAL" : "PROYECTO",
                             baseNombre.get(i.baseId),
-                            esCentral ? enProyecto(delProyecto.get(i.codigo)) : null);
+                            esCentral ? enProyecto(i, delProyecto.get(i.codigo)) : null);
                 })
                 .toList();
 
         return Page.of(items, total, pageIndex, pageSize);
     }
 
-    private static InsumoBusquedaResponse.EnProyecto enProyecto(Insumo i) {
-        return i == null ? null : new InsumoBusquedaResponse.EnProyecto(i.precioUnitario, i.unidad);
+    /** Solo cuenta el mismo insumo: con ese código el proyecto puede tener otro (plan 053). */
+    private InsumoBusquedaResponse.EnProyecto enProyecto(Insumo central, Insumo conEseCodigo) {
+        if (conEseCodigo == null) return null;
+        return resolverInsumoProyecto
+                .yaEnProyecto(central, conEseCodigo.baseId)
+                .map(i -> new InsumoBusquedaResponse.EnProyecto(i.precioUnitario, i.unidad))
+                .orElse(null);
     }
 
     private boolean desactualizado(Insumo i, long corte) {

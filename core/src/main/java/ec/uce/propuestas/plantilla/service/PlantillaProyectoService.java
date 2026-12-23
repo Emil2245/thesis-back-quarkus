@@ -42,9 +42,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -392,8 +394,13 @@ public class PlantillaProyectoService {
         List<SnapshotProyectoMapper.SnapshotRubro> out = new ArrayList<>();
         for (Object[] r : rows) {
             Long apuId = (Long) r[5];
+            List<SnapshotProyectoMapper.SnapshotFilaApu> filas = cargarFilasApu(apuId, (BigDecimal) r[9]);
             SnapshotProyectoMapper.SnapshotApuEstructural apu = new SnapshotProyectoMapper.SnapshotApuEstructural(
-                    (String) r[6], (String) r[7], (String) r[8], cargarFilasApu(apuId, (BigDecimal) r[9]));
+                    (String) r[6],
+                    (String) r[7],
+                    (String) r[8],
+                    filas,
+                    filas.stream().noneMatch(SnapshotProyectoMapper.SnapshotFilaApu::esHerramientaMenor));
             out.add(new SnapshotProyectoMapper.SnapshotRubro(
                     (String) r[1], (String) r[2], (String) r[3], (String) r[4], apu));
         }
@@ -408,20 +415,15 @@ public class PlantillaProyectoService {
         for (ApuSeccion sec : secciones) {
             List<ApuDetalle> detalles = apuDetalleRepository.listarDeSeccion(sec.id);
             for (ApuDetalle d : detalles) {
-                String insumoCodigo = null;
                 if (d.esHerramientaMenor) {
                     out.add(SnapshotProyectoMapper.SnapshotFilaApu.herramientaMenor(sec.tipo.name(), porcentajeHm));
                     continue;
                 }
-                if (d.insumoId != null) {
-                    Insumo insumo =
-                            plantillaProyectoRepository.getEntityManager().find(Insumo.class, d.insumoId);
-                    insumoCodigo = insumo == null ? d.descripcion : insumo.codigo;
-                } else {
-                    insumoCodigo = d.descripcion;
-                }
-                out.add(new SnapshotProyectoMapper.SnapshotFilaApu(
-                        sec.tipo.name(), false, insumoCodigo, d.cantidad, d.rendimiento));
+                Insumo insumo = d.insumoId == null
+                        ? null
+                        : plantillaProyectoRepository.getEntityManager().find(Insumo.class, d.insumoId);
+                out.add(SnapshotProyectoMapper.SnapshotFilaApu.deInsumo(
+                        sec.tipo.name(), ReferenciaInsumo.de(d, insumo), d.cantidad, d.rendimiento));
             }
         }
         return out;
@@ -541,7 +543,8 @@ public class PlantillaProyectoService {
         presupuestoRepository.getEntityManager().flush();
 
         // 5) Reconstruir árbol de capítulos + rubros/APUs y filas APU.
-        List<AdvertenciaPlantillaResponse> advertencias = new ArrayList<>();
+        // Una advertencia por insumo, aunque se repita en miles de filas.
+        Set<AdvertenciaPlantillaResponse> advertencias = new LinkedHashSet<>();
         if (snap.capitulos() != null && !snap.capitulos().isEmpty()) {
             for (SnapshotProyectoMapper.SnapshotCapitulo cap : snap.capitulos()) {
                 reconstruirCapitulosRecursivos(cap, null, presupuesto.id, nuevo.id, advertencias);
@@ -633,7 +636,7 @@ public class PlantillaProyectoService {
             Long parentCapituloId,
             Long presupuestoId,
             Long proyectoId,
-            List<AdvertenciaPlantillaResponse> advertencias) {
+            Set<AdvertenciaPlantillaResponse> advertencias) {
         Long capituloId = insertarCapitulo(snap, parentCapituloId, presupuestoId);
         // Rubros con sus APUs y filas.
         if (snap.rubros() != null) {
@@ -683,7 +686,7 @@ public class PlantillaProyectoService {
             SnapshotProyectoMapper.SnapshotApuEstructural snap,
             Long presupuestoId,
             Long proyectoId,
-            List<AdvertenciaPlantillaResponse> advertencias) {
+            Set<AdvertenciaPlantillaResponse> advertencias) {
         // Cabecera mínima del APU — código y descripción estructural.
         Apu apu = new Apu();
         apu.presupuestoId = presupuestoId;
@@ -696,7 +699,7 @@ public class PlantillaProyectoService {
         // 4 secciones canónicas en orden M/N/O/P + HM auto-creado en M.
         crearSeccionesCanónicas(apu);
 
-        if (snap.filas() != null && !snap.filas().isEmpty()) {
+        if (snap.sinHerramientaMenor() || !snap.filas().isEmpty()) {
             // Mapa sección → entidad persistida.
             Map<SeccionTipo, ApuSeccion> secMap = new EnumMap<>(SeccionTipo.class);
             for (SeccionTipo t : SeccionTipo.values()) {
@@ -728,8 +731,9 @@ public class PlantillaProyectoService {
             }
 
             // Si el snapshot no trae HM, shift +1 + HM auto-recreado en orden=1
-            // (mismo patrón que Plan 04 §6).
+            // (mismo patrón que Plan 04 §6), salvo que diga que el APU original no la tenía.
             if (equipo != null
+                    && !snap.sinHerramientaMenor()
                     && apuDetalleRepository.listarDeSeccion(equipo.id).stream().noneMatch(x -> x.esHerramientaMenor)) {
                 List<ApuDetalle> equipoActuales = apuDetalleRepository.listarDeSeccion(equipo.id);
                 for (ApuDetalle d : equipoActuales) {
@@ -774,7 +778,7 @@ public class PlantillaProyectoService {
             SeccionTipo tipo,
             ApuSeccion seccion,
             Long proyectoId,
-            List<AdvertenciaPlantillaResponse> advertencias) {
+            Set<AdvertenciaPlantillaResponse> advertencias) {
         ApuDetalle d = new ApuDetalle();
         d.seccionId = seccion.id;
         if (f.esHerramientaMenor()) {
@@ -787,32 +791,7 @@ public class PlantillaProyectoService {
             d.rendimiento = (tipo == SeccionTipo.EQUIPO || tipo == SeccionTipo.MANO_OBRA)
                     ? (f.rendimiento() != null ? f.rendimiento() : BigDecimal.ONE)
                     : null;
-            ResolverInsumoPlantillaService.Resultado r =
-                    resolverInsumoPlantilla.resolver(f.insumoCodigo(), tipo, proyectoId);
-            if (r.insumoProyecto().isPresent()) {
-                Insumo insumo = r.insumoProyecto().get();
-                d.insumoId = insumo.id;
-                d.descripcion = insumo.descripcion;
-                d.unidad = switch (tipo) {
-                    case EQUIPO, MANO_OBRA -> "h";
-                    case MATERIAL, TRANSPORTE -> insumo.unidad;
-                };
-            } else {
-                d.insumoId = null;
-                d.descripcion = f.insumoCodigo() != null ? f.insumoCodigo() : "(código ausente)";
-                d.unidad = switch (tipo) {
-                    case EQUIPO, MANO_OBRA -> "h";
-                    case MATERIAL, TRANSPORTE -> "u";
-                };
-                // Override 0 según P-26 + V005.
-                switch (tipo) {
-                    case EQUIPO, MANO_OBRA -> d.tarifaJornal = BigDecimal.ZERO;
-                    case MATERIAL, TRANSPORTE -> d.precioUnitarioTarifa = BigDecimal.ZERO;
-                }
-                if (r.advertencia() != null) {
-                    advertencias.add(r.advertencia());
-                }
-            }
+            resolverInsumoPlantilla.asignar(d, f.insumo(), tipo, proyectoId).ifPresent(advertencias::add);
         }
         // orden: persistimos en el orden que llega; el motor lo respeta en lectura.
         d.orden = (short) (apuDetalleRepository.maxOrdenEnSeccion(seccion.id) + 1);

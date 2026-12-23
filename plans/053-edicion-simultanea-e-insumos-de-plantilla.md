@@ -1,6 +1,6 @@
 # 053 — Ediciones que se perdían e insumos equivocados al usar una plantilla
 
-- **Estado:** parte 1 corregida (2026-12-23), en la rama local `fix/redondeo-oficial`.
+- **Estado:** las dos partes corregidas (2026-12-23), en la rama local `fix/redondeo-oficial`.
 - **Origen:** etapas 1 y 2 de `thesis-docs/plan/roadmap/04-ejemplos-y-velocidad.md`; medidas en
   `thesis-docs/plan/domain/_artifacts/ejemplos-y-velocidad-2026-12/` (informes B §5.1 y C §6).
 - **Fuera de alcance:** velocidad, copiar proyectos, retirar V035 y V036, pantallas, motor y migraciones.
@@ -40,10 +40,68 @@ APU, capítulos y rubros los protege el bloqueo del proyecto.
 PostgreSQL confirma que la primera espera (`support/ColaDeBloqueos`), así que el orden no depende del azar.
 Antes del arreglo fallaban 8 de sus 10 casos.
 
+## Parte 2. Se usaba otro insumo sin avisar
+
+**Fallo.** La plantilla guardaba solo el código, y cada proyecto numera los suyos. Al aplicar en RE-CEP una
+plantilla de LICO, `EQ-0001` dejaba de ser un martillo y pasaba a ser una retroexcavadora, sin aviso. Elegir a
+mano un insumo de una base central tenía el mismo problema: se reutilizaba el del proyecto por el código, sin
+mirar ni el tipo.
+
+**Regla: qué es el mismo insumo.** Mismo tipo, descripción y unidad (`IdentidadInsumo`). No cuentan
+mayúsculas, tildes ni espacios repetidos; la eñe sí. El precio no forma parte de la identidad.
+
+**Al guardar una plantilla.** Cada línea lleva además `insumoDescripcion` e `insumoUnidad`, sin precio. Los
+nombres son propios porque, en la plantilla de proyecto, `descripcion` ya es la de la cabecera y los capítulos.
+
+**Al aplicarla.**
+
+1. Se buscan los insumos con ese código en el proyecto, luego en las bases centrales y luego en las
+   personales. Se usa el primero que sea el mismo insumo.
+2. Si ninguno lo es, se prueban los códigos derivados de la misma raíz.
+3. Si tampoco, la fila queda pendiente: precio 0, con la descripción y la unidad de la plantilla.
+
+| `motivo` de la advertencia | Cuándo |
+|---|---|
+| `no-existe-en-base-proyecto` | El código no está en ninguna base, o la plantilla no trae datos para comparar |
+| `codigo-de-otro-insumo` | El código existe, pero es de otro insumo; el mensaje nombra los dos |
+
+Hay un aviso por insumo, no uno por fila.
+
+**Código derivado.** Si el código ya es de otro insumo del proyecto, la copia se guarda como `EQ-0001 (2)`,
+`EQ-0001 (3)`, etc. Si ya existe una copia del mismo insumo, se reutiliza. Los catálogos no terminan así, de
+modo que no se confunden. Se recorta la raíz si pasaría de 50 caracteres.
+
+**Elección manual.** El 409 `insumo-precio-distinto` (H-5.3) queda para el mismo insumo con otro precio. Si el
+código es de otro insumo, incluida la misma descripción con otra unidad, se copia el elegido con su precio y un
+código derivado, sin preguntar. `enProyecto`, en el selector, aparece solo si es el mismo insumo.
+
+**Herramienta menor.** Un APU sin ella se guarda con `"sinHerramientaMenor": true` y se aplica sin ella. Está
+junto a `secciones` en la plantilla de APU y dentro de `apu` en la de proyecto. Sin esa clave ni fila de
+herramienta menor, se añade como antes.
+
+**Plantillas ya guardadas.** Se resuelven por código y tipo, como antes. Las 12 de V012 no traen descripción;
+5 de ellas tampoco declaran la herramienta menor. No hay migración.
+
+**Límites.**
+
+- Una fila pendiente que se vuelve a guardar en una plantilla conserva descripción y unidad, pero pierde el
+  código original: `apu_detalle` no lo guarda.
+- Si el usuario renombra un insumo del proyecto y vuelve a elegir el del catálogo, se crea una copia derivada.
+- Copiar una base entera (`CopiaBaseService`) sigue omitiendo los códigos existentes y los informa en
+  `omitidos`.
+
+**Pruebas.** `InsumoDePlantillaIT`, `InsumoPrecioDistintoIT`, `IdentidadInsumoTest` y
+`PlantillasEntreProyectosRealesIT`, que usa los proyectos reales precargados: el martillo de LICO en RE-CEP,
+503AV3 de Tulcán (7,92) y los 93 insumos comunes de IESS y Tulcán. Con el código anterior fallaban 10 de los 17
+casos de las dos primeras. En `InsumoPrecioDistintoIT` cambió el caso de la otra unidad: antes se rechazaba y
+ahora se copia.
+
 ## Criterios de terminado
 
 ```bash
 ./gradlew :core:test --tests '*EdicionSimultanea*' --tests 'ec.uce.propuestas.recalculo.*'
+./gradlew :core:test --tests 'ec.uce.propuestas.plantilla.*' --tests 'ec.uce.propuestas.insumo.*' \
+  --tests 'ec.uce.propuestas.apu.*' --tests '*PlantillaLoteResourceIT' --tests '*PlantillasEntreProyectosRealesIT'
 ```
 
 Sin fallos.
