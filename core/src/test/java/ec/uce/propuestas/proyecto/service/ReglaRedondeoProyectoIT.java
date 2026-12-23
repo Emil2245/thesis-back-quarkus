@@ -55,7 +55,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void un_proyecto_nuevo_usa_la_regla_por_defecto_y_la_muestra_completa() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-defecto@ex.com");
+        ObraApi obra = nueva("p48-defecto@ex.com");
 
         JsonPath p = parametros(obra);
 
@@ -82,7 +82,7 @@ class ReglaRedondeoProyectoIT {
                 catalogo.getList("codigo"));
         assertEquals(List.of(true, false, false, false, false, false), catalogo.getList("porDefecto"));
 
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-catalogo@ex.com");
+        ObraApi obra = nueva("p48-catalogo@ex.com");
         for (int i = 0; i < 6; i++) {
             Map<String, Object> regla = catalogo.getMap("[" + i + "].reglaRedondeo");
             assertEquals(8, regla.size());
@@ -109,7 +109,7 @@ class ReglaRedondeoProyectoIT {
     @Test
     void cambiar_la_regla_recalcula_todas_las_versiones_y_todas_las_rutas_dan_el_mismo_precio() {
         String email = "p48-recalculo@ex.com";
-        ObraApi obra = ObraApi.nueva(mailbox, email);
+        ObraApi obra = nueva(email);
         String apu = obraDeEjemplo(obra);
         obra.cronograma(3);
         String copia = obra.duplicarVersion();
@@ -131,7 +131,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void con_costo_hora_redondeado_el_desglose_parte_de_el() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-hora@ex.com");
+        ObraApi obra = nueva("p48-hora@ex.com");
         String apu = obra.apu("A1");
         obra.fila(apu, "MANO_OBRA", obra.insumo("MO-1", "MANO_OBRA", "4.09"), "1.001", "0.5");
         cambiarRegla(obra, cuerpo(PerfilRedondeo.COSTO_HORA_Y_CADA_COSTO_A_2.regla()))
@@ -149,9 +149,9 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void cambiar_la_regla_no_toca_otro_proyecto_del_mismo_usuario() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-ajeno@ex.com");
+        ObraApi obra = nueva("p48-ajeno@ex.com");
         obraDeEjemplo(obra);
-        ObraApi otra = ObraApi.conToken(obra.token);
+        ObraApi otra = conCincoPorCiento(ObraApi.conToken(obra.token));
         obraDeEjemplo(otra);
 
         cambiarRegla(obra, cuerpo(PerfilRedondeo.PRECIO_A_5.regla())).then().statusCode(200);
@@ -162,7 +162,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void valores_invalidos_responden_400_y_no_cambian_nada() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-invalidos@ex.com");
+        ObraApi obra = nueva("p48-invalidos@ex.com");
         obraDeEjemplo(obra);
 
         rechaza(obra, "costoFila", 1, "costoFila admite de 2 a 5 decimales");
@@ -189,7 +189,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void guardar_parametros_sin_la_regla_conserva_la_que_habia() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-omitida@ex.com");
+        ObraApi obra = nueva("p48-omitida@ex.com");
         cambiarRegla(obra, cuerpo(PerfilRedondeo.ESCALONADO_4_3_2.regla()))
                 .then()
                 .statusCode(200);
@@ -201,7 +201,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void los_porcentajes_guardan_y_devuelven_6_decimales() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-porcentaje@ex.com");
+        ObraApi obra = nueva("p48-porcentaje@ex.com");
         String apu = obra.apu("A1");
         cambiarCi(obra, CI, true).then().statusCode(200).body("porcentajeIndirecto.toString()", equalTo(CI));
         assertEquals(
@@ -239,7 +239,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void un_proyecto_creado_desde_plantilla_lleva_la_regla_y_el_mismo_precio_en_apu_y_rubro() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-plantilla@ex.com");
+        ObraApi obra = nueva("p48-plantilla@ex.com");
         obraDeEjemplo(obra);
         cambiarRegla(obra, cuerpo(PerfilRedondeo.PRECIO_A_5.regla().conEmpates(RoundingMode.HALF_EVEN)))
                 .then()
@@ -288,7 +288,7 @@ class ReglaRedondeoProyectoIT {
     /** Material 12.34 y CI 25 %: costo 15.425; precio 15.43 hacia arriba y 15.42 al par. */
     @Test
     void cambiar_el_modo_de_empate_recalcula_y_no_cambia_el_perfil() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-empates@ex.com");
+        ObraApi obra = nueva("p48-empates@ex.com");
         String apu = obra.apu("A1");
         obra.fila(apu, "MATERIAL", obra.insumo("MT-1", "MATERIAL", "12.34"), "1", null);
         obra.rubro(obra.capitulo("Obra"), apu, "3");
@@ -309,7 +309,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void la_base_rechaza_decimales_y_modos_fuera_del_catalogo() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-check@ex.com");
+        ObraApi obra = nueva("p48-check@ex.com");
         for (String cambio : List.of(
                 "redondeo_costo_fila = 1",
                 "redondeo_renglon = 6",
@@ -328,7 +328,7 @@ class ReglaRedondeoProyectoIT {
     /** N = 50. HM propia 1.6189 % → 0.80945 → 0.81; HM propia 0 → 0, no el 5 % del proyecto. */
     @Test
     void la_herramienta_menor_propia_admite_cero_y_6_decimales() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-hm@ex.com");
+        ObraApi obra = nueva("p48-hm@ex.com");
         String apu = obra.apu("A1");
         obra.fila(apu, "MANO_OBRA", obra.insumo("MO-1", "MANO_OBRA", "50"), "1", "1");
         String ruta = "/api/v1/apus/" + apu;
@@ -353,7 +353,7 @@ class ReglaRedondeoProyectoIT {
 
     @Test
     void un_capitulo_admite_renglones_y_subcapitulos_a_la_vez() {
-        ObraApi obra = ObraApi.nueva(mailbox, "p48-mixto@ex.com");
+        ObraApi obra = nueva("p48-mixto@ex.com");
         String insumo = obra.insumo("MT-1", "MATERIAL", "10");
         String padre = obra.capitulo("Obra");
         for (String codigo : List.of("A1", "A2")) obra.fila(obra.apu(codigo), "MATERIAL", insumo, "1", null);
@@ -380,6 +380,16 @@ class ReglaRedondeoProyectoIT {
     }
 
     // ------------------------------------------------------------------ apoyo
+
+    private ObraApi nueva(String email) {
+        return conCincoPorCiento(ObraApi.nueva(mailbox, email));
+    }
+
+    /** Fija la herramienta menor: el valor inicial sale de los parámetros del sistema, que otras pruebas cambian. */
+    private static ObraApi conCincoPorCiento(ObraApi obra) {
+        obra.cambiarHerramientaMenor("0.0500").then().statusCode(200);
+        return obra;
+    }
 
     private void comprobar(
             ObraApi obra,

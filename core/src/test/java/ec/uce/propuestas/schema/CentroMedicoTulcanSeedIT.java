@@ -78,6 +78,11 @@ class CentroMedicoTulcanSeedIT {
                 queryLong("SELECT count(*) FROM rubro r JOIN apu a ON a.id = r.apu_id " + cmtApuScope()),
                 "every CMT budget row must retain its APU link");
         assertEquals(
+                0,
+                queryLong("SELECT count(*) FROM rubro r JOIN apu a ON a.id = r.apu_id " + cmtApuScope()
+                        + " AND a.precio_unitario <> r.precio_unitario"),
+                "V032 copies the unit price of the budget row to its APU");
+        assertEquals(
                 6,
                 queryLong("SELECT count(*) FROM apu a " + cmtApuScope() + " AND a.codigo LIKE '%-B'"),
                 "the six duplicate-budget APU variants must retain their -B codes");
