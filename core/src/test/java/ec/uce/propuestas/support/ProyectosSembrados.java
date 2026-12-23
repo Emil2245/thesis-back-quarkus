@@ -1,5 +1,7 @@
 package ec.uce.propuestas.support;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -79,9 +81,17 @@ public final class ProyectosSembrados {
 
     /** Sentencias que prepara Hibernate mientras corre la acción. */
     public static long consultas(EntityManagerFactory fabrica, Runnable accion) {
-        Statistics s = fabrica.unwrap(SessionFactory.class).getStatistics();
-        s.clear();
+        Statistics s = estadisticas(fabrica);
         accion.run();
+        assertTrue(s.getPrepareStatementCount() > 0, "no se contó ninguna consulta");
         return s.getPrepareStatementCount();
+    }
+
+    /** A cero y encendidas: apagadas, que es como arrancan, todos los contadores dan 0. */
+    public static Statistics estadisticas(EntityManagerFactory fabrica) {
+        Statistics s = fabrica.unwrap(SessionFactory.class).getStatistics();
+        s.setStatisticsEnabled(true);
+        s.clear();
+        return s;
     }
 }

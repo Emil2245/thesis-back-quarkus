@@ -13,7 +13,6 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
 import javax.sql.DataSource;
-import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,8 +61,10 @@ class RecalculoEnBloqueIT {
             PROYECTOS.forEach(this::recalcular);
 
             for (String codigo : PROYECTOS) {
+                var estadisticas = ProyectosSembrados.estadisticas(fabrica);
                 recalcular(codigo);
-                assertEquals(0, estadisticas().getEntityUpdateCount(), codigo + " con " + regla);
+                assertTrue(estadisticas.getEntityLoadCount() > 0, "no se contó nada");
+                assertEquals(0, estadisticas.getEntityUpdateCount(), codigo + " con " + regla);
             }
             long tulcan = consultas(ProyectosSembrados.TULCAN);
             long recep = consultas(ProyectosSembrados.RECEP);
@@ -122,20 +123,11 @@ class RecalculoEnBloqueIT {
     }
 
     private long consultas(String codigo) {
-        return ProyectosSembrados.consultas(fabrica, () -> recalcularSinLimpiar(codigo));
+        return ProyectosSembrados.consultas(fabrica, () -> recalcular(codigo));
     }
 
     private void recalcular(String codigo) {
-        estadisticas().clear();
-        recalcularSinLimpiar(codigo);
-    }
-
-    private void recalcularSinLimpiar(String codigo) {
         long proyecto = base.version(codigo, 1).proyectoId();
         QuarkusTransaction.requiringNew().run(() -> recalculo.recalcularHmProyecto(proyecto));
-    }
-
-    private org.hibernate.stat.Statistics estadisticas() {
-        return fabrica.unwrap(SessionFactory.class).getStatistics();
     }
 }
