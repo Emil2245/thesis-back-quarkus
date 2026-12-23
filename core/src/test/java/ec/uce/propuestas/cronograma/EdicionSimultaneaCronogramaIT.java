@@ -115,6 +115,24 @@ class EdicionSimultaneaCronogramaIT {
         assertRepartoEnElPrimerPeriodo(pesoAntes);
     }
 
+    /** La copia espera a la edición que ya tenía la versión y se la lleva completa. */
+    @Test
+    void copiar_una_version_espera_a_quien_la_esta_editando() throws Exception {
+        String copia;
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "presupuesto", obra.presupuestoId)) {
+            cola.encolar(this::repartirEnElPrimerPeriodo);
+            cola.encolar(() -> obra.req()
+                    .body(Map.of("origenId", obra.presupuestoId))
+                    .post("/api/v1/proyectos/" + obra.proyectoId + "/presupuestos"));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas);
+            copia = respuestas.get(1).jsonPath().getString("presupuestoId");
+        }
+        JsonPath leido = leerCronograma(copia);
+        assertEquals(Set.of("1"), reparto(leido).keySet(), "la copia salió sin la edición");
+        assertEquals(reparto(leerCronograma(obra.presupuestoId)), reparto(leido));
+    }
+
     /** Las versiones se bloquean por id aunque sus APU se hayan creado en otro orden. */
     @Test
     void un_recalculo_de_varias_versiones_las_bloquea_por_id() throws Exception {

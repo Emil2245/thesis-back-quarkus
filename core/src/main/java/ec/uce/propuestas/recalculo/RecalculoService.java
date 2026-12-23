@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
  *       grano fino (capítulo, rubro) se sirve recorriendo el árbol por
  *       alcance de versión completa.</li>
  *   <li>{@link Alcance.Apu}: APU individual → reusa
- *       {@code ApuCalculoService.recalcular(apu)} (write-through APU) y, si
+ *       {@code ApuCalculoService.recalcularTodos} (write-through APU) y, si
  *       está vinculado a un rubro, consolida la versión completa. Así la
  *       frontera APU→Rubro permanece exclusivamente en
  *       {@code Motor.consolidar}; no se replica {@code setScale} ni se
@@ -145,6 +145,14 @@ public class RecalculoService {
             case Alcance.Apu a -> recalcularApu(a.apuId());
             case Alcance.Insumo i -> recalcularInsumo(i.insumoId());
         }
+    }
+
+    /** Todos los APU de una versión, tengan rubro o no, y después sus totales. */
+    @Transactional
+    public void recalcularVersionCompleta(Long presupuestoId) {
+        apuCalculoService.recalcularTodos(
+                apuRepository.find("presupuestoId", presupuestoId).list());
+        consolidarVersionYPropagar(presupuestoId);
     }
 
     private void recalcularApu(Long apuId) {
