@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import ec.uce.propuestas.motor.ReglaRedondeo;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
@@ -123,7 +124,8 @@ public class SnapshotProyectoMapper {
             Boolean mostrarNombreProyectoHeader,
             Boolean enumerarApus,
             String mensajeFooter,
-            String modoCodigoRubro) {}
+            String modoCodigoRubro,
+            ReglaRedondeo reglaRedondeo) {}
 
     /**
      * Sub-bloque {@code titulos} — defaults en N04 §ESP. Conservado por
@@ -270,7 +272,40 @@ public class SnapshotProyectoMapper {
         if (p.enumerarApus() != null) n.put("enumerarApus", p.enumerarApus());
         if (p.mensajeFooter() != null) n.put("mensajeFooter", p.mensajeFooter());
         if (p.modoCodigoRubro() != null) n.put("modoCodigoRubro", p.modoCodigoRubro());
+        if (p.reglaRedondeo() != null) n.set("reglaRedondeo", writeReglaRedondeo(p.reglaRedondeo()));
         return n;
+    }
+
+    private ObjectNode writeReglaRedondeo(ReglaRedondeo r) {
+        return JsonNodeFactory.instance
+                .objectNode()
+                .put("costoHora", r.costoHora())
+                .put("costoFila", r.costoFila())
+                .put("subtotales", r.subtotales())
+                .put("costoDirecto", r.costoDirecto())
+                .put("costoIndirecto", r.costoIndirecto())
+                .put("precioUnitario", r.precioUnitario())
+                .put("renglon", r.renglon())
+                .put("empates", r.empates().name());
+    }
+
+    /** Plantillas anteriores al plan 048 no traen la regla: {@code null} = regla por defecto. */
+    private ReglaRedondeo leerReglaRedondeo(JsonNode parametros) {
+        JsonNode r = parametros.get("reglaRedondeo");
+        if (r == null || r.isNull()) return null;
+        return new ReglaRedondeo(
+                enteroOrNull(r, "costoHora"),
+                enteroOrNull(r, "costoFila"),
+                enteroOrNull(r, "subtotales"),
+                enteroOrNull(r, "costoDirecto"),
+                enteroOrNull(r, "costoIndirecto"),
+                enteroOrNull(r, "precioUnitario"),
+                enteroOrNull(r, "renglon"),
+                java.math.RoundingMode.valueOf(r.path("empates").asText("HALF_UP")));
+    }
+
+    private static Integer enteroOrNull(JsonNode n, String field) {
+        return n.hasNonNull(field) ? n.get(field).intValue() : null;
     }
 
     private ObjectNode writeTitulos(SnapshotTitulos t) {
@@ -436,7 +471,8 @@ public class SnapshotProyectoMapper {
                 boolOrNull(n, "mostrarNombreProyectoHeader"),
                 boolOrNull(n, "enumerarApus"),
                 textOrNull(n, "mensajeFooter"),
-                textOrNull(n, "modoCodigoRubro"));
+                textOrNull(n, "modoCodigoRubro"),
+                leerReglaRedondeo(n));
     }
 
     private SnapshotTitulos leerTitulos(JsonNode root) {

@@ -31,6 +31,8 @@ import ec.uce.propuestas.proyecto.mapper.ProyectoMapper;
 import ec.uce.propuestas.proyecto.repository.ParametrosProyectoRepository;
 import ec.uce.propuestas.proyecto.repository.ParametrosSistemaRepository;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
+import ec.uce.propuestas.recalculo.Alcance;
+import ec.uce.propuestas.recalculo.RecalculoService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -114,6 +116,9 @@ public class PlantillaProyectoService {
 
     @Inject
     ApuCalculoService apuCalculoService;
+
+    @Inject
+    RecalculoService recalculoService;
 
     @Inject
     ResolverInsumoPlantillaService resolverInsumoPlantilla;
@@ -289,7 +294,8 @@ public class PlantillaProyectoService {
                         params.mostrarNombreProyectoHeader,
                         params.enumerarApus,
                         params.mensajeFooter,
-                        params.modoCodigoRubro == null ? null : params.modoCodigoRubro.name());
+                        params.modoCodigoRubro == null ? null : params.modoCodigoRubro.name(),
+                        params.reglaRedondeo());
 
         // Títulos ET legacy — la cabecera canónica ya los lleva; este bloque
         // se conserva por compatibilidad con snapshots previos (Plan 06 §1).
@@ -542,6 +548,8 @@ public class PlantillaProyectoService {
         for (Apu apu : apuCreadosEnTransaccion(nuevo.id)) {
             apuCalculoService.recalcular(apu);
         }
+        // El precio del rubro sale del mismo cálculo que el del APU, también en un proyecto recién creado.
+        recalculoService.recalcular(new Alcance.Version(presupuesto.id));
 
         // 7) Asegurar que el response se construye con el proyecto persistido.
         ProyectoResponse resp = ProyectoMapper.toResponse(nuevo);
@@ -606,6 +614,9 @@ public class PlantillaProyectoService {
                 p.modoCodigoRubro =
                         ModoCodigoRubro.valueOf(snapParams.modoCodigoRubro().toUpperCase());
             }
+        }
+        if (snapParams != null && snapParams.reglaRedondeo() != null) {
+            p.aplicarReglaRedondeo(snapParams.reglaRedondeo());
         }
         parametrosProyectoRepository.persist(p);
     }

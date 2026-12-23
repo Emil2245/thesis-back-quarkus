@@ -73,7 +73,8 @@ class SnapshotProyectoMapperTest {
                         false,
                         false,
                         "Este precio no incluye IVA",
-                        "AUTOGENERADO"),
+                        "AUTOGENERADO",
+                        null),
                 new SnapshotProyectoMapper.SnapshotTitulos("ESPECIFICACIONES TÉCNICAS", "BORRADOR-ET"),
                 List.of(raiz));
 
@@ -152,6 +153,7 @@ class SnapshotProyectoMapperTest {
                         null,
                         new BigDecimal("0.1500"),
                         "USD",
+                        null,
                         null,
                         null,
                         null,
