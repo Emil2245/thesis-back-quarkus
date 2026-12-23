@@ -1,6 +1,6 @@
 # 04 — Seed de escenarios reales (`V004__seed_escenarios.sql`)
 
-- **Estado:** implementado y verificado (2026-08-02); el seed vive en `V004__seed_escenarios.sql` y sus complementos `V014`–`V020`.
+- **Estado:** implementado y verificado (2026-08-02); el seed vive en `V004__seed_escenarios.sql` y sus complementos `V014`–`V020`. Los dos proyectos de la UPEC (V035 y V036) están en §9.
 - **Propósito:** demos con datos realistas, pruebas manuales en Bruno y desarrollo de los módulos APU/presupuesto/cronograma.
 - **Source of truth:** `thesis-docs/plan/quality/04-poblamiento-bd.md`,
   `thesis-docs/plan/architecture/06-database-schema.md`,
@@ -334,6 +334,24 @@ Tras V020, las primeras seis actividades no presentan desviación y las últimas
 seis siguen a medio peso. El preflight real permanece **bloqueado** para XLSX,
 PDF y MSPDI. **Una persona debe terminar la programación antes de exportar**;
 corregir unidades no autoriza completar períodos ausentes automáticamente.
+
+## 9. Proyectos de la UPEC (V035 y V036)
+
+Desde el 2026-12-23 una base nueva trae cinco proyectos: los tres de V004 y dos casos adjudicados de la
+UPEC, ambos de John y `FINALIZADO`. Decisiones, medidas y forma de regenerarlos en
+[`plans/052`](../plans/052-proyectos-upec-precargados.md).
+
+| Tabla | `LICO-UPEC-2026-004` (V035) | `RE-CEP-UPEC-2025-014` (V036) |
+|---|---|---|
+| `presupuesto` | v1 referencia, vigente: 603591.86; v2 oferta adjudicada: 567376.32 | v1: 3299999.905614 |
+| `insumo` | 26 | 611 |
+| `capitulo` | 1 por versión | 130 |
+| `apu`, `rubro` y `actividad` | 11 de cada una por versión | 818 de cada una |
+| `apu_seccion` / `apu_detalle` | 44 / 65 por versión | 3272 / 5672 |
+| `cronograma` | 4 meses por versión, revisado | 12 meses, revisado |
+| Regla de redondeo | fila a 2, precio a 5, renglón a 2, `HALF_UP` | fila a 4; costo directo, indirecto y precio a 2; `HALF_EVEN` |
+
+No llevan `firmante` ni `log_actividad`. Los conteos de las secciones anteriores no los incluyen.
 
 ## Escape hatches
 
