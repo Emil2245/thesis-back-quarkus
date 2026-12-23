@@ -19,7 +19,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`045-limite-intentos-inicio-sesion.md`](045-limite-intentos-inicio-sesion.md) | **HECHO** (2026-12-19): 5 fallos en 15 min bloquean el correo 15 min (429 `demasiados-intentos`). |
 | [`046-redondeo-oficial.md`](046-redondeo-oficial.md) | **HECHO en rama local** (2026-12-22): costos a 2 decimales, % de herramienta menor por APU, datos publicados de Tulcán y recálculo único. |
 | [`047-cronograma-oficial.md`](047-cronograma-oficial.md) | **HECHO** (2026-12-22): pesos y avances con 8 decimales, cronograma publicado de Tulcán (6 meses) e importes por período en los documentos. |
-| [`048-redondeo-configurable.md`](048-redondeo-configurable.md) | **HECHO en rama local** (2026-12-22): cada proyecto elige con cuántos decimales se calcula cada paso y qué hacer con los empates; seis perfiles con nombre. |
+| [`048-redondeo-configurable.md`](048-redondeo-configurable.md) | **HECHO en rama local** (2026-12-22): cada proyecto elige con cuántos decimales se calcula cada paso y qué hacer con los empates; seis perfiles con nombre. Comparado con diez documentos publicados. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 

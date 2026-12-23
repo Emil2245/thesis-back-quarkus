@@ -135,6 +135,9 @@ no cambia (`common/ReglaPrecio`).
 
 **Baseline del motor:** todo en verde y 1 omitido (GM-24 `@Disabled`, fixture EMELNORTE
 upstream). Desde el plan 046 no hay rojos aceptados: un GM en rojo es un error.
+`ComparacionPublicadosTest` compara el motor con otros diez documentos publicados. Los APU que no
+coinciden están en su `esperado.json`; falla si la lista cambia, a peor o a mejor. No editar ese
+archivo para que cuadre.
 
 **Módulos construidos sobre el motor** (detalle por plan en el historial git y en
 `plans/README.md`; los conteos de tests se miden, no se citan aquí):

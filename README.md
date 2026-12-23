@@ -74,6 +74,7 @@ scripts/gen-jwt-keys.sh core/.secrets/jwt
 ./gradlew build -x test
 
 # Focused suites
+./gradlew :core:test --tests '*ComparacionPublicadosTest'   # motor frente a diez documentos publicados (plans/048)
 ./gradlew :core:test
 ./gradlew :documentos:test
 ./gradlew test

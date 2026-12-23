@@ -47,8 +47,33 @@ impresión siguen con `HALF_UP`.
 | `ESCALONADO_4_3_2` | — | — | 4 | 3 | 3 | 2 | — | Daule 2025-01 y 2025-02 |
 | `PRECIO_A_5` | — | 2 | — | — | — | 5 | — | UPEC pequeño, 11 de 11 |
 
-Las cifras salen de los programas del estudio. Repetirlas con el motor real es la etapa 3 del plan
-general y queda fuera de este.
+Las cifras de la tabla salen de los programas del estudio.
+
+### Comparación con el motor real
+
+`ComparacionPublicadosTest` (2026-12-22, sin base de datos) calcula con `Motor.calcularApu` y
+`Motor.consolidar` diez documentos publicados, cada uno con su perfil y su modo de empate. Datos:
+`core/src/test/resources/motor/comparacion-redondeo/`, copia de
+`thesis-docs/plan/domain/_artifacts/comparacion-redondeo-2026-12/` (allí se explica cada exclusión y
+cada fallo). El motor da lo mismo que el programa independiente en los diez.
+
+| Caso | Perfil | Empates | Aciertos | Total calculado |
+|---|---|---|---|---|
+| `daule-2025-01` | `ESCALONADO_4_3_2` | arriba | 522 de 522 | 8 825 554.860514 |
+| `daule-2025-02` | `ESCALONADO_4_3_2` | arriba | 955 de 955 | 24 492 074.451 |
+| `daule-2025-03` | `SOLO_PRECIO_FINAL` | arriba | 1053 de 1053 | 13 318 245.43714 |
+| `quero` | `COSTO_HORA_Y_CADA_COSTO_A_2` | arriba | 439 de 439 | 3 278 142.66 |
+| `quininde-referencial` | `SOLO_PRECIO_FINAL` | arriba | 632 de 632 | sin presupuesto publicado |
+| `quininde-oferta` | `CADA_COSTO_A_2` | al par | 551 de 563 | 4 695 114.1604 |
+| `epmmop-atucucho` | `FILAS_A_4` | arriba | 27 de 27 | 1 111 217.21 |
+| `upec-pequeno-referencia` | `PRECIO_A_5` | arriba | 10 de 11 | 603 591.886564 |
+| `upec-pequeno-oferta` | `PRECIO_A_5` | arriba | 10 de 11 | 567 376.320677 |
+| `upec-grande` | `FILAS_A_4` | al par | 814 de 814 | 3 299 999.905614 |
+
+En `upec-pequeno-*` falla el APU 1: el original publica 1.45 donde la cuenta da 1.455. De ahí que la
+tabla de arriba diga 11 de 11: el estudio partía de las filas ya publicadas. En `quininde-oferta`
+fallan 12 empates que el original subió. La prueba fija la lista exacta de fallos y el precio
+calculado de cada uno: avisa si aparece otro y también si uno desaparece.
 
 ## Cambios
 
@@ -93,6 +118,7 @@ frontend se despliega antes que el backend o a la vez. Core y Documentos se desp
 
 - `./gradlew :core:test --tests 'ec.uce.propuestas.motor.*'` sin fallos y sin tocar valores esperados:
   309 de 309 APU de Tulcán y 395 115.32.
+- `ComparacionPublicadosTest`: los diez documentos de arriba, con sus fallos conocidos.
 - `ReglaRedondeoTest`: cada punto por separado y cada perfil con su cuenta a mano.
 - `ReglaRedondeoProyectoIT`: la regla por la API, con recálculo, precio a 5 decimales de principio a
   fin y 0.127998 de ida y vuelta.
