@@ -121,7 +121,7 @@ class CopiaDeVersionIT {
     void la_copia_recalcula_los_importes_viejos_del_origen() {
         Version origen = base.version(ProyectosSembrados.LICO, 1);
         QuarkusTransaction.requiringNew().run(() -> recalculo.recalcularHmProyecto(origen.proyectoId()));
-        List<String> correcto = contenido(origen.id());
+        List<String> correcto = base.contenidoDeVersion(origen.id());
         base.ejecutar("UPDATE apu SET costo_directo = 1, costo_indirecto = 1, costo_total = 1, precio_unitario = 1");
         base.ejecutar("UPDATE apu_seccion SET subtotal = 1");
         base.ejecutar("UPDATE apu_detalle SET costo = 1");
@@ -129,7 +129,7 @@ class CopiaDeVersionIT {
         base.ejecutar("UPDATE apu_detalle SET costo_hora = 1 WHERE costo_hora <> 0");
         base.ejecutar("UPDATE rubro SET precio_unitario = 1, precio_total = 1");
 
-        assertEquals(correcto, contenido(copiar(origen)));
+        assertEquals(correcto, base.contenidoDeVersion(copiar(origen)));
     }
 
     /** Con el origen ya recalculado, como lo deja la aplicación al arrancar; si no, la copia corrige importes. */

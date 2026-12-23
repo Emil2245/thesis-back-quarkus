@@ -39,6 +39,9 @@ python3 scripts/genera_semilla_proyecto.py LICO-UPEC-2026-004 2 $C --psql "$Q" >
 python3 scripts/genera_semilla_proyecto.py RE-CEP-UPEC-2025-014 3 $C --psql "$Q" > semillas/03-re-cep-upec-2025-014.sql
 ```
 
+En `01-cmt-2023.sql` se corrigieron a mano el nombre y el segundo título que V004 trae mal («Cetro…» y
+«ESTANCIA-ACADEMICA»). Una base ya cargada con estas semillas los conserva corregidos.
+
 Solo lee, y repite byte a byte la misma salida. Se detiene si el proyecto tiene firmantes; `--sin-firmantes` los
 omite.
 

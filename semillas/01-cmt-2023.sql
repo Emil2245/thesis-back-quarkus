@@ -31,7 +31,7 @@ END IF;
 
 INSERT INTO proyecto (public_id, usuario_id, estado, disponible_para_copiar, nombre_proyecto, codigo, descripcion, anio, fecha_inicio, plazo_ejecucion, plazo_unidad, direccion_institucional, subdireccion_institucional, titulo_et_1, titulo_et_2)
 SELECT pg_temp.semilla_id(1, 1), _cuenta.id, 'FINALIZADO', TRUE,
-  'Cetro Médico Tulcán', 'CMT-2023', 'Construcción del Centro Médico Tulcán', 2023, '2023-02-06'::date, 6, 'MES', 'IESS', 'Dirección Provincial Carchi', 'ESPECIFICACIONES TÉCNICAS', 'ESTANCIA-ACADEMICA';
+  'Centro Médico Tulcán', 'CMT-2023', 'Construcción del Centro Médico Tulcán', 2023, '2023-02-06'::date, 6, 'MES', 'IESS', 'Dirección Provincial Carchi', 'ESPECIFICACIONES TÉCNICAS', 'CENTRO MÉDICO TULCÁN';
 
 INSERT INTO parametros_proyecto (proyecto_id, porcentaje_herramienta_menor, porcentaje_indirecto, iva, moneda, mostrar_secciones_vacias, sufijos_seccion_activos, mostrar_subtotales_seccion, mostrar_subtotales_pie, mostrar_nombre_proyecto_header, enumerar_apus, mensaje_footer, modo_codigo_rubro, ci_individual_habilitado, redondeo_costo_hora, redondeo_costo_fila, redondeo_subtotales, redondeo_costo_directo, redondeo_costo_indirecto, redondeo_precio_unitario, redondeo_renglon, redondeo_empates)
 SELECT id, 0.05, 0.18, 0.15, 'USD', TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, 'Este precio no incluye IVA', 'AUTOGENERADO', TRUE, NULL, 2, NULL, NULL, 2, 2, NULL, 'HALF_UP'
