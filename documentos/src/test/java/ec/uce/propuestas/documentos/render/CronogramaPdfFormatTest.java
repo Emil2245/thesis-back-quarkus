@@ -70,7 +70,7 @@ class CronogramaPdfFormatTest {
             assertTrue(text.contains("CRONOGRAMA VALORADO DE TRABAJOS"));
             assertTrue(text.contains("PARCIAL"));
             assertTrue(text.contains("ACUMULADO"));
-            assertTrue(text.contains("MONTO"));
+            assertTrue(text.contains("INVERSIÓN SEMANAL"));
             assertTrue(text.contains("Sistema APU"));
             assertTrue(text.contains("Proyecto Demo"));
         }
@@ -174,6 +174,8 @@ class CronogramaPdfFormatTest {
             assertFalse(text.contains("1568.308000"));
             assertFalse(Pattern.compile("\\d+\\.\\d{6}\\b").matcher(text).find(), text);
             assertTrue(text.contains("75.1234"));
+            assertTrue(text.contains("1839.32"), text);
+            assertTrue(text.contains("66.56 %"), text);
             assertTrue(text.contains("Cap. 1"));
             assertTrue(text.contains("Obras preliminares"));
             assertTrue(text.contains("Institución: IESS · Dirección Provincial Carchi"));
@@ -280,20 +282,27 @@ class CronogramaPdfFormatTest {
                     var values = new StringBuilder();
                     for (var row : rows) {
                         String pct = row.percentByPeriod().get(period - 1);
-                        if (pct != null) values.append(pct);
+                        if (pct == null) continue;
+                        int current = period;
+                        row.amountByPeriod().stream()
+                                .filter(a -> a.period() == current)
+                                .forEach(a ->
+                                        values.append(new BigDecimal(a.value()).setScale(2, RoundingMode.HALF_UP)));
+                        // Parte del rubro: puntos del proyecto sobre el peso del rubro, que es 2.
+                        values.append(new BigDecimal(pct)
+                                        .multiply(new BigDecimal(50))
+                                        .setScale(2, RoundingMode.HALF_UP))
+                                .append('%');
                     }
-                    for (int series = 0; series < 4; series++) {
-                        var value = new BigDecimal(expected.get(series).get(period - 1));
-                        values.append(
-                                series < 2
-                                        ? value.toPlainString()
-                                        : value.setScale(2, RoundingMode.HALF_UP)
-                                                .toPlainString());
-                    }
+                    for (int series : new int[] {2, 0, 3, 1})
+                        values.append(new BigDecimal(expected.get(series).get(period - 1))
+                                .setScale(2, RoundingMode.HALF_UP)
+                                .toPlainString());
                     assertEquals(values.toString(), column.replace("Semana" + period, ""), paper + " column " + period);
                 }
                 String labels = column(doc, 0);
-                for (String label : List.of("%PARCIAL", "%ACUMULADO", "MONTOPARCIAL", "MONTOACUMULADO"))
+                for (String label :
+                        List.of("INVERSIÓNSEMANAL", "AVANCEPARCIALEN%", "INVERSIÓNACUMULADA", "AVANCEACUMULADOEN%"))
                     assertTrue(labels.contains(label), paper + " missing summary " + label);
             }
         }

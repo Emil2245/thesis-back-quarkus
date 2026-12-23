@@ -89,6 +89,39 @@ class CentroMedicoTulcanScheduleIT {
                 "non-CMT activity distributions must remain unchanged");
     }
 
+    @Test
+    void v031_solo_reemplaza_el_cronograma_que_nadie_reprogramo() throws Exception {
+        String meses = "SELECT cr.numero_periodos || '|' || pr.plazo_ejecucion FROM cronograma cr "
+                + "JOIN presupuesto p ON p.id = cr.presupuesto_id JOIN proyecto pr ON pr.id = p.proyecto_id "
+                + "WHERE pr.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = 1";
+        rebuild();
+        migrate("30");
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE actividad SET avance_por_periodo = jsonb_build_object('2', peso_ponderado::text) "
+                    + "WHERE id = (SELECT min(a.id) FROM actividad a " + cmtActivityScope() + ")");
+        }
+        migrate("31");
+        assertEquals("12|12", queryString(meses), "un rubro movido protege el cronograma entero");
+
+        rebuild();
+        migrate("31");
+        assertEquals("6|6", queryString(meses));
+        assertEquals(
+                0,
+                queryLong("SELECT count(*) FROM actividad a " + cmtActivityScope() + " AND a.peso_ponderado <> "
+                        + "(SELECT sum(value::numeric) FROM jsonb_each_text(a.avance_por_periodo))"));
+    }
+
+    private void migrate(String target) {
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/migration")
+                .target(target)
+                .load()
+                .migrate();
+    }
+
     private void rebuild() {
         Flyway.configure()
                 .dataSource(dataSource)

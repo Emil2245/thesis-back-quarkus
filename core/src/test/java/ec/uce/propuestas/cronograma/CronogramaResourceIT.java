@@ -292,7 +292,7 @@ class CronogramaResourceIT {
     /**
      * TC-P33-01 — alta con rubros {@code [1,1,4]}: 201, un cronograma, tres
      * actividades, mapas con distribución uniforme (Plan 021), identidades UUIDv7 y cierre residual del
-     * peso a {@code 100.0000} (bases 100.0001 → residual −1 al mayor precio).
+     * peso a {@code 100.00000000} (bases 100.00000001 → residual −1 al mayor precio).
      */
     @Test
     void TC_P33_01_alta_con_rubros_autoimporta_una_actividad_por_rubro() throws Exception {
@@ -316,7 +316,7 @@ class CronogramaResourceIT {
                 .body("totalGeneralRevisado", equalTo("6.000000"))
                 .body("fechaRevision", matchesPattern("^\\d{4}-\\d{2}-\\d{2}T.*Z$"))
                 .body("desactualizado", equalTo(false))
-                .body("avanceFinal", equalTo("100.0000"))
+                .body("avanceFinal", equalTo("100.00000000"))
                 .body("avancePorPeriodo", hasSize(12))
                 .body("avanceAcumulado", hasSize(12))
                 .body("estadoDistribucion", equalTo("COMPLETO"))
@@ -324,11 +324,11 @@ class CronogramaResourceIT {
                 .body("actividades.rubroId", contains(rubros.get(0), rubros.get(1), rubros.get(2)))
                 .body("actividades.item", contains("1.1", "1.2", "1.3"))
                 .body("actividades.precioTotal", contains("1.000000", "1.000000", "4.000000"))
-                .body("actividades.pesoPonderado", contains("16.6667", "16.6667", "66.6666"))
+                .body("actividades.pesoPonderado", contains("16.66666667", "16.66666667", "66.66666666"))
                 .body("actividades[0].id", matchesPattern(UUID_V7))
                 .body("actividades[0].avancePorPeriodo.size()", equalTo(12))
                 .body("actividades[0].segmentos", hasSize(1))
-                .body("actividades[0].desviacion", equalTo("0.0000"));
+                .body("actividades[0].desviacion", equalTo("0.00000000"));
 
         assertEquals(1, contarCronogramas(presupuestoId), "exactamente un cronograma");
         assertEquals(3, contarActividades(presupuestoId), "n rubros = n actividades");
@@ -355,7 +355,7 @@ class CronogramaResourceIT {
         assertEquals(0, contarActividades(presupuestoId));
     }
 
-    /** TC-P33-10 — total cero: pesos {@code 0.0000} y estado {@code BORRADOR}. */
+    /** TC-P33-10 — total cero: pesos {@code 0.00000000} y estado {@code BORRADOR}. */
     @Test
     void TC_P33_10_total_cero_conserva_pesos_cero() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "p28-cero@ex.com");
@@ -371,7 +371,7 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(201)
                 .body("totalGeneral", equalTo("0.000000"))
-                .body("actividades.pesoPonderado", contains("0.0000", "0.0000"))
+                .body("actividades.pesoPonderado", contains("0.00000000", "0.00000000"))
                 .body("estadoDistribucion", equalTo("BORRADOR"));
     }
 
@@ -474,32 +474,32 @@ class CronogramaResourceIT {
 
         // Mapa no consecutivo sembrado en desorden: la lectura lo devuelve por
         // orden numérico y no rellena la clave "2".
-        sembrarAvance(actividadId, "{\"4\":\"1.2500\",\"3\":\"0.0000\",\"1\":\"2.5000\"}");
+        sembrarAvance(actividadId, "{\"4\":\"1.25000000\",\"3\":\"0.00000000\",\"1\":\"2.50000000\"}");
 
         String cuerpo = given().header("Authorization", "Bearer " + token)
                 .when()
                 .get("/api/v1/presupuestos/" + presupuestoId + "/cronograma")
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.1", equalTo("2.5000"))
-                .body("actividades[0].avancePorPeriodo.3", equalTo("0.0000"))
-                .body("actividades[0].avancePorPeriodo.4", equalTo("1.2500"))
+                .body("actividades[0].avancePorPeriodo.1", equalTo("2.50000000"))
+                .body("actividades[0].avancePorPeriodo.3", equalTo("0.00000000"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("1.25000000"))
                 .body("actividades[0].segmentos[0].inicio", equalTo(1))
                 .body("actividades[0].segmentos[0].fin", equalTo(1))
                 .body("actividades[0].segmentos[1].inicio", equalTo(3))
                 .body("actividades[0].segmentos[1].fin", equalTo(4))
-                .body("actividades[0].desviacion", equalTo("96.2500"))
+                .body("actividades[0].desviacion", equalTo("96.25000000"))
                 .body("avancePorPeriodo", hasSize(12))
-                .body("avancePorPeriodo[0]", equalTo("2.5000"))
-                .body("avancePorPeriodo[1]", equalTo("0.0000"))
-                .body("avancePorPeriodo[2]", equalTo("0.0000"))
-                .body("avancePorPeriodo[3]", equalTo("1.2500"))
-                .body("avanceAcumulado[3]", equalTo("3.7500"))
-                .body("avanceFinal", equalTo("3.7500"))
+                .body("avancePorPeriodo[0]", equalTo("2.50000000"))
+                .body("avancePorPeriodo[1]", equalTo("0.00000000"))
+                .body("avancePorPeriodo[2]", equalTo("0.00000000"))
+                .body("avancePorPeriodo[3]", equalTo("1.25000000"))
+                .body("avanceAcumulado[3]", equalTo("3.75000000"))
+                .body("avanceFinal", equalTo("3.75000000"))
                 .extract()
                 .asString();
         assertTrue(
-                cuerpo.indexOf("\"1\":\"2.5000\"") < cuerpo.indexOf("\"3\":\"0.0000\""),
+                cuerpo.indexOf("\"1\":\"2.50000000\"") < cuerpo.indexOf("\"3\":\"0.00000000\""),
                 "el mapa se serializa por orden numérico: " + cuerpo);
         assertTrue(!cuerpo.contains("\"2\":"), "no se rellenan claves ausentes");
 
@@ -596,7 +596,7 @@ class CronogramaResourceIT {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("unidadTiempo", "SEMANA");
         body.put("numeroPeriodos", 4);
-        body.put("actividades", List.of(Map.of("rubroId", UUID_INEXISTENTE_V7, "pesoPonderado", "50.0000")));
+        body.put("actividades", List.of(Map.of("rubroId", UUID_INEXISTENTE_V7, "pesoPonderado", "50.00000000")));
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -825,7 +825,7 @@ class CronogramaResourceIT {
         sembrarRubros(presupuestoId, "1.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 8);
         String actividadId = actividadDeCronograma(token, presupuestoId);
-        sembrarAvance(actividadId, "{\"1\":\"10.0000\",\"3\":\"5.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"10.00000000\",\"3\":\"5.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -835,8 +835,8 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("numeroPeriodos", equalTo(20))
-                .body("actividades[0].avancePorPeriodo.1", equalTo("10.0000"))
-                .body("actividades[0].avancePorPeriodo.3", equalTo("5.0000"))
+                .body("actividades[0].avancePorPeriodo.1", equalTo("10.00000000"))
+                .body("actividades[0].avancePorPeriodo.3", equalTo("5.00000000"))
                 .body("actividades[0].avancePorPeriodo.size()", equalTo(2));
     }
 
@@ -859,7 +859,7 @@ class CronogramaResourceIT {
         sembrarRubros(presupuestoId, "1.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 12);
         String actividadId = actividadDeCronograma(token, presupuestoId);
-        sembrarAvance(actividadId, "{\"1\":\"10.0000\",\"5\":\"5.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"10.00000000\",\"5\":\"5.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -869,8 +869,8 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("numeroPeriodos", equalTo(8))
-                .body("actividades[0].avancePorPeriodo.1", equalTo("10.0000"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("5.0000"));
+                .body("actividades[0].avancePorPeriodo.1", equalTo("10.00000000"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("5.00000000"));
 
         assertEquals(8, periodosPersistidos(cronogramaId));
     }
@@ -894,8 +894,8 @@ class CronogramaResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades.id");
-        sembrarAvance(actividades.get(0), "{\"1\":\"1.0000\",\"9\":\"2.0000\",\"12\":\"3.0000\"}");
-        sembrarAvance(actividades.get(1), "{\"10\":\"4.0000\"}");
+        sembrarAvance(actividades.get(0), "{\"1\":\"1.00000000\",\"9\":\"2.00000000\",\"12\":\"3.00000000\"}");
+        sembrarAvance(actividades.get(1), "{\"10\":\"4.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -908,7 +908,7 @@ class CronogramaResourceIT {
                 .body("perdidas", hasSize(3))
                 .body("perdidas.actividadId", contains(actividades.get(0), actividades.get(0), actividades.get(1)))
                 .body("perdidas.periodo", contains(9, 12, 10))
-                .body("perdidas.valor", contains("2.0000", "3.0000", "4.0000"));
+                .body("perdidas.valor", contains("2.00000000", "3.00000000", "4.00000000"));
 
         // Sin mutación: períodos y mapas intactos.
         assertEquals(12, periodosPersistidos(cronogramaId));
@@ -922,7 +922,7 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("numeroPeriodos", equalTo(8))
-                .body("actividades[0].avancePorPeriodo.1", equalTo("1.0000"))
+                .body("actividades[0].avancePorPeriodo.1", equalTo("1.00000000"))
                 .body("actividades[0].avancePorPeriodo.size()", equalTo(1))
                 .body("actividades[1].avancePorPeriodo.size()", equalTo(0));
 
@@ -938,7 +938,7 @@ class CronogramaResourceIT {
         sembrarRubros(presupuestoId, "1.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 10);
         String actividadId = actividadDeCronograma(token, presupuestoId);
-        sembrarAvance(actividadId, "{\"2\":\"7.0000\"}");
+        sembrarAvance(actividadId, "{\"2\":\"7.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -951,7 +951,7 @@ class CronogramaResourceIT {
                 .body("perdidas", hasSize(1))
                 .body("perdidas[0].actividadId", equalTo(actividadId))
                 .body("perdidas[0].periodo", equalTo(2))
-                .body("perdidas[0].valor", equalTo("7.0000"));
+                .body("perdidas[0].valor", equalTo("7.00000000"));
 
         assertEquals("SEMANA", unidadPersistida(cronogramaId));
 
@@ -963,7 +963,7 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("unidadTiempo", equalTo("MES"))
-                .body("actividades[0].avancePorPeriodo.2", equalTo("7.0000"));
+                .body("actividades[0].avancePorPeriodo.2", equalTo("7.00000000"));
 
         assertEquals("MES", unidadPersistida(cronogramaId));
     }
@@ -976,7 +976,7 @@ class CronogramaResourceIT {
         sembrarRubros(presupuestoId, "1.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 10);
         String actividadId = actividadDeCronograma(token, presupuestoId);
-        sembrarAvance(actividadId, "{\"1\":\"0.0000\",\"4\":\"2.0000\",\"9\":\"3.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"0.00000000\",\"4\":\"2.00000000\",\"9\":\"3.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -987,7 +987,7 @@ class CronogramaResourceIT {
                 .statusCode(409)
                 .body("perdidas", hasSize(3))
                 .body("perdidas.periodo", contains(1, 4, 9))
-                .body("perdidas.valor", contains("0.0000", "2.0000", "3.0000"));
+                .body("perdidas.valor", contains("0.00000000", "2.00000000", "3.00000000"));
     }
 
     @Test
@@ -998,7 +998,7 @@ class CronogramaResourceIT {
         sembrarRubros(presupuestoId, "1.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 10);
         String actividadId = actividadDeCronograma(token, presupuestoId);
-        sembrarAvance(actividadId, "{\"2\":\"7.0000\"}");
+        sembrarAvance(actividadId, "{\"2\":\"7.00000000\"}");
 
         Long presupuestoInterno = internalId("presupuesto", presupuestoId);
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -1081,7 +1081,7 @@ class CronogramaResourceIT {
                 .then()
                 .extract()
                 .path("actividades.id");
-        sembrarAvance(actividadesOrigen.get(0), "{\"1\":\"5.0000\",\"4\":\"5.0000\"}");
+        sembrarAvance(actividadesOrigen.get(0), "{\"1\":\"5.00000000\",\"4\":\"5.00000000\"}");
 
         String copiaId = given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -1105,8 +1105,8 @@ class CronogramaResourceIT {
                 .body("numeroPeriodos", equalTo(10))
                 .body("actividades", hasSize(2))
                 // Plan 021: el recálculo de la copia re-escala el mapa al peso fresco (0 con APU sin detalles).
-                .body("actividades[0].avancePorPeriodo.1", equalTo("0.0000"))
-                .body("actividades[0].avancePorPeriodo.4", equalTo("0.0000"))
+                .body("actividades[0].avancePorPeriodo.1", equalTo("0.00000000"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("0.00000000"))
                 .extract()
                 .path("id");
         assertNotNull(cronogramaCopia);
@@ -1144,8 +1144,8 @@ class CronogramaResourceIT {
                 .then()
                 .extract()
                 .path("actividades.id");
-        sembrarAvance(actividades.get(0), "{\"1\":\"2.0000\"}");
-        sembrarAvance(actividades.get(1), "{\"7\":\"3.0000\",\"8\":\"1.0000\"}");
+        sembrarAvance(actividades.get(0), "{\"1\":\"2.00000000\"}");
+        sembrarAvance(actividades.get(1), "{\"7\":\"3.00000000\",\"8\":\"1.00000000\"}");
 
         String copiaId = given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)

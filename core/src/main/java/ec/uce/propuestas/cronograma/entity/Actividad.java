@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
  *   updatable=false}; los FK internos {@code cronogramaId} y
  *   {@code rubroId} permanecen {@code Long} (BIGINT).
  * * {@code pesoPonderado} y {@code avancePorPeriodo} se persisten con la
- *   escala del DDL: peso NUMERIC(7,4) y JSONB. Se conserva la forma
+ *   escala del DDL: peso NUMERIC(11,8) y JSONB. Se conserva la forma
  *   {@code String} para serialización (no se introduce {@code double} ni
  *   {@code float} en la ruta de persistencia).
  * * La BD impone la UNIQUE {@code (rubro_id)} (D-09 — 1 actividad por
@@ -43,12 +43,12 @@ public class Actividad extends PanacheEntityBase {
     @Column(name = "rubro_id", nullable = false, unique = true)
     public Long rubroId;
 
-    @Column(name = "peso_ponderado", nullable = false, precision = 7, scale = 4)
+    @Column(name = "peso_ponderado", nullable = false, precision = 11, scale = 8)
     public BigDecimal pesoPonderado = BigDecimal.ZERO;
 
     /**
      * Mapa JSONB persistido como {@code String}. La forma canónica usa
-     * claves string de enteros 1..n y valores decimales a escala 4.
+     * claves string de enteros 1..n y valores decimales a escala 8.
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "avance_por_periodo", nullable = false, columnDefinition = "jsonb")

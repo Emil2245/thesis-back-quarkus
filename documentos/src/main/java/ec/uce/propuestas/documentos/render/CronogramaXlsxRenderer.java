@@ -52,7 +52,7 @@ public final class CronogramaXlsxRenderer {
             CellStyle money = numeric(wb, text, p.moneyPrecision());
             CellStyle pct = numeric(wb, text, p.percentagePrecision());
             CellStyle summaryMoney = numeric(wb, summary, p.moneyPrecision());
-            CellStyle summaryPct = numeric(wb, summary, p.percentagePrecision());
+            CellStyle summaryPct = numeric(wb, summary, PieCronograma.DECIMALES_AVANCE);
             CellStyle chapterMoney = numeric(wb, chapter, p.moneyPrecision());
             int columns = 8 + p.periodCount();
             cell(sh.createRow(0), 0, "CRONOGRAMA VALORADO DE TRABAJOS", title);
@@ -103,17 +103,14 @@ public final class CronogramaXlsxRenderer {
                 number(row, 5, source.unitPrice(), money);
                 number(row, 6, source.totalPrice(), money);
                 number(row, 7, source.weight(), pct);
-                for (int j = 0; j < p.periodCount(); j++) {
-                    String value = source.percentByPeriod().get(j);
-                    if (value == null) cell(row, 8 + j, "", text);
-                    else number(row, 8 + j, value, pct);
-                }
+                for (int j = 0; j < p.periodCount(); j++) cell(row, 8 + j, "", text);
+                for (var amount : source.amountByPeriod()) number(row, 7 + amount.period(), amount.value(), money);
             }
             var totals = p.totals();
-            summary(sh, index++, "% PARCIAL", totals.partialPercentage(), summary, summaryPct);
-            summary(sh, index++, "% ACUMULADO", totals.accumulatedPercentage(), summary, summaryPct);
-            summary(sh, index++, "MONTO PARCIAL", totals.partialAmount(), summary, summaryMoney);
-            summary(sh, index, "MONTO ACUMULADO", totals.accumulatedAmount(), summary, summaryMoney);
+            summary(sh, index++, PieCronograma.inversion(p.timeUnit()), totals.partialAmount(), summary, summaryMoney);
+            summary(sh, index++, PieCronograma.AVANCE_PARCIAL, totals.partialPercentage(), summary, summaryPct);
+            summary(sh, index++, PieCronograma.INVERSION_ACUMULADA, totals.accumulatedAmount(), summary, summaryMoney);
+            summary(sh, index, PieCronograma.AVANCE_ACUMULADO, totals.accumulatedPercentage(), summary, summaryPct);
             for (int i = 0; i < columns; i++) sh.autoSizeColumn(i);
             wb.write(output);
             return output.toByteArray();

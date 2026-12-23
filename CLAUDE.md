@@ -55,7 +55,8 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
 - `NUMERIC(5,4)` — percentages (0.1800 = 18%)
 - `NUMERIC(12,6)` — quantities
 - `NUMERIC(10,6)` — rendimiento (h/unit)
-- `NUMERIC(7,4)` — peso_ponderado (%)
+- `NUMERIC(11,8)` — peso_ponderado (%); los avances del cronograma llevan también 8
+  decimales (`EscalaAvance`, [`plans/047`](plans/047-cronograma-oficial.md))
 - **Regla de redondeo del motor** ([`plans/046-redondeo-oficial.md`](plans/046-redondeo-oficial.md),
   2026-12-22; sustituye la del plan 014): el **costo de cada fila, la
   herramienta menor y el costo indirecto** se redondean a **2 decimales

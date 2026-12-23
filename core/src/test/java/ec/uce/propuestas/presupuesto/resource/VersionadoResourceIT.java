@@ -695,7 +695,7 @@ class VersionadoResourceIT {
         // Semántica preservada: configuración y contenido JSONB exacto, no solo
         // tamaño/forma del valor.
         assertTrue(
-                huellaOrigen.contains("actividad|100.0000:{\"1\": \"0.1250\", \"3\": \"0.3750\"}"),
+                huellaOrigen.contains("actividad|100.00000000:{\"1\": \"0.1250\", \"3\": \"0.3750\"}"),
                 "El origen conserva el mapa JSONB canónico completo");
         List<String> huellaNuevo = huellaCronogramaActividad(nuevoPresupuestoId);
         assertEquals(huellaOrigen, huellaNuevo, "Cronograma y JSONB de actividad idénticos al origen");

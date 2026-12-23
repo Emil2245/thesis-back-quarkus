@@ -120,7 +120,8 @@ class CronogramaXlsxFormatTest {
             assertTrue(sh.getRow(0).getCell(0).getStringCellValue().contains("CRONOGRAMA VALORADO DE TRABAJOS"));
             String text = text(sh);
             assertTrue(text.contains("Proyecto Demo"));
-            for (String label : List.of("% PARCIAL", "% ACUMULADO", "MONTO PARCIAL", "MONTO ACUMULADO"))
+            for (String label :
+                    List.of("INVERSIÓN SEMANAL", "AVANCE PARCIAL EN %", "INVERSIÓN ACUMULADA", "AVANCE ACUMULADO EN %"))
                 assertTrue(text.contains(label), label);
         }
     }
@@ -246,15 +247,19 @@ class CronogramaXlsxFormatTest {
                 for (int c : new int[] {4, 5, 6})
                     assertEquals(moneyFormat, row.getCell(c).getCellStyle().getDataFormatString(), "col " + c);
                 assertEquals("0.0000", row.getCell(7).getCellStyle().getDataFormatString());
-                assertEquals("0.0000", row.getCell(8).getCellStyle().getDataFormatString());
+                assertEquals(moneyFormat, row.getCell(8).getCellStyle().getDataFormatString());
                 assertEquals(1568.308, row.getCell(5).getNumericCellValue(), 1e-9);
                 int summary = 4 + 2 + 2;
-                assertEquals(
-                        "0.0000", sh.getRow(summary).getCell(8).getCellStyle().getDataFormatString());
-                assertEquals(
-                        moneyFormat,
-                        sh.getRow(summary + 2).getCell(8).getCellStyle().getDataFormatString());
-                assertEquals("MONTO PARCIAL", sh.getRow(summary + 2).getCell(0).getStringCellValue());
+                String[] labels = {
+                    "INVERSIÓN MENSUAL", "AVANCE PARCIAL EN %", "INVERSIÓN ACUMULADA", "AVANCE ACUMULADO EN %"
+                };
+                for (int i = 0; i < labels.length; i++) {
+                    var line = sh.getRow(summary + i);
+                    assertEquals(labels[i], line.getCell(0).getStringCellValue());
+                    assertEquals(
+                            i % 2 == 0 ? moneyFormat : "0.00",
+                            line.getCell(8).getCellStyle().getDataFormatString());
+                }
             }
         }
     }
@@ -275,16 +280,22 @@ class CronogramaXlsxFormatTest {
                         "Semana " + (period + 1),
                         sh.getRow(3).getCell(8 + period).getStringCellValue());
                 for (int r = 0; r < 50; r++) {
-                    String pct = rows.get(r).percentByPeriod().get(period);
+                    int column = period + 1;
+                    String amount = rows.get(r).amountByPeriod().stream()
+                            .filter(a -> a.period() == column)
+                            .map(a -> a.value())
+                            .findFirst()
+                            .orElse(null);
                     var cell = (XSSFCell) sh.getRow(4 + r).getCell(8 + period);
-                    if (pct == null) {
+                    if (amount == null) {
                         assertEquals("", cell.getStringCellValue(), "inactive period stays empty");
                     } else {
-                        assertEquals(0, new BigDecimal(pct).compareTo(new BigDecimal(cell.getRawValue())));
+                        assertEquals(0, new BigDecimal(amount).compareTo(new BigDecimal(cell.getRawValue())));
                     }
                 }
+                int[] line = {55, 57, 54, 56}; // % parcial, % acumulado, inversión, inversión acumulada
                 for (int series = 0; series < 4; series++) {
-                    var cell = (XSSFCell) sh.getRow(54 + series).getCell(8 + period);
+                    var cell = (XSSFCell) sh.getRow(line[series]).getCell(8 + period);
                     assertEquals(
                             0,
                             new BigDecimal(expected.get(series).get(period))

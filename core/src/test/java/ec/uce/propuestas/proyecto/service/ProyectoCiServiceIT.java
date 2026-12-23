@@ -435,7 +435,7 @@ class ProyectoCiServiceIT {
                         "SELECT total::text FROM presupuesto WHERE version=2 AND proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "100.0000",
+                "100.00000000",
                 value(
                         "SELECT a.peso_ponderado::text FROM actividad a JOIN cronograma c ON c.id=a.cronograma_id JOIN presupuesto p ON p.id=c.presupuesto_id WHERE p.version=2 AND p.proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));

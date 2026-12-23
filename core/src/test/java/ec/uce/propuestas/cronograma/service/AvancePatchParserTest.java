@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
  *   <li>Mapa con valores no decimales produce 400.</li>
  *   <li>Mapa con valor {@code null} produce 400.</li>
  *   <li>Mapa vacío ({@code {}}) se acepta.</li>
- *   <li>Mapa con claves con valor {@code "0.0000"} se acepta y conserva.</li>
+ *   <li>Mapa con claves con valor {@code "0.00000000"} se acepta y conserva.</li>
  *   <li>Periodos duplicados en DISTRIBUIR/MOVER/REDIMENSIONAR se rechazan.</li>
  *   <li>Enteros fuera de rango o negativos en bordes/posiciones se rechazan.</li>
  * </ul>
@@ -146,17 +146,17 @@ class AvancePatchParserTest {
     }
 
     @Test
-    void reemplazar_normaliza_claves_y_valores_a_escala_4() {
+    void reemplazar_normaliza_claves_y_valores_a_escala_8() {
         ActividadProgramarRequest oper = AvancePatchParser.parsear(
                 json("{\"operacion\":\"REEMPLAZAR_AVANCES\","
                         + "\"avancePorPeriodo\":{\"1\":\"1.2345\",\"3\":\"0.0000\",\"5\":\"4\"}}"),
                 10);
         Reemplazar r = (Reemplazar) oper;
         assertEquals(3, r.avancePorPeriodo().size());
-        // La clave "1" y su valor válido a escala 4 se mantienen.
-        assertEquals("1.2345", r.avancePorPeriodo().get("1"));
-        assertEquals("0.0000", r.avancePorPeriodo().get("3"));
-        assertEquals("4.0000", r.avancePorPeriodo().get("5"));
+        // La clave "1" y su valor válido a escala 8 se mantienen.
+        assertEquals("1.23450000", r.avancePorPeriodo().get("1"));
+        assertEquals("0.00000000", r.avancePorPeriodo().get("3"));
+        assertEquals("4.00000000", r.avancePorPeriodo().get("5"));
     }
 
     @Test
@@ -168,9 +168,9 @@ class AvancePatchParserTest {
     }
 
     @Test
-    void reemplazar_valor_con_escala_mayor_a_4_se_rechaza() {
+    void reemplazar_valor_con_escala_mayor_a_8_se_rechaza() {
         ProblemaException p =
-                parsear("{\"operacion\":\"REEMPLAZAR_AVANCES\",\"avancePorPeriodo\":{\"1\":\"1.23456\"}}", 12);
+                parsear("{\"operacion\":\"REEMPLAZAR_AVANCES\",\"avancePorPeriodo\":{\"1\":\"1.234567891\"}}", 12);
         assertEquals(400, p.getResponse().getStatus());
     }
 

@@ -9,8 +9,8 @@ import java.util.UUID;
  *
  * <ul>
  *   <li>{@code cronograma-borrador}: estado BORRADOR (desviación != 0 o avance != 100).</li>
- *   <li>{@code cronograma-desviacion}: alguna actividad con desviación != 0.0000.</li>
- *   <li>{@code cronograma-avance-final}: avance global final != 100.0000.</li>
+ *   <li>{@code cronograma-desviacion}: alguna actividad con desviación != 0.</li>
+ *   <li>{@code cronograma-avance-final}: avance global final != 100.</li>
  *   <li>{@code cronograma-total-cero}: totalGeneral == 0 (presupuesto vacío / cero).</li>
  *   <li>{@code mspdi-fecha-inicio-requerida}: MSPDI exige {@code Proyecto.fechaInicio}.</li>
  *   <li>{@code presupuesto-pu-cero}: rubro con PU = 0 (P-32, preservado por separado).</li>

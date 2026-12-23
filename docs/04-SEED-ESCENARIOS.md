@@ -171,7 +171,7 @@ El presupuesto completo del Cetro Médico Tulcán.
 | `apu` | 298 | 288 con composición del workbook + 10 composiciones provisionales etiquetadas |
 | `apu_seccion` + `apu_detalle` | 298×4 + 2.583 detalles | composición completa para cada APU; los 40 detalles V016 son placeholders contables/UI, no especificaciones técnicas |
 | `rubro` | 298 | datos reales: item, codigo, descripcion, unidad, cantidad, precioUnitario (2dp), precioTotal |
-| `cronograma` + `actividad` | 1 + 298 | 1:1 con rubro, pesos 100%, distribución secuencial generada en V015 sobre 12 meses |
+| `cronograma` + `actividad` | 1 + 298 | 1:1 con rubro, pesos 100%, 6 meses del cronograma firmado (V031, plan 047); V015 los había repartido en 12 inventados |
 | `log_actividad` | ~25 | eventos del ciclo completo + documento.exportado |
 | `plantilla_apu` | 1 SISTEMA | snapshot del APU 501BM6 |
 
@@ -236,7 +236,7 @@ Comandos y salidas esperadas:
    SELECT count(*) FROM apu WHERE es_auxiliar;   -- 0 (ningún auxiliar en la seed)
    SELECT count(*) FROM cronograma;              -- 2 (A sin cronograma; B y C con)
    SELECT count(*) FROM actividad;               -- ~12 + 298
-   SELECT sum(peso_ponderado) FROM actividad GROUP BY cronograma_id;  -- 100.0000 cada uno
+   SELECT sum(peso_ponderado) FROM actividad GROUP BY cronograma_id;  -- 100 cada uno
    SELECT sum(precio_total) FROM rubro WHERE capitulo_id IN (SELECT id FROM capitulo WHERE item='1');  -- 158908.05 (cap 1 CMT)
    SELECT count(*) FROM valor_referencia;        -- 4
    SELECT count(*) FROM plantilla_apu;           -- 2

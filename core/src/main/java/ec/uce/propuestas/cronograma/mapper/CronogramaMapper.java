@@ -7,6 +7,7 @@ import ec.uce.propuestas.cronograma.dto.CronogramaResponse;
 import ec.uce.propuestas.cronograma.dto.SegmentoResponse;
 import ec.uce.propuestas.cronograma.entity.Actividad;
 import ec.uce.propuestas.cronograma.entity.Cronograma;
+import ec.uce.propuestas.cronograma.service.EscalaAvance;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
 import ec.uce.propuestas.presupuesto.entity.Rubro;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -22,7 +23,6 @@ import java.util.Map;
 @ApplicationScoped
 public class CronogramaMapper {
 
-    private static final BigDecimal CIEN = new BigDecimal("100.0000");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Par interno con el item del capítulo necesario para orden y fingerprint. */
@@ -36,17 +36,17 @@ public class CronogramaMapper {
         int numeroPeriodos = cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos.intValue();
         List<BigDecimal> avancePeriodos = new ArrayList<>(numeroPeriodos);
         for (int i = 0; i < numeroPeriodos; i++) {
-            avancePeriodos.add(cero4());
+            avancePeriodos.add(EscalaAvance.CERO);
         }
 
         List<ActividadCronogramaResponse> proyeccion = new ArrayList<>(actividades.size());
-        BigDecimal avanceFinal = cero4();
+        BigDecimal avanceFinal = EscalaAvance.CERO;
         boolean completo = !actividades.isEmpty();
 
         for (ActividadConRubro par : actividades) {
             Map<String, String> mapa = leerMapa(par.actividad().avancePorPeriodo);
-            BigDecimal peso = escala4(par.actividad().pesoPonderado);
-            BigDecimal suma = cero4();
+            BigDecimal peso = EscalaAvance.ajustar(par.actividad().pesoPonderado);
+            BigDecimal suma = EscalaAvance.CERO;
             for (Map.Entry<String, String> entrada : mapa.entrySet()) {
                 BigDecimal valor = new BigDecimal(entrada.getValue());
                 suma = suma.add(valor);
@@ -56,9 +56,9 @@ public class CronogramaMapper {
                             periodo - 1, avancePeriodos.get(periodo - 1).add(valor));
                 }
             }
-            suma = escala4(suma);
+            suma = EscalaAvance.ajustar(suma);
             avanceFinal = avanceFinal.add(suma);
-            BigDecimal desviacion = escala4(peso.subtract(suma));
+            BigDecimal desviacion = EscalaAvance.ajustar(peso.subtract(suma));
 
             boolean precioPositivo =
                     par.rubro().precioTotal != null && par.rubro().precioTotal.compareTo(BigDecimal.ZERO) > 0;
@@ -82,19 +82,19 @@ public class CronogramaMapper {
                     desviacion.toPlainString()));
         }
 
-        avanceFinal = escala4(avanceFinal);
-        if (avanceFinal.compareTo(CIEN) != 0) {
+        avanceFinal = EscalaAvance.ajustar(avanceFinal);
+        if (avanceFinal.compareTo(EscalaAvance.CIEN) != 0) {
             completo = false;
         }
 
         List<String> avancePorPeriodo = avancePeriodos.stream()
-                .map(CronogramaMapper::escala4)
+                .map(EscalaAvance::ajustar)
                 .map(BigDecimal::toPlainString)
                 .toList();
         List<String> avanceAcumulado = new ArrayList<>(numeroPeriodos);
-        BigDecimal acumulado = cero4();
+        BigDecimal acumulado = EscalaAvance.CERO;
         for (BigDecimal avance : avancePeriodos) {
-            acumulado = escala4(acumulado.add(avance));
+            acumulado = EscalaAvance.ajustar(acumulado.add(avance));
             avanceAcumulado.add(acumulado.toPlainString());
         }
 
@@ -145,7 +145,7 @@ public class CronogramaMapper {
         return List.copyOf(resultado);
     }
 
-    /** Lee JSONB como mapa ordenado numéricamente y normaliza valores a escala 4. */
+    /** Lee JSONB como mapa ordenado numéricamente y normaliza valores a escala 8. */
     public static Map<String, String> leerMapa(String jsonb) {
         Map<String, String> ordenado = new LinkedHashMap<>();
         if (jsonb == null || jsonb.isBlank()) {
@@ -165,7 +165,9 @@ public class CronogramaMapper {
         claves.sort(Comparator.comparingInt(Integer::parseInt));
         for (String clave : claves) {
             ordenado.put(
-                    clave, escala4(new BigDecimal(raiz.get(clave).asText())).toPlainString());
+                    clave,
+                    EscalaAvance.ajustar(new BigDecimal(raiz.get(clave).asText()))
+                            .toPlainString());
         }
         return ordenado;
     }
@@ -176,14 +178,6 @@ public class CronogramaMapper {
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo serializar avance_por_periodo", e);
         }
-    }
-
-    private static BigDecimal cero4() {
-        return BigDecimal.ZERO.setScale(4);
-    }
-
-    private static BigDecimal escala4(BigDecimal valor) {
-        return (valor == null ? BigDecimal.ZERO : valor).setScale(4, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal escala6(BigDecimal valor) {

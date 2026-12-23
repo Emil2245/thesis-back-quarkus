@@ -14,7 +14,7 @@ import java.util.List;
  *                 "totales": TotalesCronogramaResponse }
  * </pre>
  *
- * <p>Reglas deterministas por período (escala 4 porcentajes, escala 6 dinero):
+ * <p>Reglas deterministas por período (escala 8 porcentajes, escala 6 dinero):
  * <ul>
  *   <li>{@code porcentajeParcial} = Σ avance_i,t sobre todas las actividades.</li>
  *   <li>{@code porcentajeAcumulado} = Σ porcentajeParcial 1..t (no se repite

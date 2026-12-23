@@ -6,6 +6,7 @@ import ec.uce.propuestas.cronograma.entity.Actividad;
 import ec.uce.propuestas.cronograma.entity.Cronograma;
 import ec.uce.propuestas.cronograma.mapper.CronogramaMapper;
 import ec.uce.propuestas.cronograma.repository.ActividadRepository;
+import ec.uce.propuestas.cronograma.service.EscalaAvance;
 import ec.uce.propuestas.cronograma.service.MonedaRacionalCalculador;
 import ec.uce.propuestas.presupuesto.entity.Capitulo;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
@@ -61,7 +62,7 @@ public class CronogramaProyeccionExportService {
     /**
      * Proyección XLSX/PDF: misma estructura que la hoja del cronograma
      * valorizado. Las claves activas son exactamente las que la actividad
-     * tiene con valor (incluido 0.0000); las ausentes se renderizan como
+     * tiene con valor (incluido el cero); las ausentes se renderizan como
      * celda vacía.
      */
     @Transactional
@@ -90,12 +91,12 @@ public class CronogramaProyeccionExportService {
             Rubro rubro = rubroPorId.get(act.rubroId);
             if (rubro == null) continue;
             Map<String, String> mapa = CronogramaMapper.leerMapa(act.avancePorPeriodo);
-            BigDecimal peso = act.pesoPonderado == null ? BigDecimal.ZERO : act.pesoPonderado.setScale(4);
-            BigDecimal suma = BigDecimal.ZERO.setScale(4);
+            BigDecimal peso = EscalaAvance.ajustar(act.pesoPonderado);
+            BigDecimal suma = EscalaAvance.CERO;
             for (String v : mapa.values()) {
-                suma = suma.add(new BigDecimal(v)).setScale(4, RoundingMode.HALF_UP);
+                suma = suma.add(new BigDecimal(v)).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             }
-            BigDecimal desviacion = peso.subtract(suma).setScale(4, RoundingMode.HALF_UP);
+            BigDecimal desviacion = peso.subtract(suma).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             MonedaRacionalCalculador.DistribucionMonto dinero = MonedaRacionalCalculador.distribuir(
                     rubro.precioTotal == null ? BigDecimal.ZERO : rubro.precioTotal, act.pesoPonderado, n, mapa);
             actPorRubro.put(rubro.id, new ActividadCerrada(rubro, mapa, peso, desviacion, dinero.porPeriodo()));
@@ -192,7 +193,7 @@ public class CronogramaProyeccionExportService {
                 String v = mapa.get(String.valueOf(p));
                 if (v != null) {
                     activos.add(p);
-                    porcentajes.add(new BigDecimal(v).setScale(4));
+                    porcentajes.add(EscalaAvance.ajustar(new BigDecimal(v)));
                 }
             }
             rubrosMspdi.add(new MspdiCronograma.RubroMspdi(
@@ -204,7 +205,7 @@ public class CronogramaProyeccionExportService {
                     rubro.cantidad == null ? BigDecimal.ZERO : rubro.cantidad.setScale(6),
                     rubro.precioUnitario == null ? BigDecimal.ZERO : rubro.precioUnitario.setScale(6),
                     rubro.precioTotal == null ? BigDecimal.ZERO : rubro.precioTotal.setScale(6),
-                    act.pesoPonderado == null ? BigDecimal.ZERO : act.pesoPonderado.setScale(4),
+                    EscalaAvance.ajustar(act.pesoPonderado),
                     List.copyOf(activos),
                     List.copyOf(porcentajes)));
         }
@@ -262,7 +263,7 @@ public class CronogramaProyeccionExportService {
                 List<BigDecimal> pctPeriodos = new ArrayList<>(n);
                 for (int p = 1; p <= n; p++) {
                     String v = ac.avancePorPeriodo.get(String.valueOf(p));
-                    pctPeriodos.add(v == null ? null : new BigDecimal(v).setScale(4));
+                    pctPeriodos.add(v == null ? null : EscalaAvance.ajustar(new BigDecimal(v)));
                 }
                 Map<Integer, BigDecimal> monto = new LinkedHashMap<>();
                 for (Map.Entry<String, String> e : ac.montoPorPeriodo.entrySet()) {

@@ -74,7 +74,7 @@ import java.util.UUID;
  *     llamada es no-op); una repetición devuelve la misma respuesta.</li>
  *   <li><b>Borrador / completo.</b> {@code estadoDistribucion} es
  *     {@code BORRADOR} cuando alguna actividad tiene desviación distinta de
- *     {@code 0.0000} o el avance final es distinto de {@code 100.0000}; si
+ *     cero o el avance final es distinto de 100; si
  *     no, {@code COMPLETO}. La alerta de desactualización no bloquea la
  *     exportación (Plan 026 §4 — ejes ortogonales).</li>
  *   <li><b>Total cero / presupuesto vacío.</b> Devuelve respuesta con totales
@@ -227,24 +227,25 @@ public class VistasCronogramaService {
         List<BigDecimal> parcialPorcentaje = new ArrayList<>(numeroPeriodos);
         List<BigDecimal> parcialMonto = new ArrayList<>(numeroPeriodos);
         for (int i = 0; i < numeroPeriodos; i++) {
-            parcialPorcentaje.add(BigDecimal.ZERO.setScale(4));
+            parcialPorcentaje.add(EscalaAvance.CERO);
             parcialMonto.add(BigDecimal.ZERO.setScale(6));
         }
-        BigDecimal avanceFinal = BigDecimal.ZERO.setScale(4);
+        BigDecimal avanceFinal = EscalaAvance.CERO;
         boolean completo = !actividadesCerradas.isEmpty();
         int actividadesIncompletas = 0;
         for (ActividadCerrada ac : actividadesCerradas) {
-            BigDecimal sumaAvance = BigDecimal.ZERO.setScale(4);
+            BigDecimal sumaAvance = EscalaAvance.CERO;
             for (Map.Entry<String, String> e : ac.avancePorPeriodo.entrySet()) {
                 int p = Integer.parseInt(e.getKey());
                 BigDecimal v = new BigDecimal(e.getValue());
                 if (p >= 1 && p <= numeroPeriodos) {
                     parcialPorcentaje.set(
-                            p - 1, parcialPorcentaje.get(p - 1).add(v).setScale(4, RoundingMode.HALF_UP));
+                            p - 1,
+                            parcialPorcentaje.get(p - 1).add(v).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP));
                 }
-                sumaAvance = sumaAvance.add(v).setScale(4, RoundingMode.HALF_UP);
+                sumaAvance = sumaAvance.add(v).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             }
-            avanceFinal = avanceFinal.add(sumaAvance).setScale(4, RoundingMode.HALF_UP);
+            avanceFinal = avanceFinal.add(sumaAvance).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             boolean precioPositivo = ac.precioTotal.compareTo(BigDecimal.ZERO) > 0;
             boolean desviada = sumaAvance.compareTo(ac.peso) != 0;
             boolean sinClaveConPrecio = precioPositivo && ac.avancePorPeriodo.isEmpty();
@@ -260,24 +261,24 @@ public class VistasCronogramaService {
                 }
             }
         }
-        if (avanceFinal.compareTo(new BigDecimal("100.0000")) != 0) {
+        if (avanceFinal.compareTo(EscalaAvance.CIEN) != 0) {
             completo = false;
         }
 
         List<BigDecimal> acumuladoPorcentaje = new ArrayList<>(numeroPeriodos);
-        BigDecimal ac = BigDecimal.ZERO.setScale(4);
+        BigDecimal ac = EscalaAvance.CERO;
         for (BigDecimal p : parcialPorcentaje) {
-            ac = ac.add(p).setScale(4, RoundingMode.HALF_UP);
+            ac = ac.add(p).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             acumuladoPorcentaje.add(ac);
         }
         List<BigDecimal> acumuladoMonto = new ArrayList<>(numeroPeriodos);
+        BigDecimal montoTotalGeneral = escala6(parcialMonto.stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+        parcialMonto = EscalaAvance.parcialesAlCentavo(parcialMonto);
         BigDecimal acM = BigDecimal.ZERO.setScale(6);
         for (BigDecimal m : parcialMonto) {
             acM = acM.add(m).setScale(6, RoundingMode.HALF_UP);
             acumuladoMonto.add(acM);
         }
-        BigDecimal montoTotalGeneral =
-                escala6(acumuladoMonto.isEmpty() ? BigDecimal.ZERO : acumuladoMonto.get(acumuladoMonto.size() - 1));
 
         // (5) Construcción de la jerarquía recursiva (misma referencia para
         //     gantt.capitulos y valorizado.capitulos — son inmutables).
@@ -332,12 +333,12 @@ public class VistasCronogramaService {
         Actividad actividad = par.actividad();
         Rubro rubro = par.rubro();
         Map<String, String> mapa = CronogramaMapper.leerMapa(actividad.avancePorPeriodo);
-        BigDecimal peso = escala4(actividad.pesoPonderado);
-        BigDecimal sumaAvance = BigDecimal.ZERO.setScale(4);
+        BigDecimal peso = escalaAvance(actividad.pesoPonderado);
+        BigDecimal sumaAvance = EscalaAvance.CERO;
         for (String v : mapa.values()) {
-            sumaAvance = sumaAvance.add(new BigDecimal(v)).setScale(4, RoundingMode.HALF_UP);
+            sumaAvance = sumaAvance.add(new BigDecimal(v)).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
         }
-        BigDecimal desviacion = peso.subtract(sumaAvance).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal desviacion = peso.subtract(sumaAvance).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
         List<SegmentoResponse> segmentos = calcularSegmentos(mapa);
 
         MonedaRacionalCalculador.DistribucionMonto dinero = MonedaRacionalCalculador.distribuir(
@@ -418,13 +419,15 @@ public class VistasCronogramaService {
                     acumuladoMonto.get(i).toPlainString()));
         }
         TotalesCronogramaResponse totales = new TotalesCronogramaResponse(
-                avanceFinalPorcentaje.setScale(4, RoundingMode.HALF_UP).toPlainString(),
+                avanceFinalPorcentaje
+                        .setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP)
+                        .toPlainString(),
                 montoTotalGeneral.setScale(6, RoundingMode.HALF_UP).toPlainString(),
                 acumuladoPorcentaje.isEmpty()
-                        ? "0.0000"
+                        ? EscalaAvance.CERO.toPlainString()
                         : acumuladoPorcentaje
                                 .get(acumuladoPorcentaje.size() - 1)
-                                .setScale(4, RoundingMode.HALF_UP)
+                                .setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP)
                                 .toPlainString(),
                 montoPresupuesto.setScale(6, RoundingMode.HALF_UP).toPlainString(),
                 montoSinProgramar.setScale(6, RoundingMode.HALF_UP).toPlainString(),
@@ -466,8 +469,8 @@ public class VistasCronogramaService {
                 .toList());
     }
 
-    private static BigDecimal escala4(BigDecimal v) {
-        return (v == null ? BigDecimal.ZERO : v).setScale(4, RoundingMode.HALF_UP);
+    private static BigDecimal escalaAvance(BigDecimal v) {
+        return EscalaAvance.ajustar(v);
     }
 
     private static BigDecimal escala6(BigDecimal v) {

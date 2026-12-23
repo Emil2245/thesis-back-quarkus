@@ -102,6 +102,8 @@ class AvanceSeedMigrationTest {
         Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
+                // V031 cambia los pesos a propósito; hasta V030 deben conservarse.
+                .target("30")
                 .load()
                 .migrate();
         try (Connection c = dataSource.getConnection();
@@ -113,6 +115,11 @@ class AvanceSeedMigrationTest {
                 assertEquals(0, r.getLong(1), "all actual seed advance entries must now be strings");
             }
         }
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
         for (Long apu : apus) {
             assertDoesNotThrow(
                     () -> recalculo.recalcular(new Alcance.Apu(apu)),

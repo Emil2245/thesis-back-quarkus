@@ -474,7 +474,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 6);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"2.0000\",\"3\":\"1.5000\",\"4\":\"2.5000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"2.00000000\",\"3\":\"1.50000000\",\"4\":\"2.50000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -539,7 +539,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 3);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"33.3300\",\"2\":\"33.3300\",\"3\":\"33.3400\"}");
+        sembrarAvance(actividadId, "{\"1\":\"33.33000000\",\"2\":\"33.33000000\",\"3\":\"33.34000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -547,20 +547,20 @@ class VistasCronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("gantt.cronograma.estadoDistribucion", equalTo("COMPLETO"))
-                .body("gantt.cronograma.avanceFinal", equalTo("100.0000"))
-                .body("valorizado.periodos[0].porcentajeParcial", equalTo("33.3300"))
-                .body("valorizado.periodos[0].porcentajeAcumulado", equalTo("33.3300"))
-                .body("valorizado.periodos[1].porcentajeParcial", equalTo("33.3300"))
-                .body("valorizado.periodos[1].porcentajeAcumulado", equalTo("66.6600"))
-                .body("valorizado.periodos[2].porcentajeParcial", equalTo("33.3400"))
-                .body("valorizado.periodos[2].porcentajeAcumulado", equalTo("100.0000"))
+                .body("gantt.cronograma.avanceFinal", equalTo("100.00000000"))
+                .body("valorizado.periodos[0].porcentajeParcial", equalTo("33.33000000"))
+                .body("valorizado.periodos[0].porcentajeAcumulado", equalTo("33.33000000"))
+                .body("valorizado.periodos[1].porcentajeParcial", equalTo("33.33000000"))
+                .body("valorizado.periodos[1].porcentajeAcumulado", equalTo("66.66000000"))
+                .body("valorizado.periodos[2].porcentajeParcial", equalTo("33.34000000"))
+                .body("valorizado.periodos[2].porcentajeAcumulado", equalTo("100.00000000"))
                 .body("valorizado.periodos[2].montoAcumulado", equalTo("6.000000"))
-                .body("valorizado.totales.avanceFinalPorcentaje", equalTo("100.0000"))
+                .body("valorizado.totales.avanceFinalPorcentaje", equalTo("100.00000000"))
                 .body("valorizado.totales.montoTotalGeneral", equalTo("6.000000"))
-                .body("valorizado.totales.porcentajeCierre", equalTo("100.0000"))
+                .body("valorizado.totales.porcentajeCierre", equalTo("100.00000000"))
                 // Validar puntos curvaS == mismas cifras.
-                .body("curvaS.puntos[0].porcentajeParcial", equalTo("33.3300"))
-                .body("curvaS.puntos[2].porcentajeAcumulado", equalTo("100.0000"))
+                .body("curvaS.puntos[0].porcentajeParcial", equalTo("33.33000000"))
+                .body("curvaS.puntos[2].porcentajeAcumulado", equalTo("100.00000000"))
                 .body("curvaS.puntos[2].montoAcumulado", equalTo("6.000000"));
     }
 
@@ -580,8 +580,8 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 4);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        // Σ avance = 50.0000 = 50% del peso → BORRADOR.
-        sembrarAvance(actividadId, "{\"1\":\"50.0000\"}");
+        // Σ avance = 50.00000000 = 50% del peso → BORRADOR.
+        sembrarAvance(actividadId, "{\"1\":\"50.00000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -589,15 +589,15 @@ class VistasCronogramaResourceIT {
                 .then()
                 .statusCode(200)
                 .body("gantt.cronograma.estadoDistribucion", equalTo("BORRADOR"))
-                .body("gantt.cronograma.avanceFinal", equalTo("50.0000"))
-                .body("valorizado.periodos[0].porcentajeParcial", equalTo("50.0000"))
-                .body("valorizado.periodos[0].porcentajeAcumulado", equalTo("50.0000"))
-                .body("valorizado.periodos[1].porcentajeParcial", equalTo("0.0000"))
-                .body("valorizado.periodos[1].porcentajeAcumulado", equalTo("50.0000"))
-                .body("valorizado.periodos[3].porcentajeAcumulado", equalTo("50.0000"))
+                .body("gantt.cronograma.avanceFinal", equalTo("50.00000000"))
+                .body("valorizado.periodos[0].porcentajeParcial", equalTo("50.00000000"))
+                .body("valorizado.periodos[0].porcentajeAcumulado", equalTo("50.00000000"))
+                .body("valorizado.periodos[1].porcentajeParcial", equalTo("0.00000000"))
+                .body("valorizado.periodos[1].porcentajeAcumulado", equalTo("50.00000000"))
+                .body("valorizado.periodos[3].porcentajeAcumulado", equalTo("50.00000000"))
                 .body("valorizado.periodos[0].montoParcial", equalTo("5.000000"))
                 .body("valorizado.periodos[3].montoAcumulado", equalTo("5.000000"))
-                .body("valorizado.totales.avanceFinalPorcentaje", equalTo("50.0000"))
+                .body("valorizado.totales.avanceFinalPorcentaje", equalTo("50.00000000"))
                 .body("valorizado.totales.montoTotalGeneral", equalTo("5.000000"));
     }
 
@@ -616,7 +616,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 4);
 
         // Las actividades nacen con distribución uniforme; "sin programar" = mapa vacío.
-        sembrarAvance(actividadDeRubro(presupuestoId, "1.1"), "{\"1\":\"10.0000\"}");
+        sembrarAvance(actividadDeRubro(presupuestoId, "1.1"), "{\"1\":\"10.00000000\"}");
         sembrarAvance(actividadDeRubro(presupuestoId, "1.2"), "{}");
         sembrarAvance(actividadDeRubro(presupuestoId, "1.3"), "{}");
 
@@ -645,8 +645,8 @@ class VistasCronogramaResourceIT {
         fijarTotalPresupuesto(presupuestoId, "100.000000");
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 4);
 
-        // 1.2 pesa 30.0000 y solo se distribuye la mitad; las demás quedan completas (uniforme).
-        sembrarAvance(actividadDeRubro(presupuestoId, "1.2"), "{\"1\":\"15.0000\"}");
+        // 1.2 pesa 30.00000000 y solo se distribuye la mitad; las demás quedan completas (uniforme).
+        sembrarAvance(actividadDeRubro(presupuestoId, "1.2"), "{\"1\":\"15.00000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -672,7 +672,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 3);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"33.3300\",\"2\":\"33.3300\",\"3\":\"33.3400\"}");
+        sembrarAvance(actividadId, "{\"1\":\"33.33000000\",\"2\":\"33.33000000\",\"3\":\"33.34000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -684,7 +684,7 @@ class VistasCronogramaResourceIT {
                 .body("valorizado.totales.actividadesSinAsignar", equalTo(0));
     }
 
-    /** TC_P35_07 — 1/3 residual: tres períodos a 0.3333 cada uno, suma Σ 0.9999. */
+    /** TC_P35_07 — 1/3 residual: tres períodos a 0.33330000 cada uno, suma Σ 0.99990000. */
     @Test
     void TC_P35_07_un_tercio_residual_target_y_bases_reconcilian_precio() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "p30-tercio@ex.com");
@@ -697,10 +697,10 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 3);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"0.3333\",\"2\":\"0.3333\",\"3\":\"0.3333\"}");
-        // Override peso = 1.0000 (con rubro único PrecioPonderadoCalculador asigna 100.0000;
-        // fijamos 1.0000 directamente para verificar el cierre racional).
-        sembrarPeso(actividadId, "1.0000");
+        sembrarAvance(actividadId, "{\"1\":\"0.33330000\",\"2\":\"0.33330000\",\"3\":\"0.33330000\"}");
+        // Override peso = 1.00000000 (con rubro único PrecioPonderadoCalculador asigna 100.00000000;
+        // fijamos 1.00000000 directamente para verificar el cierre racional).
+        sembrarPeso(actividadId, "1.00000000");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -718,7 +718,7 @@ class VistasCronogramaResourceIT {
     }
 
     /**
-     * TC_P35_08 — peso 0.0000 + precio $10 + 3 claves activas: uniforme con
+     * TC_P35_08 — peso 0.00000000 + precio $10 + 3 claves activas: uniforme con
      * residual al último activo ($3.333333 + $3.333333 + $3.333334).
      */
     @Test
@@ -739,7 +739,7 @@ class VistasCronogramaResourceIT {
             ps.setObject(1, UUID.fromString(actividadId));
             ps.executeUpdate();
         }
-        sembrarAvance(actividadId, "{\"1\":\"0.0000\",\"2\":\"0.0000\",\"3\":\"0.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"0.00000000\",\"2\":\"0.00000000\",\"3\":\"0.00000000\"}");
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -770,7 +770,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 3);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"1.0000\",\"2\":\"1.0000\",\"3\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"1.00000000\",\"2\":\"1.00000000\",\"3\":\"1.00000000\"}");
 
         Response response = given().header("Authorization", "Bearer " + token)
                 .when()
@@ -823,16 +823,16 @@ class VistasCronogramaResourceIT {
                 .body("cronogramaId", matchesPattern(UUID_V7))
                 .body("gantt.cronograma.totalGeneral", equalTo("0.000000"))
                 .body("gantt.cronograma.estadoDistribucion", equalTo("BORRADOR"))
-                .body("gantt.cronograma.avanceFinal", equalTo("0.0000"))
+                .body("gantt.cronograma.avanceFinal", equalTo("0.00000000"))
                 .body("gantt.capitulos", empty())
                 .body("valorizado.capitulos", empty())
                 .body("valorizado.periodos", hasSize(4))
-                .body("valorizado.periodos[0].porcentajeParcial", equalTo("0.0000"))
+                .body("valorizado.periodos[0].porcentajeParcial", equalTo("0.00000000"))
                 .body("valorizado.periodos[0].montoParcial", equalTo("0.000000"))
                 .body("valorizado.totales.montoTotalGeneral", equalTo("0.000000"))
-                .body("valorizado.totales.porcentajeCierre", equalTo("0.0000"))
+                .body("valorizado.totales.porcentajeCierre", equalTo("0.00000000"))
                 .body("curvaS.puntos", hasSize(4))
-                .body("curvaS.puntos[0].porcentajeParcial", equalTo("0.0000"))
+                .body("curvaS.puntos[0].porcentajeParcial", equalTo("0.00000000"))
                 .body("curvaS.puntos[0].montoParcial", equalTo("0.000000"));
     }
 
@@ -852,7 +852,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 4);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"50.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"50.00000000\"}");
         // Marcar revisado antes del cambio
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -871,7 +871,7 @@ class VistasCronogramaResourceIT {
                 .body("gantt.cronograma.totalGeneral", equalTo("12.000000"))
                 .body("gantt.cronograma.totalGeneralRevisado", equalTo("10.000000"))
                 .body("gantt.cronograma.desactualizado", equalTo(true))
-                .body("gantt.capitulos[0].rubros[0].actividad.avancePorPeriodo.1", equalTo("50.0000"));
+                .body("gantt.capitulos[0].rubros[0].actividad.avancePorPeriodo.1", equalTo("50.00000000"));
     }
 
     /**
@@ -1124,7 +1124,7 @@ class VistasCronogramaResourceIT {
         String cronogramaId = crearCronograma(token, presupuestoId, "SEMANA", 2);
 
         String actividadId = actividadDeRubro(presupuestoId, "1.1");
-        sembrarAvance(actividadId, "{\"1\":\"4.0000\"}"); // incompleto: 100% no cerrado
+        sembrarAvance(actividadId, "{\"1\":\"4.00000000\"}"); // incompleto: 100% no cerrado
 
         given().header("Authorization", "Bearer " + token)
                 .when()
@@ -1214,7 +1214,7 @@ class VistasCronogramaResourceIT {
                             "operacion",
                             "REEMPLAZAR_AVANCES",
                             "avancePorPeriodo",
-                            Map.of("1", "1.0000", "2", "1.0000", "3", "1.0000")))
+                            Map.of("1", "1.00000000", "2", "1.00000000", "3", "1.00000000")))
                     .when()
                     .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId);
         };

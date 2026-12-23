@@ -8,6 +8,7 @@ import ec.uce.propuestas.cronograma.entity.Cronograma;
 import ec.uce.propuestas.cronograma.mapper.CronogramaMapper;
 import ec.uce.propuestas.cronograma.repository.ActividadRepository;
 import ec.uce.propuestas.cronograma.repository.CronogramaRepository;
+import ec.uce.propuestas.cronograma.service.EscalaAvance;
 import ec.uce.propuestas.cronograma.service.PresupuestoFingerprint;
 import ec.uce.propuestas.presupuesto.dto.RubroRefResponse;
 import ec.uce.propuestas.presupuesto.dto.ValidacionPresupuestoResponse;
@@ -35,8 +36,8 @@ import java.util.UUID;
  * <pre>
  *   exportable = P-32 limpio
  *                && estadoDistribución == COMPLETO
- *                && toda desviación == 0.0000
- *                && avanceFinal == 100.0000
+ *                && toda desviación == 0
+ *                && avanceFinal == 100
  *                && totalGeneral != 0
  *                && (formato != MSPDI || Proyecto.fechaInicio != null)
  * </pre>
@@ -55,8 +56,6 @@ import java.util.UUID;
  */
 @ApplicationScoped
 public class CronogramaExportPreflightService {
-
-    private static final BigDecimal CIEN = new BigDecimal("100.0000");
 
     @Inject
     PresupuestoRepository presupuestoRepository;
@@ -139,7 +138,7 @@ public class CronogramaExportPreflightService {
          * Aplica la regla canónica:
          * <ol>
          *   <li>P-32 limpio (sin PU=0, sin cantidad=0, sin sin-actividad, sin filas pendientes).</li>
-         *   <li>estado BORRADOR (cualquier desviación ≠ 0.0000 o avance ≠ 100.0000).</li>
+         *   <li>estado BORRADOR (cualquier desviación ≠ 0 o avance ≠ 100).</li>
          *   <li>totalGeneral ≠ 0.</li>
          *   <li>MSPDI exige {@code Proyecto.fechaInicio} no nula.</li>
          * </ol>
@@ -180,14 +179,12 @@ public class CronogramaExportPreflightService {
             for (AvanceActividad av : snap.avances) {
                 if (av.desviacion == null || av.desviacion.compareTo(BigDecimal.ZERO) != 0) {
                     bloqueos.add(new BloqueoExportResponse(
-                            "cronograma-desviacion",
-                            av.actividadId,
-                            "La actividad tiene desviación distinta de 0.0000"));
+                            "cronograma-desviacion", av.actividadId, "La actividad tiene desviación distinta de 0"));
                     borradorPorDesviacion = true;
                 }
             }
 
-            boolean borradorPorAvance = snap.avanceFinal == null || snap.avanceFinal.compareTo(CIEN) != 0;
+            boolean borradorPorAvance = snap.avanceFinal == null || snap.avanceFinal.compareTo(EscalaAvance.CIEN) != 0;
             if (borradorPorDesviacion || borradorPorAvance) {
                 bloqueos.add(BloqueoExportResponse.deCodigo(
                         "cronograma-borrador",
@@ -287,16 +284,16 @@ public class CronogramaExportPreflightService {
         List<Actividad> actividades = actividadRepository.listarPorCronograma(cronograma.id);
 
         List<BloqueosCalculador.AvanceActividad> avances = new ArrayList<>(actividades.size());
-        BigDecimal avanceFinal = BigDecimal.ZERO.setScale(4);
+        BigDecimal avanceFinal = EscalaAvance.CERO;
         for (Actividad act : actividades) {
             Map<String, String> mapa = CronogramaMapper.leerMapa(act.avancePorPeriodo);
-            BigDecimal peso = act.pesoPonderado == null ? BigDecimal.ZERO : act.pesoPonderado.setScale(4);
-            BigDecimal suma = BigDecimal.ZERO.setScale(4);
+            BigDecimal peso = EscalaAvance.ajustar(act.pesoPonderado);
+            BigDecimal suma = EscalaAvance.CERO;
             for (String v : mapa.values()) {
-                suma = suma.add(new BigDecimal(v)).setScale(4, RoundingMode.HALF_UP);
+                suma = suma.add(new BigDecimal(v)).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             }
-            BigDecimal desviacion = peso.subtract(suma).setScale(4, RoundingMode.HALF_UP);
-            avanceFinal = avanceFinal.add(suma).setScale(4, RoundingMode.HALF_UP);
+            BigDecimal desviacion = peso.subtract(suma).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
+            avanceFinal = avanceFinal.add(suma).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
 
             Map<Integer, BigDecimal> enteros = new LinkedHashMap<>();
             for (Map.Entry<String, String> e : mapa.entrySet()) {

@@ -19,9 +19,9 @@ import java.util.Map;
  *   <li>{@code precioUnits}: dinero a 10⁻⁶ (entero, {@code BigInteger}).
  *       Rango válido: hasta {@code NUMERIC(14,6)} del DDL V001 ⇒ hasta
  *       {@code 9_999_999_999 × 10⁶ = 9.9999×10¹⁵}.</li>
- *   <li>{@code avanceUnits_t}: avance por período a 10⁻⁴ (entero).
- *       Rango válido: hasta {@code NUMERIC(7,4)} ⇒ hasta {@code 9_999_999}.</li>
- *   <li>{@code pesoUnits}: peso ponderado de la actividad a 10⁻⁴ (entero).
+ *   <li>{@code avanceUnits_t}: avance por período a 10⁻⁸ (entero).
+ *       Rango válido: hasta {@code NUMERIC(11,8)} ⇒ hasta {@code 99_999_999_999}.</li>
+ *   <li>{@code pesoUnits}: peso ponderado de la actividad a 10⁻⁸ (entero).
  *       Mismo rango que el avance.</li>
  *   <li>Resultado: dinero a 10⁻⁶ (entero), expuesto como string decimal a
  *       escala 6 con HALF_UP.</li>
@@ -29,7 +29,7 @@ import java.util.Map;
  *
  * <p>Por qué {@link BigInteger} y no {@code long}:
  * el peor caso válido es {@code precioUnits × ΣavanceUnits} que alcanza
- * {@code ~10¹⁶ × ~10⁸ = ~10²⁴}, mucho más allá de {@code Long.MAX_VALUE
+ * {@code ~10¹⁶ × ~10¹² = ~10²⁸}, mucho más allá de {@code Long.MAX_VALUE
  * ≈ 9.22×10¹⁸}. {@code BigInteger} evita el overflow y conserva el
  * redondeo HALF_UP exacto.
  *
@@ -62,8 +62,8 @@ public final class MonedaRacionalCalculador {
     /** Escala del dinero (DECIMAL_DIGITS_UNITS = 10⁶). */
     private static final int SCALE_DINERO = 6;
 
-    /** Escala del porcentaje/peso (DECIMAL_DIGITS_UNITS = 10⁴). */
-    private static final int SCALE_PORCENTAJE = 4;
+    /** Escala del porcentaje/peso ({@link EscalaAvance}). */
+    private static final int SCALE_PORCENTAJE = EscalaAvance.DECIMALES;
 
     private MonedaRacionalCalculador() {}
 
@@ -72,13 +72,13 @@ public final class MonedaRacionalCalculador {
      * el algoritmo racional entero de DM §16.
      *
      * @param precioTotal        precio total de la actividad (escala ≤ 6).
-     * @param pesoPonderado      peso ponderado de la actividad (escala 4).
+     * @param pesoPonderado      peso ponderado de la actividad (escala 8).
      * @param numeroPeriodos     rango vigente del cronograma (sólo para
      *                           validar claves activas; ya validado por la
      *                           frontera HTTP, pero se respeta el contrato
      *                           interno).
      * @param avancePorPeriodo   mapa de claves activas (período → avance a
-     *                           escala 4). Periodos ausentes son inactivos.
+     *                           escala 8). Periodos ausentes son inactivos.
      * @return distribución con {@code porPeriodo} (escala 6) y {@code total}
      *         (escala 6).
      */
@@ -213,8 +213,8 @@ public final class MonedaRacionalCalculador {
 
     /**
      * Devuelve las claves activas (1..{@code numeroPeriodos}) en orden
-     * numérico ascendente. Las claves ausentes son inactivas (no 0.0000); las
-     * claves con valor {@code "0.0000"} cuentan como activas (semántica de
+     * numérico ascendente. Las claves ausentes son inactivas (no 0); las
+     * claves con valor {@code "0.00000000"} cuentan como activas (semántica de
      * Plan 029 / D-10).
      *
      * <p>El orden se reconstruye desde el parseo explícito de cada clave —

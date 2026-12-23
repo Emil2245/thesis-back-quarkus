@@ -27,7 +27,7 @@ public final class HojaCronograma {
 
     /**
      * Fila + periodos: el array {@code porcentajesPorPeriodo} (longitud = n)
-     * lleva el porcentaje parcial por período (escala 4); el mapa
+     * lleva el porcentaje parcial por período (escala 8); el mapa
      * {@code montoPorPeriodo} lleva sólo los períodos activos (escala 6).
      */
     public record FilaHoja(

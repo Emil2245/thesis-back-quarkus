@@ -5,17 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import ec.uce.propuestas.cronograma.dto.PeriodoValorizadoResponse;
+import ec.uce.propuestas.cronograma.service.VistasCronogramaService;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.presupuesto.service.VersionadoService;
 import ec.uce.propuestas.recalculo.RecalculoPendiente;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -36,6 +42,9 @@ class TulcanRecalculoCompletoIT {
 
     @Inject
     RecalculoPendiente recalculoPendiente;
+
+    @Inject
+    VistasCronogramaService vistas;
 
     @Test
     void el_caso_guardado_y_una_version_nueva_coinciden_con_lo_publicado() throws Exception {
@@ -118,6 +127,34 @@ class TulcanRecalculoCompletoIT {
                 "158908.05|39871.59|18797.60|12608.34|155519.26|1777.19|7633.29",
                 leerString("SELECT string_agg(round(total, 2)::text, '|' ORDER BY orden) FROM capitulo "
                         + "WHERE parent_id IS NULL AND presupuesto_id = " + v));
+
+        // Los 6 meses del cronograma firmado, con los importes del presupuesto (plan 047).
+        long owner = Long.parseLong(
+                leerString("SELECT usuario_id FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
+        var cronograma = vistas.obtenerVistas(
+                UUID.fromString(leerString("SELECT public_id::text FROM cronograma WHERE presupuesto_id = " + v)),
+                owner);
+        var valorizado = cronograma.valorizado();
+        assertEquals("COMPLETO", cronograma.gantt().cronograma().estadoDistribucion());
+        assertEquals(
+                List.of("17093.01", "25197.08", "7862.82", "45066.95", "71818.76", "228076.70"),
+                importes(valorizado.periodos(), PeriodoValorizadoResponse::montoParcial));
+        assertEquals(
+                List.of("17093.01", "42290.09", "50152.91", "95219.86", "167038.62", "395115.32"),
+                importes(valorizado.periodos(), PeriodoValorizadoResponse::montoAcumulado));
+        assertEquals(
+                List.of("4.33", "10.70", "12.69", "24.10", "42.28", "100.00"),
+                importes(valorizado.periodos(), PeriodoValorizadoResponse::porcentajeAcumulado));
+        assertEquals("395115.315500", valorizado.totales().montoTotalGeneral());
+    }
+
+    private static List<String> importes(
+            List<PeriodoValorizadoResponse> periodos, Function<PeriodoValorizadoResponse, String> campo) {
+        return periodos.stream()
+                .map(p -> new BigDecimal(campo.apply(p))
+                        .setScale(2, RoundingMode.HALF_UP)
+                        .toPlainString())
+                .toList();
     }
 
     private String leerString(String sql) throws Exception {

@@ -2,6 +2,7 @@ package ec.uce.propuestas.documentos.render;
 
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1;
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.Sheet;
+import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.SheetRow;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
@@ -72,7 +73,7 @@ public final class CronogramaPdfRenderer {
                     p.totals().partialAmount(),
                     p.totals().accumulatedAmount());
             for (int group = 0; group < totals.size(); group++) {
-                int precision = group < 2 ? p.percentagePrecision() : p.moneyPrecision();
+                int precision = group < 2 ? PieCronograma.DECIMALES_AVANCE : p.moneyPrecision();
                 for (String value : totals.get(group))
                     periodWidth = Math.max(periodWidth, base.getWidthPoint(display(value, precision), 7) + 6);
             }
@@ -85,10 +86,9 @@ public final class CronogramaPdfRenderer {
                 };
                 for (int i = 0; i < values.length; i++)
                     fixed[i + 4] = Math.max(fixed[i + 4], base.getWidthPoint(values[i], 7) + 6);
-                for (String value : row.percentByPeriod())
-                    if (value != null)
-                        periodWidth = Math.max(
-                                periodWidth, base.getWidthPoint(display(value, p.percentagePrecision()), 7) + 6);
+                for (var amount : row.amountByPeriod())
+                    periodWidth = Math.max(
+                            periodWidth, base.getWidthPoint(display(amount.value(), p.moneyPrecision()), 7) + 6);
             }
             float fixedWidth = 0;
             for (float width : fixed) fixedWidth += width;
@@ -146,34 +146,11 @@ public final class CronogramaPdfRenderer {
                             display(r.weight(), p.percentagePrecision())))
                         cell(table, value, normal, null, Element.ALIGN_RIGHT);
                     for (int i = from; i < to; i++)
-                        cell(
-                                table,
-                                display(r.percentByPeriod().get(i), p.percentagePrecision()),
-                                normal,
-                                null,
-                                Element.ALIGN_RIGHT);
+                        cell(table, period(r, i + 1, p.moneyPrecision()), normal, null, Element.ALIGN_RIGHT);
                 }
                 summary(
                         table,
-                        "% PARCIAL",
-                        p.totals().partialPercentage(),
-                        from,
-                        to,
-                        p.percentagePrecision(),
-                        bold,
-                        summaryBg);
-                summary(
-                        table,
-                        "% ACUMULADO",
-                        p.totals().accumulatedPercentage(),
-                        from,
-                        to,
-                        p.percentagePrecision(),
-                        bold,
-                        summaryBg);
-                summary(
-                        table,
-                        "MONTO PARCIAL",
+                        PieCronograma.inversion(p.timeUnit()),
                         p.totals().partialAmount(),
                         from,
                         to,
@@ -182,11 +159,29 @@ public final class CronogramaPdfRenderer {
                         summaryBg);
                 summary(
                         table,
-                        "MONTO ACUMULADO",
+                        PieCronograma.AVANCE_PARCIAL,
+                        p.totals().partialPercentage(),
+                        from,
+                        to,
+                        PieCronograma.DECIMALES_AVANCE,
+                        bold,
+                        summaryBg);
+                summary(
+                        table,
+                        PieCronograma.INVERSION_ACUMULADA,
                         p.totals().accumulatedAmount(),
                         from,
                         to,
                         p.moneyPrecision(),
+                        bold,
+                        summaryBg);
+                summary(
+                        table,
+                        PieCronograma.AVANCE_ACUMULADO,
+                        p.totals().accumulatedPercentage(),
+                        from,
+                        to,
+                        PieCronograma.DECIMALES_AVANCE,
                         bold,
                         summaryBg);
                 if (table != body) {
@@ -228,6 +223,24 @@ public final class CronogramaPdfRenderer {
         c.setPadding(2);
         if (bg != null) c.setBackgroundColor(bg);
         table.addCell(c);
+    }
+
+    /** Importe del rubro en el período y, debajo, la parte del rubro que se ejecuta en él. */
+    private static String period(SheetRow row, int period, int precision) {
+        for (var amount : row.amountByPeriod()) {
+            if (amount.period() != period) continue;
+            BigDecimal weight = new BigDecimal(row.weight());
+            String text = display(amount.value(), precision);
+            return weight.signum() == 0
+                    ? text
+                    : text + "\n"
+                            + new BigDecimal(row.percentByPeriod().get(period - 1))
+                                    .movePointRight(2)
+                                    .divide(weight, PieCronograma.DECIMALES_AVANCE, RoundingMode.HALF_UP)
+                                    .toPlainString()
+                            + " %";
+        }
+        return "";
     }
 
     private static String display(String value, int precision) {

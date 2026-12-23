@@ -256,13 +256,13 @@ class CronogramaSincronizacionIT {
                 .then()
                 .statusCode(200)
                 .body("actividades", hasSize(2))
-                .body("actividades[0].pesoPonderado", equalTo("25.0000"))
-                .body("actividades[1].pesoPonderado", equalTo("75.0000"))
+                .body("actividades[0].pesoPonderado", equalTo("25.00000000"))
+                .body("actividades[1].pesoPonderado", equalTo("75.00000000"))
                 .extract()
                 .path("actividades[0].id");
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
-                .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("1", "25.0000")))
+                .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("1", "25.00000000")))
                 .when()
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
@@ -281,9 +281,9 @@ class CronogramaSincronizacionIT {
                 .then()
                 .statusCode(200)
                 .body("actividades", hasSize(2))
-                .body("actividades[0].pesoPonderado", equalTo("0.0000"))
+                .body("actividades[0].pesoPonderado", equalTo("0.00000000"))
                 // Plan 021: el mapa se re-escala al peso fresco (0), ya no se conserva verbatim.
-                .body("actividades[0].avancePorPeriodo.1", equalTo("0.0000"));
+                .body("actividades[0].avancePorPeriodo.1", equalTo("0.00000000"));
     }
 
     /** Plan 021: tras cambiar precios, cada mapa suma su peso y el estado sigue COMPLETO. */

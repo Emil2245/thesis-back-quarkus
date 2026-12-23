@@ -43,7 +43,7 @@ import java.util.Set;
  *       {@code null}, no decimales, negativos, o con más de 4 dígitos fraccionarios
  *       (representados como string) devuelven 400.</li>
  *   <li>El mapa vacío ({@code {}}) se acepta como borrador válido.</li>
- *   <li>Una clave presente con valor {@code "0.0000"} es periód activo y participa
+ *   <li>Una clave presente con valor {@code "0.00000000"} es periód activo y participa
  *       en segmentos, mover y redimensionar.</li>
  * </ul>
  *
@@ -54,7 +54,7 @@ import java.util.Set;
 public final class AvancePatchParser {
 
     /** Escala canónica de los avances: 4 dígitos fraccionarios como máximo. */
-    public static final int SCALE_AVANCE = 4;
+    public static final int SCALE_AVANCE = EscalaAvance.DECIMALES;
 
     /** Propiedades admitidas por cada operación — el resto se rechaza con 400. */
     private static final Set<String> CAMPOS_REEMPLAZAR = Set.of("operacion", "avancePorPeriodo");
@@ -227,8 +227,8 @@ public final class AvancePatchParser {
 
     /**
      * Normaliza el mapa validando cada clave y cada valor. Devuelve un mapa
-     * cuyos valores están cuantizados a escala 4 {@code HALF_UP} en string
-     * canónico (p. ej. {@code "0.0000"}). Cualquier violación produce 400.
+     * cuyos valores están cuantizados a escala 8 {@code HALF_UP} en string
+     * canónico (p. ej. {@code "0.00000000"}). Cualquier violación produce 400.
      */
     public static Map<String, String> validarYNormalizarMapa(JsonNode mapa, int numeroPeriodosVigente) {
         Map<String, String> resultado = new LinkedHashMap<>();
