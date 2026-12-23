@@ -171,7 +171,7 @@ El presupuesto completo del Cetro Médico Tulcán.
 | `apu` | 298 | 288 con composición del workbook + 10 composiciones provisionales etiquetadas |
 | `apu_seccion` + `apu_detalle` | 298×4 + 2.583 detalles | composición completa para cada APU; los 40 detalles V016 son placeholders contables/UI, no especificaciones técnicas |
 | `rubro` | 298 | datos reales: item, codigo, descripcion, unidad, cantidad, precioUnitario (2dp), precioTotal |
-| `cronograma` + `actividad` | 1 + 298 | 1:1 con rubro, pesos 100%, 6 meses del cronograma firmado (V031, plan 047); V015 los había repartido en 12 inventados |
+| `cronograma` + `actividad` | 1 + 298 | 1:1 con rubro, pesos 100%, 6 meses del cronograma firmado (V031, plan 047); V015 los había repartido en 12 inventados; V033 lo marca como revisado |
 | `log_actividad` | ~25 | eventos del ciclo completo + documento.exportado |
 | `plantilla_apu` | 1 SISTEMA | snapshot del APU 501BM6 |
 

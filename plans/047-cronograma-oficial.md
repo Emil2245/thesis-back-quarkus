@@ -44,6 +44,17 @@ El frontend debe desplegarse antes que el backend o a la vez: el anterior trunca
 decimales al guardar. V031 depende del recálculo único de V030, que lleva los pesos a la escala
 nueva en todos los proyectos con composición.
 
+## Aviso «cronograma desactualizado» en Tulcán (corregido, 2026-12-22)
+
+El proyecto recién sembrado se exportaba con ese aviso. No lo causaban V030 ni V031: el aviso sale si
+el total o la huella del presupuesto no son los de la última revisión, y la semilla nunca tuvo esos
+datos completos. V004 lo sembró revisado, pero con el total impreso (395115.32, no 395115.3155) y sin
+huella, porque esa columna llegó en V009.
+
+V033 guarda el total y la huella del presupuesto publicado. Son constantes, así que si alguien cambió
+ese presupuesto no coinciden y el aviso sigue saliendo. No toca una revisión hecha desde la aplicación.
+Es una migración nueva para no cambiar V031 en las bases locales que ya la aplicaron.
+
 ## Criterios de terminado
 
 - `TulcanRecalculoCompletoIT`: la versión sembrada y una copia dan la tabla anterior.

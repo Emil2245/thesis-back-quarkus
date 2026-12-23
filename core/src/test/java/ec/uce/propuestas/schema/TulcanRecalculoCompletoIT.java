@@ -1,11 +1,16 @@
 package ec.uce.propuestas.schema;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.cronograma.dto.PeriodoValorizadoResponse;
+import ec.uce.propuestas.cronograma.export.CronogramaExportPreflightService;
+import ec.uce.propuestas.cronograma.export.FormatoExportacion;
+import ec.uce.propuestas.cronograma.repository.ActividadRepository;
+import ec.uce.propuestas.cronograma.service.PresupuestoFingerprint;
 import ec.uce.propuestas.cronograma.service.VistasCronogramaService;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.presupuesto.service.VersionadoService;
@@ -45,6 +50,12 @@ class TulcanRecalculoCompletoIT {
 
     @Inject
     VistasCronogramaService vistas;
+
+    @Inject
+    CronogramaExportPreflightService preflight;
+
+    @Inject
+    ActividadRepository actividades;
 
     @Test
     void el_caso_guardado_y_una_version_nueva_coinciden_con_lo_publicado() throws Exception {
@@ -146,6 +157,26 @@ class TulcanRecalculoCompletoIT {
                 List.of("4.33", "10.70", "12.69", "24.10", "42.28", "100.00"),
                 importes(valorizado.periodos(), PeriodoValorizadoResponse::porcentajeAcumulado));
         assertEquals("395115.315500", valorizado.totales().montoTotalGeneral());
+        assertEquals(6, cronograma.gantt().cronograma().numeroPeriodos());
+
+        // La semilla lo trae revisado para estos precios: no sale el aviso de desactualizado.
+        assertEquals(
+                huella(Long.parseLong(leerString("SELECT " + v + "::text"))),
+                leerString("SELECT presupuesto_fingerprint_revisado FROM cronograma WHERE presupuesto_id = " + v));
+        assertFalse(cronograma.gantt().cronograma().desactualizado());
+        UUID presupuesto = UUID.fromString(leerString("SELECT public_id::text FROM presupuesto WHERE id = " + v));
+        for (FormatoExportacion formato : FormatoExportacion.values()) {
+            var preflight = this.preflight.evaluarPreflight(presupuesto, owner, formato);
+            assertTrue(preflight.exportable(), formato.name());
+            assertEquals(List.of(), preflight.warnings(), formato.name());
+        }
+    }
+
+    private String huella(long presupuestoId) {
+        return PresupuestoFingerprint.calcular(actividades.listarSnapshotPresupuesto(presupuestoId).stream()
+                .map(f -> new PresupuestoFingerprint.RubroSnapshot(
+                        (String) f[0], (String) f[1], (String) f[2], (BigDecimal) f[3]))
+                .toList());
     }
 
     private static List<String> importes(

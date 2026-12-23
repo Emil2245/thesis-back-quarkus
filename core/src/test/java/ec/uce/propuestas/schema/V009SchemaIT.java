@@ -300,6 +300,8 @@ class V009SchemaIT {
                     .schemas(tempSchema)
                     .defaultSchema(tempSchema)
                     .locations("classpath:db/migration")
+                    // Solo V009: V033 rellena después la huella de Tulcán.
+                    .target(MigrationVersion.fromVersion("9"))
                     .load()
                     .migrate();
 
