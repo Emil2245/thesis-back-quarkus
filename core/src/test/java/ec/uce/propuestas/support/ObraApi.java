@@ -97,6 +97,12 @@ public final class ObraApi {
                 .put("/api/v1/proyectos/" + proyectoId + "/insumos/" + insumoId);
     }
 
+    public Response importarInsumos(String csv) {
+        return given().header("Authorization", "Bearer " + token)
+                .multiPart("archivo", "insumos.csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8), "text/csv")
+                .post("/api/v1/proyectos/" + proyectoId + "/insumos/importar");
+    }
+
     public String apu(String codigo) {
         return req().body(Map.of("codigo", codigo, "descripcion", "APU " + codigo, "unidad", "u"))
                 .post("/api/v1/presupuestos/" + presupuestoId + "/apus")

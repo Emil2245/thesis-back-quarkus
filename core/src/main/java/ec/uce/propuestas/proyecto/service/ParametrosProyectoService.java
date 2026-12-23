@@ -102,11 +102,13 @@ public class ParametrosProyectoService {
     public ParametrosProyectoCambio actualizarParametrosLegado(
             Long usuarioId, UUID proyectoPublicId, ParametrosProyectoEditarRequest req) {
         Proyecto proyecto = proyectoService.validarPropietario(usuarioId, proyectoPublicId);
-        parametrosRepository
+        boolean borrado = parametrosRepository
                 .getEntityManager()
                 .createNativeQuery("select id from proyecto where id = ?1 for update")
                 .setParameter(1, proyecto.id)
-                .getSingleResult();
+                .getResultList()
+                .isEmpty();
+        if (borrado) throw ProblemaException.noEncontrado("Proyecto no encontrado");
         ParametrosProyecto actuales = obtenerOCrear(proyecto.id);
         if (cambioNumerico(actuales.porcentajeIndirecto, req.porcentajeIndirecto())) {
             throw ProblemaException.validacion(

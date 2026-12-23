@@ -2,6 +2,7 @@ package ec.uce.propuestas.apu.repository;
 
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.common.ItemJerarquico;
+import ec.uce.propuestas.common.ProblemaException;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -124,12 +125,14 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                 .getResultList();
     }
 
-    /** Serializes project CI saves and individual-APU CI changes on the project row. */
+    /** Serializes project CI saves and individual-APU CI changes on the project row; 404 if it was just deleted. */
     public void lockProyectoCi(Long proyectoId) {
-        getEntityManager()
+        boolean borrado = getEntityManager()
                 .createNativeQuery("select id from proyecto where id = ?1 for update")
                 .setParameter(1, proyectoId)
-                .getSingleResult();
+                .getResultList()
+                .isEmpty();
+        if (borrado) throw ProblemaException.noEncontrado("Proyecto no encontrado");
     }
 
     /** Counts APUs with an explicit CI override in a project. */

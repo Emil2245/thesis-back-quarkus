@@ -280,6 +280,102 @@ class EdicionSimultaneaCronogramaIT {
         }
     }
 
+    /**
+     * Uno cambia el precio y otro guarda el formulario sin tocarlo. Con 6 decimales, Hibernate no veía cambios:
+     * el insumo quedaba con el precio nuevo y el APU con el viejo.
+     */
+    @Test
+    void guardar_un_insumo_a_la_vez_no_deja_el_apu_con_el_precio_viejo() throws Exception {
+        ejecutar("UPDATE insumo SET precio_unitario = 10.123456 WHERE public_id = '" + insumo + "'");
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> guardarInsumo(insumo, "20"));
+            cola.encolar(() -> guardarInsumo(insumo, "10.123456"));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas.subList(0, 1));
+            // Ya no es «el valor guardado», así que se le aplica el límite de 2 decimales.
+            assertEquals(400, respuestas.get(1).statusCode());
+        }
+        assertCostoConPrecio("200");
+    }
+
+    /** Las filas del CSV que no cambian también se leen, y su insumo se usa después para recalcular los APU. */
+    @Test
+    void importar_un_csv_a_la_vez_no_recalcula_con_un_precio_viejo() throws Exception {
+        String otro = obra.insumo("MO-2", "MANO_OBRA", "5");
+        obra.fila(apuManoObra, "MANO_OBRA", otro, "1", "1");
+        String csv = "codigo,tipo,descripcion,unidad,precio\nMO-1,MANO_OBRA,Insumo MO-1,h,10\n"
+                + "MO-2,MANO_OBRA,Insumo MO-2,h,6\n";
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> guardarInsumo(insumo, "20"));
+            cola.encolar(() -> obra.importarInsumos(csv));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas);
+        }
+        assertCostoConPrecio("100");
+    }
+
+    @Test
+    void editar_un_insumo_que_se_esta_borrando_da_404() throws Exception {
+        String libre = obra.insumo("MO-3", "MANO_OBRA", "5");
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> obra.req().delete("/api/v1/proyectos/" + obra.proyectoId + "/insumos/" + libre));
+            cola.encolar(() -> guardarInsumo(libre, "6"));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas.subList(0, 1));
+            assertEquals(404, respuestas.get(1).statusCode(), respuestas.get(1).asString());
+        }
+    }
+
+    @Test
+    void duplicar_un_apu_espera_a_quien_lo_esta_editando() throws Exception {
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> obra.req().body(Map.of("descripcion", "Nueva")).patch("/api/v1/apus/" + apuManoObra));
+            cola.encolar(() -> obra.req().body(Map.of()).post("/api/v1/apus/" + apuManoObra + "/duplicar"));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas);
+            assertEquals("Nueva", respuestas.get(1).jsonPath().getString("descripcion"));
+        }
+    }
+
+    @Test
+    void cambiar_datos_de_un_proyecto_que_se_esta_borrando_da_404() throws Exception {
+        List<Callable<Response>> ediciones = List.of(
+                () -> guardarInsumo(insumo, "20"),
+                () -> obra.cambiarHerramientaMenor("0.2000"),
+                () -> indirectos("0.1000"));
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> obra.req().delete("/api/v1/proyectos/" + obra.proyectoId));
+            for (Callable<Response> edicion : ediciones) cola.encolar(edicion);
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas.subList(0, 1));
+            for (Response r : respuestas.subList(1, 4)) assertEquals(404, r.statusCode(), r.asString());
+        }
+    }
+
+    private Response guardarInsumo(String id, String precio) {
+        String codigo = id.equals(insumo) ? "MO-1" : "MO-3";
+        return obra.req()
+                .body(Map.of("descripcion", "Insumo " + codigo, "unidad", "h", "precioUnitario", precio))
+                .put("/api/v1/proyectos/" + obra.proyectoId + "/insumos/" + id);
+    }
+
+    /** Costo de la fila de 10 horas del primer insumo; debe salir del precio que quedó guardado. */
+    private void assertCostoConPrecio(String costo) {
+        String fila = "secciones.find { it.tipo == 'MANO_OBRA' }.detalles[0].";
+        JsonPath apu = obra.leer("/api/v1/apus/" + apuManoObra);
+        BigDecimal segunElPrecio = new BigDecimal(apu.getString(fila + "precioEfectivo")).multiply(BigDecimal.TEN);
+        BigDecimal guardado = new BigDecimal(apu.getString(fila + "costo"));
+        assertEquals(0, segunElPrecio.compareTo(guardado), "costo " + guardado + " y debía ser " + segunElPrecio);
+        assertEquals(0, new BigDecimal(costo).compareTo(guardado), "costo " + guardado);
+    }
+
+    private void ejecutar(String sql) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            assertEquals(1, st.executeUpdate(sql));
+        }
+    }
+
     /** La edición del cronograma se guarda primero; el recálculo ya había empezado y va detrás. */
     private void conservaElReparto(Callable<Response> recalculo) throws Exception {
         BigDecimal pesoAntes = peso(leerCronograma(obra.presupuestoId));

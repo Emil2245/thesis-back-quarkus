@@ -48,6 +48,11 @@ public class ApuDuplicarService {
         if (apuOrigenId == null) {
             throw ProblemaException.noEncontrado("APU no encontrado");
         }
+        // El proyecto se bloquea antes de leer: si no, la copia podría salir con la cabecera anterior.
+        Long proyectoId = apuRepository
+                .proyectoDeApu(apuOrigenId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("APU no encontrado"));
+        apuRepository.lockProyectoCi(proyectoId);
         Apu origen = apuRepository.findById(apuOrigenId);
         if (origen == null) {
             throw ProblemaException.noEncontrado("APU no encontrado");

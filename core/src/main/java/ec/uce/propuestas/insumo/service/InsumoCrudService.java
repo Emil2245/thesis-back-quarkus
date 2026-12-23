@@ -103,15 +103,7 @@ public class InsumoCrudService {
 
     private InsumoResponse actualizar(
             Long baseId, UUID insumoPublicId, InsumoEditarRequest req, boolean limitarDecimales) {
-        Insumo e = validarExistencia(baseId, insumoPublicId);
-        BaseInsumos base = baseInsumosRepository.findById(e.baseId);
-        TreeSet<Long> proyectosBloqueados = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(e.id));
-        if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
-            proyectosBloqueados.add(base.proyectoId);
-        }
-        for (Long proyectoId : proyectosBloqueados) {
-            apuRepository.lockProyectoCi(proyectoId);
-        }
+        Insumo e = bloquearYLeer(baseId, insumoPublicId);
         if (limitarDecimales) {
             ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
         }
@@ -128,7 +120,7 @@ public class InsumoCrudService {
     /** D-08: no permite borrar si el insumo está vinculado a un APU. */
     @Transactional
     public void eliminar(Long baseId, UUID insumoPublicId) {
-        Insumo e = validarExistencia(baseId, insumoPublicId);
+        Insumo e = bloquearYLeer(baseId, insumoPublicId);
         long usos = insumoRepository.contarUsosEnApuDetalle(e.id);
         if (usos > 0) {
             throw ProblemaException.conflicto(
@@ -137,6 +129,23 @@ public class InsumoCrudService {
         }
         insumoRepository.delete(e);
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_ELIMINADO, Map.of());
+    }
+
+    /**
+     * Bloquea los proyectos que usan el insumo y lo lee otra vez: mientras esperaba, otra petición pudo
+     * cambiarlo (los APU saldrían con el precio viejo) o borrarlo (404).
+     */
+    private Insumo bloquearYLeer(Long baseId, UUID insumoPublicId) {
+        Insumo previo = validarExistencia(baseId, insumoPublicId);
+        TreeSet<Long> proyectos = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(previo.id));
+        BaseInsumos base = baseInsumosRepository.findById(previo.baseId);
+        if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
+            proyectos.add(base.proyectoId);
+        }
+        proyectos.forEach(apuRepository::lockProyectoCi);
+        // Sin soltarlo, la sesión devolvería la copia que ya tiene.
+        insumoRepository.getEntityManager().detach(previo);
+        return validarExistencia(baseId, insumoPublicId);
     }
 
     private Insumo validarExistencia(Long baseId, UUID insumoPublicId) {

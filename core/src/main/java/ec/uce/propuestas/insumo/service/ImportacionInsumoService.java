@@ -1,5 +1,6 @@
 package ec.uce.propuestas.insumo.service;
 
+import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.insumo.dto.ErrorFila;
 import ec.uce.propuestas.insumo.dto.ImportResultadoResponse;
@@ -43,6 +44,9 @@ public class ImportacionInsumoService {
     InsumoRepository insumoRepository;
 
     @Inject
+    ApuRepository apuRepository;
+
+    @Inject
     BaseInsumosRepository baseInsumosRepository;
 
     @Inject
@@ -63,6 +67,11 @@ public class ImportacionInsumoService {
     @Transactional
     public ImportResultadoResponse importarCsv(Long baseId, byte[] contenido) {
         List<FilaInsumo> filas = leerFilas(contenido);
+        // Antes de leer ningún insumo: los que quedan en la sesión se usan después para recalcular los APU.
+        BaseInsumos base = baseInsumosRepository.findById(baseId);
+        if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
+            apuRepository.lockProyectoCi(base.proyectoId);
+        }
         int creados = 0;
         int actualizados = 0;
         int sinCambios = 0;
