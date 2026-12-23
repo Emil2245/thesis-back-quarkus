@@ -31,6 +31,9 @@ quarkus:
     # %dev and %prod override it below.
 
   hibernate-orm:
+    # Un recálculo puede tocar miles de filas: se envían en grupos, no de una en una (plan 054).
+    jdbc:
+      statement-batch-size: 50
     schema-management:
       strategy: validate
     log:

@@ -124,8 +124,11 @@ public class CronogramaSincronizacionService {
 
         // Mapa rubroId → actividad existente.
         List<Actividad> actuales = actividadRepository.listarPorCronograma(cronograma.id);
+        int numeroPeriodos = cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos;
         Map<Long, Actividad> porRubro = new LinkedHashMap<>();
         for (Actividad a : actuales) {
+            // Un avance dañado detiene el recálculo entero: la transacción se deshace y no cambia ningún total.
+            AvancePatchParser.validarGuardado(a.avancePorPeriodo, numeroPeriodos);
             porRubro.put(a.rubroId, a);
         }
 
@@ -141,8 +144,8 @@ public class CronogramaSincronizacionService {
                 creada.cronogramaId = cronograma.id;
                 creada.rubroId = r.id;
                 creada.pesoPonderado = nuevoPeso;
-                creada.avancePorPeriodo = CronogramaMapper.escribirMapa(AvancePatchCalculos.distribucionPorDefecto(
-                        nuevoPeso, cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos));
+                creada.avancePorPeriodo = CronogramaMapper.escribirMapa(
+                        AvancePatchCalculos.distribucionPorDefecto(nuevoPeso, numeroPeriodos));
                 actividadRepository.persist(creada);
             } else if (existente.pesoPonderado.compareTo(nuevoPeso) != 0) {
                 RepartoAvance.cambiarPeso(existente, nuevoPeso);

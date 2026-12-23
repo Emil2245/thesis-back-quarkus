@@ -38,7 +38,7 @@ public class NumeracionRubros {
     /** Renumera los rubros directos del capítulo y devuelve el ítem que le toca al siguiente. */
     public String renumerarYSiguiente(Capitulo capitulo) {
         int subcapitulos = (int) capituloRepository.count("parentId", capitulo.id);
-        int rubros = renumerar(capitulo, subcapitulos);
+        int rubros = renumerar(capitulo, subcapitulos, rubroRepository.listarPorCapitulo(capitulo.id));
         rubroRepository.flush();
         return item(capitulo, subcapitulos, rubros + 1);
     }
@@ -50,19 +50,20 @@ public class NumeracionRubros {
                 .map(c -> c.parentId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
+        Map<Long, List<Rubro>> rubros = rubroRepository.listarPorPresupuesto(presupuestoId).stream()
+                .collect(Collectors.groupingBy(r -> r.capituloId));
         for (Capitulo c : capitulos) {
-            renumerar(c, subcapitulos.getOrDefault(c.id, 0L).intValue());
+            renumerar(c, subcapitulos.getOrDefault(c.id, 0L).intValue(), rubros.getOrDefault(c.id, List.of()));
         }
         rubroRepository.flush();
     }
 
-    private int renumerar(Capitulo capitulo, int subcapitulos) {
-        List<Rubro> rubros = rubroRepository.listarPorCapitulo(capitulo.id);
-        rubros.sort(ORDEN);
-        for (int i = 0; i < rubros.size(); i++) {
-            rubros.get(i).item = item(capitulo, subcapitulos, i + 1);
+    private static int renumerar(Capitulo capitulo, int subcapitulos, List<Rubro> rubros) {
+        List<Rubro> enOrden = rubros.stream().sorted(ORDEN).toList();
+        for (int i = 0; i < enOrden.size(); i++) {
+            enOrden.get(i).item = item(capitulo, subcapitulos, i + 1);
         }
-        return rubros.size();
+        return enOrden.size();
     }
 
     private static String item(Capitulo capitulo, int subcapitulos, int posicion) {

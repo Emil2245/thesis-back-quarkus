@@ -1,5 +1,7 @@
 package ec.uce.propuestas.recalculo;
 
+import static ec.uce.propuestas.common.ImporteGuardado.conservar;
+
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
@@ -20,12 +22,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Módulo profundo {@code recalculo} (08-codebase-design.md §3).
@@ -115,12 +117,21 @@ public class RecalculoService {
                         Apu.class)
                 .setParameter("proyectoId", proyectoId)
                 .getResultList();
+        recalcularApus(apus);
+    }
+
+    /**
+     * Guarda los costos de los APU y después consolida, por id ascendente y una sola vez, cada versión que
+     * los usa en un rubro. Todo se lee en bloque: ninguna consulta depende de cuántos APU son (plan 054).
+     */
+    private void recalcularApus(List<Apu> apus) {
+        apuCalculoService.recalcularTodos(apus);
+        Map<Long, List<Long>> idsPorVersion = apus.stream()
+                .collect(Collectors.groupingBy(
+                        a -> a.presupuestoId, Collectors.mapping(a -> a.id, Collectors.toList())));
         Set<Long> versionesAfectadas = new TreeSet<>();
-        for (Apu apu : apus) {
-            apuCalculoService.recalcular(apu);
-            if (rubroRepository.find("apuId = ?1", apu.id).firstResult() != null) {
-                versionesAfectadas.add(apu.presupuestoId);
-            }
+        for (List<Long> ids : idsPorVersion.values()) {
+            versionesAfectadas.addAll(rubroRepository.versionesQueUsan(ids));
         }
         for (Long presupuestoId : versionesAfectadas) {
             consolidarVersionYPropagar(presupuestoId);
@@ -141,30 +152,10 @@ public class RecalculoService {
         if (apu == null) {
             throw ProblemaException.noEncontrado("APU no encontrado");
         }
-        // 1) write-through APU (costoDirecto/costoIndirecto/costoTotal + subtotales)
-        apuCalculoService.recalcular(apu);
-
-        // 2) ¿está vinculado a un rubro? Si no, terminamos.
-        Rubro rubro = rubroRepository
-                .find("apuId = :apuId", Parameters.with("apuId", apuId))
-                .firstResult();
-        if (rubro == null) {
-            return;
-        }
-
-        // 3) consolidación de la versión completa (rubro → capítulo → presupuesto)
-        Long presupuestoId = presupuestoIdDeCapitulo(rubro.capituloId);
-        if (presupuestoId != null) {
-            consolidarVersionYPropagar(presupuestoId);
-        }
+        recalcularApus(List.of(apu));
     }
 
     private void recalcularInsumo(Long insumoId) {
-        // Resolver APUs que heredan el insumo (override NULL para la sección
-        // correspondiente). Cada APU se recalcula; las versiones afectadas se
-        // consolidan exactamente una vez (deduplicado por presupuestoId).
-        Set<Long> versionesAfectadas = new TreeSet<>();
-
         // N04 §A1 FORMA 2: editar el insumo afecta sólo a los APUs que lo
         // referencian sin override explícito. En la BD, "sin override" se ve
         // como la columna de override (tarifa_jornal para MO/EQUIPO,
@@ -180,22 +171,7 @@ public class RecalculoService {
                         Apu.class)
                 .setParameter("iid", insumoId)
                 .getResultList();
-        for (Apu apu : apus) {
-            apuCalculoService.recalcular(apu);
-            // APU vinculado a rubro?
-            Rubro rubro = rubroRepository
-                    .find("apuId = :apuId", Parameters.with("apuId", apu.id))
-                    .firstResult();
-            if (rubro != null) {
-                Long presupuestoId = presupuestoIdDeCapitulo(rubro.capituloId);
-                if (presupuestoId != null) {
-                    versionesAfectadas.add(presupuestoId);
-                }
-            }
-        }
-        for (Long presupuestoId : versionesAfectadas) {
-            consolidarVersionYPropagar(presupuestoId);
-        }
+        recalcularApus(apus);
     }
 
     private void recalcularVersion(Long presupuestoId) {
@@ -211,9 +187,8 @@ public class RecalculoService {
      * los derivados: {@code rubro.precio_unitario} / {@code precio_total},
      * {@code capitulo.total} recursivo y {@code presupuesto.total}.
      *
-     * <p>Plan 053: bloquea el presupuesto antes de leer nada. El snapshot carga las actividades del
-     * cronograma; si otra petición las cambia después de esa lectura, Hibernate devolvería las copias
-     * viejas a la sincronización y se perdería esa edición.
+     * <p>Plan 053: bloquea el presupuesto antes de leer nada. Lo que se lea antes del bloqueo queda en la
+     * sesión: si otra petición lo cambia mientras tanto, se escribiría la copia vieja y se perdería esa edición.
      */
     private void consolidarVersionYPropagar(Long presupuestoId) {
         presupuestoRepository.lockPresupuestoRow(presupuestoId);
@@ -236,17 +211,11 @@ public class RecalculoService {
         List<Capitulo> todosCapitulos = capituloRepository
                 .find("presupuestoId = :pid", Parameters.with("pid", presupuestoId))
                 .list();
-        Map<Long, BigDecimal> totalPorCapituloId = new HashMap<>();
-        for (Capitulo cap : todosCapitulos) {
-            for (Rubro rubro : rubroRepository
-                    .find("capituloId = :cid", Parameters.with("cid", cap.id))
-                    .list()) {
-                RubroConPrecio calculado = rubrosPorClave.get(VersionSnapshotBuilder.claveRubro(rubro.id));
-                if (calculado != null) {
-                    rubro.precioUnitario = calculado.precioUnitario();
-                    rubro.precioTotal = calculado.precioTotal();
-                    rubroRepository.persist(rubro);
-                }
+        for (Rubro rubro : rubroRepository.listarPorPresupuesto(presupuestoId)) {
+            RubroConPrecio calculado = rubrosPorClave.get(VersionSnapshotBuilder.claveRubro(rubro.id));
+            if (calculado != null) {
+                rubro.precioUnitario = conservar(rubro.precioUnitario, calculado.precioUnitario());
+                rubro.precioTotal = conservar(rubro.precioTotal, calculado.precioTotal());
             }
         }
 
@@ -263,15 +232,12 @@ public class RecalculoService {
             if (total == null) {
                 total = BigDecimal.ZERO;
             }
-            cap.total = total;
-            capituloRepository.persist(cap);
-            totalPorCapituloId.put(cap.id, total);
+            cap.total = conservar(cap.total, total);
         }
 
         // Presupuesto total
         Presupuesto presupuesto = presupuestoRepository.findById(presupuestoId);
-        presupuesto.total = calc.totalGeneral();
-        presupuestoRepository.persist(presupuesto);
+        presupuesto.total = conservar(presupuesto.total, calc.totalGeneral());
 
         // Plan 029 — sincronización 1:1 rubro↔actividad dentro de la misma
         // transacción. La ausencia de cronograma es un no-op; los rubros
@@ -302,10 +268,5 @@ public class RecalculoService {
             parent = parentCap.parentId;
         }
         return depth;
-    }
-
-    private Long presupuestoIdDeCapitulo(Long capituloId) {
-        Capitulo cap = capituloRepository.findById(capituloId);
-        return cap == null ? null : cap.presupuestoId;
     }
 }

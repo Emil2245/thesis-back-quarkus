@@ -139,4 +139,16 @@ public class RubroRepository implements PanacheRepositoryBase<Rubro, Long> {
                 .getResultList()
                 .isEmpty();
     }
+
+    /** Versiones que tienen un rubro con alguno de estos APU, en una sola consulta (plan 054). */
+    public List<Long> versionesQueUsan(Collection<Long> apuIds) {
+        if (apuIds.isEmpty()) return List.of();
+        return getEntityManager()
+                .createQuery(
+                        "select distinct c.presupuestoId from Rubro r, Capitulo c "
+                                + "where r.capituloId = c.id and r.apuId in :ids",
+                        Long.class)
+                .setParameter("ids", apuIds)
+                .getResultList();
+    }
 }

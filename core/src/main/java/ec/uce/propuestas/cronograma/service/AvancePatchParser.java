@@ -1,6 +1,8 @@
 package ec.uce.propuestas.cronograma.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Distribuir;
@@ -63,6 +65,8 @@ public final class AvancePatchParser {
     private static final Set<String> CAMPOS_MOVER = Set.of("operacion", "inicio", "fin", "delta");
     private static final Set<String> CAMPOS_REDIMENSIONAR =
             Set.of("operacion", "inicio", "fin", "nuevoInicio", "nuevoFin");
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private AvancePatchParser() {}
 
@@ -223,6 +227,23 @@ public final class AvancePatchParser {
             throw ProblemaException.validacion(nombre + " fuera del rango " + min + ".." + max);
         }
         return valor;
+    }
+
+    /**
+     * Comprueba un mapa ya guardado: objeto JSON con períodos en {@code 1..numeroPeriodosVigente} y avances
+     * válidos. Un recálculo no debe escribir sobre un cronograma dañado.
+     */
+    static void validarGuardado(String jsonb, int numeroPeriodosVigente) {
+        JsonNode raiz;
+        try {
+            raiz = JSON.readTree(jsonb == null ? "{}" : jsonb);
+        } catch (JsonProcessingException ex) {
+            throw ProblemaException.validacion("actividad.avance_por_periodo no es JSON válido: " + ex.getMessage());
+        }
+        if (raiz == null || !raiz.isObject()) {
+            throw ProblemaException.validacion("actividad.avance_por_periodo debe ser un objeto JSON");
+        }
+        validarYNormalizarMapa(raiz, numeroPeriodosVigente);
     }
 
     /**
