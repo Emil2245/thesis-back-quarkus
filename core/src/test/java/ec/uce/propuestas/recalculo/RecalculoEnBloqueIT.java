@@ -7,11 +7,16 @@ import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.support.ProyectosSembrados;
+import ec.uce.propuestas.support.ProyectosSembrados.Version;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,9 +89,24 @@ class RecalculoEnBloqueIT {
             // Porcentajes propios en un APU de cada proyecto.
             base.ejecutar("UPDATE apu SET porcentaje_indirecto = 0.1111, porcentaje_herramienta_menor = 0.077777 "
                     + "WHERE id IN (SELECT min(id) FROM apu GROUP BY presupuesto_id)");
-            for (String codigo : PROYECTOS) {
-                recalcular(codigo);
-                long version = base.version(codigo, 1).id();
+            // Otras cantidades: si un costo no se volviera a guardar, se notaría.
+            base.ejecutar("UPDATE apu_detalle SET cantidad = cantidad * 1.2345 WHERE NOT es_herramienta_menor");
+            PROYECTOS.forEach(this::recalcular);
+            for (Version v : List.of(
+                    base.version(ProyectosSembrados.LICO, 1),
+                    base.version(ProyectosSembrados.LICO, 2),
+                    base.version(ProyectosSembrados.TULCAN, 1),
+                    base.version(ProyectosSembrados.RECEP, 1))) {
+                long version = v.id();
+                Set<String> filas = new HashSet<>(base.leer("SELECT concat_ws(' ', d.public_id, d.costo, "
+                        + "CASE WHEN s.tipo IN ('EQUIPO', 'MANO_OBRA') AND NOT d.es_herramienta_menor "
+                        + "THEN d.costo_hora END) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id "
+                        + "JOIN apu a ON a.id = s.apu_id WHERE a.presupuesto_id = " + version));
+                Set<String> subtotales = new HashSet<>(base.leer("SELECT concat_ws(' ', a.public_id, s.tipo, "
+                        + "s.subtotal) FROM apu_seccion s JOIN apu a ON a.id = s.apu_id WHERE a.presupuesto_id = "
+                        + version));
+                Set<String> filasEsperadas = new HashSet<>();
+                Set<String> subtotalesEsperados = new HashSet<>();
                 List<Apu> guardados = QuarkusTransaction.requiringNew()
                         .call(() -> apus.find("presupuestoId", version).list());
                 for (Apu apu : guardados) {
@@ -98,8 +118,19 @@ class RecalculoEnBloqueIT {
                                     uno.resumen().ct(),
                                     uno.resumen().pu()),
                             List.of(apu.costoDirecto, apu.costoIndirecto, apu.costoTotal, apu.precioUnitario),
-                            codigo + " " + apu.codigo);
+                            v + " " + apu.codigo);
+                    for (var seccion : uno.secciones()) {
+                        subtotalesEsperados.add(
+                                apu.publicId + " " + seccion.tipo() + " " + escala6(seccion.subtotal()));
+                        for (var linea : seccion.lineas()) {
+                            boolean conHora = linea.costoHora() != null && !linea.esHerramientaMenor();
+                            filasEsperadas.add(linea.detalleId() + " " + escala6(linea.resultado())
+                                    + (conHora ? " " + escala6(linea.costoHora()) : ""));
+                        }
+                    }
                 }
+                assertEquals(filasEsperadas, filas, "costo y costo hora de " + v);
+                assertEquals(subtotalesEsperados, subtotales, "subtotales de " + v);
                 sinFilas(
                         "filas o subtotales que no cuadran",
                         "SELECT a.codigo FROM apu a JOIN apu_seccion s "
@@ -116,6 +147,10 @@ class RecalculoEnBloqueIT {
                                 + "JOIN capitulo c ON c.id = r.capitulo_id WHERE c.presupuesto_id = p.id)");
             }
         }
+    }
+
+    private static String escala6(BigDecimal valor) {
+        return valor.setScale(6, RoundingMode.HALF_UP).toPlainString();
     }
 
     private void sinFilas(String que, String sql) {

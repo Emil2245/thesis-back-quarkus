@@ -209,7 +209,7 @@ public class RecalculoService {
             rubrosPorClave.put(r.codigo(), r);
         }
 
-        // Map capitulo.item -> CapituloConTotal (recorrido in-order del motor).
+        // Map capitulo.item -> CapituloConTotal; el item es único en la versión.
         Map<String, CapituloConTotal> totalesPorItem = new LinkedHashMap<>();
         for (CapituloConTotal c : calc.capitulos()) {
             totalesPorItem.put(c.item(), c);
@@ -229,18 +229,8 @@ public class RecalculoService {
 
         // Persistir totales de capítulo
         for (Capitulo cap : todosCapitulos) {
-            String key = cap.item;
-            BigDecimal total = null;
-            for (Map.Entry<String, CapituloConTotal> e : totalesPorItem.entrySet()) {
-                if (e.getValue().item().equals(key) && depthCoherente(e.getValue(), cap)) {
-                    total = e.getValue().total();
-                    break;
-                }
-            }
-            if (total == null) {
-                total = BigDecimal.ZERO;
-            }
-            cap.total = conservar(cap.total, total);
+            CapituloConTotal calculado = totalesPorItem.get(cap.item);
+            cap.total = conservar(cap.total, calculado == null ? BigDecimal.ZERO : calculado.total());
         }
 
         // Presupuesto total
@@ -253,28 +243,5 @@ public class RecalculoService {
         // reciben una actividad con mapa {}; los pesos se recalculan con el
         // totalGeneral que acabamos de persistir.
         cronogramaSincronizacionService.sincronizar(presupuestoId);
-    }
-
-    /**
-     * Valida que el {@code depth} del {@link CapituloConTotal} del motor
-     * coincide con la profundidad real del capítulo en BD. Como el item
-     * puede repetirse entre padre e hijo, este discriminante es
-     * indispensable para evitar tomar el total del padre cuando estamos
-     * procesando el hijo (o viceversa).
-     */
-    private boolean depthCoherente(CapituloConTotal c, Capitulo cap) {
-        return c.depth() == depthDe(cap);
-    }
-
-    private int depthDe(Capitulo cap) {
-        int depth = 1;
-        Long parent = cap.parentId;
-        while (parent != null) {
-            depth++;
-            Capitulo parentCap = capituloRepository.findById(parent);
-            if (parentCap == null) break;
-            parent = parentCap.parentId;
-        }
-        return depth;
     }
 }
