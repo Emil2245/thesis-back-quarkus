@@ -32,9 +32,9 @@ Editar el cronograma empieza en el paso 2, porque solo toca un presupuesto.
 | `RecalculoPendiente` | Bloquea el proyecto antes de mirar si está pendiente. Retenía la fila pendiente y esperaba al proyecto, al revés que su borrado: «deadlock detected». Con varias réplicas, la segunda espera en vez de saltarse el proyecto |
 | `ProyectoRepository.eliminarConContenido` | Bloquea los presupuestos antes de borrar actividades; podía cruzarse con quien edita el cronograma |
 
-**¿Basta con bloquear ahí?** Sí. Las actividades y el cronograma solo se cargan en el módulo `cronograma` y en
-el snapshot, y ninguna ruta de `cronograma` llama al recálculo: no pueden estar ya en la sesión. Proyecto,
-APU, capítulos y rubros los protege el bloqueo del proyecto.
+**¿Basta con bloquear ahí?** Sí. Las actividades y el cronograma solo se cargan en el módulo `cronograma`
+(el snapshot ya no los lee desde el plan 054), y ninguna de sus rutas llama al recálculo: no pueden estar ya en
+la sesión. Proyecto, APU, capítulos y rubros los protege el bloqueo del proyecto.
 
 **Coste.** Quien edita el cronograma espera a que termine la consolidación en curso.
 

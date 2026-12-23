@@ -67,6 +67,20 @@ menos de 1 s por versión. El Core no pasó de 620 MB con un montón de 384 MB.
 - 18 documentos (presupuesto, APU y cronograma en Excel y PDF): los Excel con el mismo contenido; los PDF, con
   el mismo texto y tamaño.
 
+## Correcciones de la revisión
+
+La revisión no encontró cifras cambiadas por este plan, pero sí dos fallos anteriores y dos pruebas que faltaban.
+
+- **Insumo y APU con precios distintos.** Editar un insumo e importar un CSV leían insumos antes de bloquear el
+  proyecto. Si otra persona cambiaba el precio mientras tanto, el APU se calculaba con el viejo. Ahora se bloquea
+  y después se lee. También lo hacen borrar un insumo y duplicar un APU, que copiaba la cabecera anterior. Si el
+  insumo o el proyecto ya no existen, la respuesta es 404.
+- **CSV que decía «200» sin guardar.** Si el recálculo de una fila falla, la transacción queda anulada. La
+  importación responde ahora 400, dice qué fila fue y no guarda ninguna.
+- **Pruebas.** `RecalculoEnBloqueIT` compara además el costo hora, el costo y el subtotal de cada fila, también en
+  la versión 2 de LICO. `CopiaDeVersionIT` copia un origen con importes viejos y exige los correctos.
+- **Consolidación.** El total de un capítulo se busca por su `item`, sin recorrerlos todos.
+
 ## Límites
 
 - Editar una cantidad cambia el peso de todas las actividades, así que escribe una fila por rubro.
