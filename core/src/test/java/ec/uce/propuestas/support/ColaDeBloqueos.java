@@ -56,13 +56,13 @@ public final class ColaDeBloqueos implements AutoCloseable {
         }
     }
 
-    /** ¿Tiene alguien bloqueada alguna de las filas que devuelve {@code consulta} (una columna {@code id})? */
+    /** ¿Tiene alguien bloqueada alguna de las filas de {@code tabla} que cumplen la condición? */
     public boolean hayBloqueadas(String tabla, String condicion) throws Exception {
         try (Connection con = ds.getConnection()) {
             con.setAutoCommit(false);
             try {
-                long todas = filas(con, "SELECT id FROM " + tabla + " WHERE " + condicion);
-                long libres = filas(con, "SELECT id FROM " + tabla + " WHERE " + condicion + " FOR UPDATE SKIP LOCKED");
+                long todas = filas(con, "SELECT 1 FROM " + tabla + " WHERE " + condicion);
+                long libres = filas(con, "SELECT 1 FROM " + tabla + " WHERE " + condicion + " FOR UPDATE SKIP LOCKED");
                 assertTrue(todas > 0, "sin filas que comprobar");
                 return libres < todas;
             } finally {

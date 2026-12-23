@@ -15,8 +15,9 @@ import org.jboss.logging.Logger;
  * cambió una regla del motor (plan 046). Sin esto, los costos guardados con la regla anterior se
  * mezclarían con los nuevos en pantalla y en los documentos.
  *
- * <p>Cada proyecto va en su propia transacción. Con varias réplicas, {@code SKIP LOCKED} evita que dos
- * hagan el mismo trabajo. Si un proyecto falla queda en la lista para el próximo arranque.
+ * <p>Cada proyecto va en su propia transacción, con su fila bloqueada. Con varias réplicas, la que llega
+ * segunda espera, ve que ya no está pendiente y sigue con el próximo. Si un proyecto falla queda en la
+ * lista para el próximo arranque.
  */
 @ApplicationScoped
 public class RecalculoPendiente {
@@ -63,15 +64,12 @@ public class RecalculoPendiente {
     }
 
     private boolean recalcular(Long proyectoId) {
-        boolean libre = !apuRepository
-                .getEntityManager()
-                .createNativeQuery(
-                        "select proyecto_id from recalculo_pendiente where proyecto_id = ?1 for update skip locked")
-                .setParameter(1, proyectoId)
-                .getResultList()
-                .isEmpty();
-        if (!libre) return false;
-        apuRepository.lockProyectoCi(proyectoId);
+        // Primero el proyecto, como todas las rutas: su borrado también borra la fila pendiente (plan 053).
+        boolean pendiente = !consultar("select id from proyecto where id = ?1 for update", proyectoId)
+                        .isEmpty()
+                && !consultar("select proyecto_id from recalculo_pendiente where proyecto_id = ?1", proyectoId)
+                        .isEmpty();
+        if (!pendiente) return false;
         recalculoService.recalcularHmProyecto(proyectoId);
         apuRepository
                 .getEntityManager()
@@ -79,5 +77,13 @@ public class RecalculoPendiente {
                 .setParameter(1, proyectoId)
                 .executeUpdate();
         return true;
+    }
+
+    private List<?> consultar(String sql, Long proyectoId) {
+        return apuRepository
+                .getEntityManager()
+                .createNativeQuery(sql)
+                .setParameter(1, proyectoId)
+                .getResultList();
     }
 }

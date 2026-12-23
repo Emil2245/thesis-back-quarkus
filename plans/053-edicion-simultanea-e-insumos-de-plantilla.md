@@ -28,6 +28,8 @@ Editar el cronograma empieza en el paso 2, porque solo toca un presupuesto.
 | `RecalculoService` | Las versiones se recorren por `id`; el cambio de un insumo las tomaba sin orden |
 | `ApuCrudService.actualizarPorcentajeIndirecto` y `guardarEspecificacionTecnica` | Bloquean el proyecto antes de leer el APU: pisaban la descripción que otra petición acababa de guardar |
 | `VersionadoService.eliminar` | Bloquea proyecto y presupuesto; antes borraba sin bloquear y podía cruzarse con un recálculo |
+| `VersionadoService.copiarVersion` y `marcarVigente` | Bloquean proyecto y presupuesto antes de leer. Si otra petición borra esa versión responden 404, no 500, y la copia no lee un cronograma a medio editar |
+| `RecalculoPendiente` | Bloquea el proyecto antes de mirar si está pendiente. Retenía la fila pendiente y esperaba al proyecto, al revés que su borrado: «deadlock detected». Con varias réplicas, la segunda espera en vez de saltarse el proyecto |
 | `ProyectoRepository.eliminarConContenido` | Bloquea los presupuestos antes de borrar actividades; podía cruzarse con quien edita el cronograma |
 
 **¿Basta con bloquear ahí?** Sí. Las actividades y el cronograma solo se cargan en el módulo `cronograma` y en
@@ -38,7 +40,7 @@ APU, capítulos y rubros los protege el bloqueo del proyecto.
 
 **Pruebas.** `EdicionSimultaneaCronogramaIT` retiene una fila y no lanza la segunda petición hasta que
 PostgreSQL confirma que la primera espera (`support/ColaDeBloqueos`), así que el orden no depende del azar.
-Antes del arreglo fallaban 8 de sus 10 casos.
+Antes de cada arreglo fallaban 10 de sus 12 casos.
 
 ## Parte 2. Se usaba otro insumo sin avisar
 

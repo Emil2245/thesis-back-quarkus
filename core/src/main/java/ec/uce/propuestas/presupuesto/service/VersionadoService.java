@@ -94,7 +94,7 @@ import java.util.UUID;
  *       elijan el mismo {@code version} (la UNIQUE {@code (proyecto_id,
  *       version)} de V001 protegería, pero se traduce en 500 sin este
  *       lock). La operación es data-access only (vive en
- *       {@code PresupuestoRepository#lockProyectoRow}) — este servicio no
+ *       {@code PresupuestoRepository#bloquearParaEditar}) — este servicio no
  *       modifica el módulo {@code proyecto}.</li>
  *   <li>El origen no se muta: ninguna asignación de campos de origen, ningún
  *       DELETE sobre filas del origen, ningún UPDATE de totales del origen.
@@ -169,13 +169,14 @@ public class VersionadoService {
     public PresupuestoVersionResponse copiarVersion(
             UUID proyectoPublicId, UUID origenPublicId, PresupuestoVersionCrearRequest req, Long callerUsuarioId) {
 
+        // Bloquea proyecto y origen antes de leer. El proyecto serializa «leer max(version) →
+        // insertar nueva versión» (UNIQUE); el origen evita copiar un cronograma a medio editar.
+        // Si otra petición borró la versión mientras tanto, es un 404 (plan 053).
+        Presupuesto origen = bloquear(origenPublicId, callerUsuarioId);
         Proyecto proyecto = resolverProyecto(proyectoPublicId, callerUsuarioId);
-        Presupuesto origen = resolverOrigenEnProyecto(proyecto.id, origenPublicId, callerUsuarioId);
-
-        // Lock pesimista del proyecto: serializa la sección crítica
-        // «leer max(version) → insertar nueva versión» para que dos POSTs
-        // concurrentes no elijan la misma `version` y choquen con la UNIQUE.
-        presupuestoRepository.lockProyectoRow(proyecto.id);
+        if (!origen.proyectoId.equals(proyecto.id)) {
+            throw ProblemaException.validacion("El presupuesto origen debe pertenecer al mismo proyecto del path");
+        }
         for (Apu apuOrigen : apuRepository.listarDePresupuesto(origen.id, null, 0, Integer.MAX_VALUE)) {
             apuCrudService.validarOverrideIndividualHabilitado(origen.id, apuOrigen.porcentajeIndirecto);
         }
@@ -519,14 +520,9 @@ public class VersionadoService {
      */
     @Transactional
     public PresupuestoVersionResponse marcarVigente(UUID presupuestoPublicId, Long callerUsuarioId) {
-        Presupuesto p = presupuestoRepository
-                .findByPublicIdAndOwnerScope(presupuestoPublicId, callerUsuarioId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
-
-        // Serializa todos los toggles del proyecto, incluso cuando dos
+        // El bloqueo del proyecto serializa todos los toggles, incluso cuando dos
         // peticiones concurrentes apuntan a versiones distintas.
-        presupuestoRepository.lockProyectoRow(p.proyectoId);
-        em().refresh(p);
+        Presupuesto p = bloquear(presupuestoPublicId, callerUsuarioId);
 
         if (p.esVigente) {
             UUID origenId = resolverOrigenPublicId(p.origenId);
@@ -582,9 +578,7 @@ public class VersionadoService {
     @Transactional
     public void eliminar(UUID presupuestoPublicId, Long callerUsuarioId) {
         // Proyecto y presupuesto, como las demás rutas: sin esto se cruzaba con un recálculo (plan 053).
-        Presupuesto p = presupuestoRepository
-                .bloquearParaEditar(presupuestoPublicId, callerUsuarioId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
+        Presupuesto p = bloquear(presupuestoPublicId, callerUsuarioId);
 
         if (p.esVigente) {
             throw ProblemaException.conflicto(
@@ -670,21 +664,11 @@ public class VersionadoService {
                 .orElseThrow(() -> ProblemaException.noEncontrado("Proyecto no encontrado"));
     }
 
-    /**
-     * Resuelve el origen con dos pasos: primero por owner (ajeno o inexistente
-     * → 404). Si pertenece al caller, verifica que sea del proyecto del path
-     * (mismo owner pero OTRO proyecto → 400 {@code validacion}, ya que el
-     * caller «ve» la fila pero el origen no es del proyecto donde se quiere
-     * crear la copia).
-     */
-    private Presupuesto resolverOrigenEnProyecto(Long proyectoIdDelPath, UUID origenPublicId, Long callerUsuarioId) {
-        Presupuesto origen = presupuestoRepository
-                .findByPublicIdAndOwnerScope(origenPublicId, callerUsuarioId)
+    /** Bloquea proyecto y versión; 404 si es ajena, no existe o la acaban de borrar. */
+    private Presupuesto bloquear(UUID presupuestoPublicId, Long callerUsuarioId) {
+        return presupuestoRepository
+                .bloquearParaEditar(presupuestoPublicId, callerUsuarioId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
-        if (!origen.proyectoId.equals(proyectoIdDelPath)) {
-            throw ProblemaException.validacion("El presupuesto origen debe pertenecer al mismo proyecto del path");
-        }
-        return origen;
     }
 
     /**

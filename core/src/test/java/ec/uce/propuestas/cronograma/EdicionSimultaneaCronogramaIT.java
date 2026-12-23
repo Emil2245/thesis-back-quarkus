@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import ec.uce.propuestas.recalculo.RecalculoPendiente;
 import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
@@ -12,6 +13,8 @@ import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,6 +23,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +41,9 @@ class EdicionSimultaneaCronogramaIT {
 
     @Inject
     DataSource ds;
+
+    @Inject
+    RecalculoPendiente recalculoPendiente;
 
     private ObraApi obra;
     private String insumo;
@@ -187,6 +194,51 @@ class EdicionSimultaneaCronogramaIT {
             cola.encolar(() -> obra.req().delete("/api/v1/proyectos/" + obra.proyectoId));
             assertFalse(cola.hayBloqueadas("actividad", "public_id = '" + actividad + "'"));
             exito(cola.soltar());
+        }
+    }
+
+    /** Copiar o activar una versión que otra petición acaba de borrar responde 404; daba 500. */
+    @Test
+    void copiar_o_activar_una_version_que_se_esta_borrando_da_404() throws Exception {
+        List<Function<String, Response>> acciones = List.of(
+                version -> obra.req()
+                        .body(Map.of("origenId", version))
+                        .post("/api/v1/proyectos/" + obra.proyectoId + "/presupuestos"),
+                version -> obra.req().post("/api/v1/presupuestos/" + version + "/vigente"));
+        for (Function<String, Response> accion : acciones) {
+            String copia = obra.duplicarVersion();
+            try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+                cola.encolar(() -> obra.req().delete("/api/v1/presupuestos/" + copia));
+                cola.encolar(() -> accion.apply(copia));
+                List<Response> respuestas = cola.soltar();
+                exito(respuestas.subList(0, 1));
+                assertEquals(
+                        404, respuestas.get(1).statusCode(), respuestas.get(1).asString());
+                assertEquals("no-encontrado", respuestas.get(1).jsonPath().getString("codigo"));
+            }
+        }
+    }
+
+    /** El recálculo pendiente retenía su fila mientras esperaba al proyecto, y el borrado, al revés. */
+    @Test
+    void el_recalculo_pendiente_no_se_cruza_con_el_borrado_del_proyecto() throws Exception {
+        String pendiente = "proyecto_id = (SELECT id FROM proyecto WHERE public_id = '" + obra.proyectoId + "')";
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.execute("INSERT INTO recalculo_pendiente (proyecto_id) SELECT id FROM proyecto WHERE public_id = '"
+                    + obra.proyectoId + "'");
+        }
+        String proyecto = "/api/v1/proyectos/" + obra.proyectoId;
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> obra.req().delete(proyecto));
+            cola.encolar(() -> {
+                recalculoPendiente.procesar();
+                return obra.req().get(proyecto);
+            });
+            assertFalse(cola.hayBloqueadas("recalculo_pendiente", pendiente));
+            List<Response> respuestas = cola.soltar();
+            exito(respuestas.subList(0, 1));
+            assertEquals(404, respuestas.get(1).statusCode());
         }
     }
 
