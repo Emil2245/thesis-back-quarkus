@@ -16,6 +16,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -25,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -37,6 +40,7 @@ import org.junit.jupiter.api.TestInfo;
 class InsumoDePlantillaIT {
 
     private static final String OTRO_INSUMO = "codigo-de-otro-insumo";
+    private static final String DERIVADO = "insumo-con-codigo-derivado";
     private static final String NO_EXISTE = "no-existe-en-base-proyecto";
 
     @Inject
@@ -44,6 +48,9 @@ class InsumoDePlantillaIT {
 
     @Inject
     DataSource ds;
+
+    @Inject
+    EntityManager em;
 
     private String codigo;
     private ObraApi origen;
@@ -126,7 +133,11 @@ class InsumoDePlantillaIT {
 
         // 1 h × 5.10 en cada una de las dos filas.
         for (int vez = 0; vez < 2; vez++) {
-            ValidatableResponse creado = cargarApu(destino, plantilla).statusCode(201);
+            // Se avisa también la segunda vez: el proyecto sigue teniendo ese código en otro insumo.
+            ValidatableResponse creado = cargarApu(destino, plantilla)
+                    .statusCode(200)
+                    .body("advertencias", hasSize(1))
+                    .body("advertencias[0].motivo", equalTo(DERIVADO));
             for (Map<String, Object> fila : filas(creado, "EQUIPO")) {
                 assertEquals(0, new BigDecimal(fila.get("costo").toString()).compareTo(new BigDecimal("5.10")));
             }
@@ -135,6 +146,117 @@ class InsumoDePlantillaIT {
         assertEquals(
                 List.of(codigo + "|Retroexcavadora|32.400000", codigo + " (2)|MARTILLO  NEUMATICO|5.100000"),
                 insumosDe(destino.proyectoId));
+    }
+
+    /** El usuario renombró su insumo: la plantilla trae el de antes, que sale del catálogo a otro precio. */
+    @Test
+    void si_el_proyecto_renombro_el_insumo_se_avisa_cual_se_uso() throws Exception {
+        String martillo = insumo(origen, "EQUIPO", "Martillo", "h", "4.85");
+        String plantilla = plantillaDeApu(apuCon("EQUIPO", martillo));
+        origen.req()
+                .body(Map.of("descripcion", "Martillo de 20 kg", "unidad", "h", "precioUnitario", "6.00"))
+                .put("/api/v1/proyectos/" + origen.proyectoId + "/insumos/" + martillo)
+                .then()
+                .statusCode(200);
+
+        // Sin otro donde buscar, queda pendiente y se dice qué hacer.
+        cargarApu(origen, plantilla)
+                .statusCode(200)
+                .body("advertencias.motivo", contains(OTRO_INSUMO))
+                .body(
+                        "advertencias[0].mensaje",
+                        equalTo("La plantilla usa «Martillo» (h), pero ese código es de «Martillo de 20 kg» (h). "
+                                + "Elegir el insumo en la fila o completar su precio"));
+
+        central("EQUIPO", "Martillo", "h", "5.10");
+        ValidatableResponse creado = cargarApu(origen, plantilla)
+                .statusCode(200)
+                .body("advertencias", hasSize(1))
+                .body("advertencias[0].insumoCodigo", equalTo(codigo))
+                .body("advertencias[0].motivo", equalTo(DERIVADO))
+                .body(
+                        "advertencias[0].mensaje",
+                        equalTo("En el proyecto ese código es de «Martillo de 20 kg» (h). "
+                                + "Se usó «Martillo» (h), a 5.10, con el código " + codigo + " (2)"));
+        for (Map<String, Object> fila : filas(creado, "EQUIPO")) {
+            assertEquals("Martillo", fila.get("descripcion"));
+        }
+    }
+
+    // ── El mismo insumo con otro código ──────────────────────────────────────
+
+    @Test
+    void en_el_proyecto_se_reconoce_el_mismo_insumo_aunque_tenga_otro_codigo() throws Exception {
+        String original = codigo;
+        String plantilla =
+                plantillaDeApu(apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85")));
+        ObraApi destino = ObraApi.conToken(origen.token);
+        insumo(destino, "EQUIPO", "Retroexcavadora", "h", "32.40");
+        codigo = original + "-B";
+        insumo(destino, "EQUIPO", "MARTILLO NEUMATICO", "h", "7.00");
+
+        ValidatableResponse creado =
+                cargarApu(destino, plantilla).statusCode(201).body("advertencias", nullValue());
+        for (Map<String, Object> fila : filas(creado, "EQUIPO")) assertCosto("7.00", fila);
+
+        // Con dos iguales no se elige ninguno: se sigue buscando y, si no hay más, queda pendiente.
+        codigo = original + "-C";
+        insumo(destino, "EQUIPO", "Martillo neumático", "h", "9.00");
+        creado = cargarApu(destino, plantilla).statusCode(200).body("advertencias.motivo", contains(OTRO_INSUMO));
+        for (Map<String, Object> fila : filas(creado, "EQUIPO")) assertCosto("0", fila);
+
+        codigo = original;
+        central("EQUIPO", "Martillo neumático", "h", "5.10");
+        creado = cargarApu(destino, plantilla).statusCode(200).body("advertencias.motivo", contains(DERIVADO));
+        for (Map<String, Object> fila : filas(creado, "EQUIPO")) assertCosto("5.10", fila);
+    }
+
+    /** Dos códigos del catálogo con la misma descripción y otro precio siguen siendo dos al aplicar. */
+    @Test
+    void lo_que_se_copia_durante_la_aplicacion_no_cuenta_como_ya_presente() throws Exception {
+        String primero = codigo;
+        String apu = apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85"));
+        central("EQUIPO", "Martillo neumático", "h", "5.10");
+        codigo = primero + "-B";
+        origen.fila(apu, "EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "8.00"), "1", "1");
+        central("EQUIPO", "Martillo neumático", "h", "9.00");
+        ObraApi destino = ObraApi.conToken(origen.token);
+
+        List<Map<String, Object>> filas =
+                filas(cargarApu(destino, plantillaDeApu(apu)).statusCode(201), "EQUIPO");
+
+        assertCosto("5.10", filas.get(0));
+        assertCosto("5.10", filas.get(1));
+        assertCosto("9.00", filas.get(2));
+    }
+
+    /** La base del proyecto se lee una vez, no una por fila. */
+    @Test
+    void aplicar_muchas_filas_no_consulta_la_base_del_proyecto_por_cada_una() throws Exception {
+        String original = codigo;
+        String apu = origen.apu("A1");
+        ObraApi destino = ObraApi.conToken(origen.token);
+        for (int i = 0; i < 12; i++) {
+            codigo = original + "-" + i;
+            origen.fila(apu, "EQUIPO", insumo(origen, "EQUIPO", "Equipo " + i, "h", "1"), "1", "1");
+            codigo = original + "-Z" + i;
+            insumo(destino, "EQUIPO", "Equipo " + i, "h", "2");
+        }
+        String plantilla = plantillaDeApu(apu);
+        Statistics estadisticas =
+                em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean activas = estadisticas.isStatisticsEnabled();
+        estadisticas.setStatisticsEnabled(true);
+        estadisticas.clear();
+
+        cargarApu(destino, plantilla).statusCode(201);
+
+        long consultas = List.of(estadisticas.getQueries()).stream()
+                .filter(q -> q.matches("(?is).*from \\S*\\bInsumo\\b.*"))
+                .mapToLong(q -> estadisticas.getQueryStatistics(q).getExecutionCount())
+                .sum();
+        estadisticas.setStatisticsEnabled(activas);
+        assertTrue(consultas >= 1 && consultas <= 3, "consultas de insumos: " + consultas);
     }
 
     @Test
@@ -332,6 +454,14 @@ class InsumoDePlantillaIT {
 
     private static void assertCero(Object valor) {
         assertEquals(0, new BigDecimal(valor.toString()).signum());
+    }
+
+    private static void assertCosto(String esperado, Map<String, Object> fila) {
+        assertEquals(
+                0,
+                new BigDecimal(esperado)
+                        .compareTo(new BigDecimal(fila.get("costo").toString())),
+                "" + fila);
     }
 
     private static void assertCostoDirecto(String esperado, String real) {

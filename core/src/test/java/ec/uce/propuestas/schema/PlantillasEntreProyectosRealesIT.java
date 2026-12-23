@@ -23,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -61,9 +63,34 @@ class PlantillasEntreProyectosRealesIT {
                 .load()
                 .migrate();
 
+        losQueYaTieneConOtroCodigoSeReconocen();
         elMartilloNoEsLaRetroexcavadora();
         elApuDeTulcanSinHerramientaMenorCuestaLoMismo();
         losInsumosComunesSeSiguenEncontrando();
+    }
+
+    /** RE-CEP ya tiene, con otro código, 5 de los 26 insumos de LICO; quedaban en 0. */
+    private void losQueYaTieneConOtroCodigoSeReconocen() throws Exception {
+        String filasDeLico =
+                "FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a ON a.id = s.apu_id "
+                        + "JOIN presupuesto p ON p.id = a.presupuesto_id JOIN proyecto y ON y.id = p.proyecto_id "
+                        + "WHERE NOT d.es_herramienta_menor AND p.es_vigente AND y.codigo = '" + PEQUENO + "'";
+        Set<String> todos = new TreeSet<>();
+        Map<String, String> reconocidos = new TreeMap<>();
+        for (String codigo : leer("SELECT DISTINCT a.codigo " + filasDeLico)) {
+            List<String> originales = leer(
+                    "SELECT d.insumo_id " + filasDeLico + " AND a.codigo = '" + codigo + "' ORDER BY s.orden, d.orden");
+            List<ApuDetalleResponse> copiadas =
+                    filas(copiarApu(PEQUENO, codigo, GRANDE).apu());
+            for (int i = 0; i < originales.size(); i++) {
+                todos.add(originales.get(i));
+                if (copiadas.get(i).insumoId() != null) {
+                    reconocidos.put(originales.get(i), copiadas.get(i).descripcion());
+                }
+            }
+        }
+        assertEquals(26, todos.size());
+        assertEquals(5, reconocidos.size(), "" + reconocidos);
     }
 
     /** El APU 1 de LICO vale 5.22; cargado en RE-CEP salía a 15.29, con retroexcavadora y sin aviso. */
@@ -128,8 +155,9 @@ class PlantillasEntreProyectosRealesIT {
 
         Map<String, Integer> resultado = new TreeMap<>();
         QuarkusTransaction.requiringNew().timeout(120).run(() -> {
+            var insumos = resolver.leerInsumos(vacio);
             for (DeTulcan i : deTulcan) {
-                var r = resolver.resolver(i.referencia(), i.tipo(), vacio);
+                var r = resolver.resolver(i.referencia(), i.tipo(), insumos);
                 resultado.merge(
                         r.advertencia() == null ? "encontrado" : r.advertencia().motivo(), 1, Integer::sum);
             }

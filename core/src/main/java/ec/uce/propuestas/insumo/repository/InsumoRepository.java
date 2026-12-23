@@ -65,6 +65,15 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
         return find("baseId = :baseId", Parameters.with("baseId", baseId)).list();
     }
 
+    /** Los insumos de la base propia del proyecto, del más antiguo al más nuevo. */
+    public List<Insumo> listarDeProyecto(Long proyectoId) {
+        return find(
+                        "baseId in (select b.id from BaseInsumos b where b.proyectoId = ?1 and b.tipo = ?2) order by id",
+                        proyectoId,
+                        TipoBase.PROYECTO)
+                .list();
+    }
+
     public long contarDeBase(Long baseId) {
         return count("baseId = :baseId", Parameters.with("baseId", baseId));
     }

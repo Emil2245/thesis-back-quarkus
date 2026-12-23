@@ -57,17 +57,25 @@ nombres son propios porque, en la plantilla de proyecto, `descripcion` ya es la 
 
 **Al aplicarla.**
 
-1. Se buscan los insumos con ese código en el proyecto, luego en las bases centrales y luego en las
-   personales. Se usa el primero que sea el mismo insumo.
-2. Si ninguno lo es, se prueban los códigos derivados de la misma raíz.
-3. Si tampoco, la fila queda pendiente: precio 0, con la descripción y la unidad de la plantilla.
+1. En el proyecto: el mismo insumo por código, por un código derivado de la misma raíz o, si hay exactamente
+   uno, con cualquier código. Si hay varios no se elige: pueden tener precios distintos (Tulcán tiene 18 grupos
+   repetidos).
+2. En las bases centrales y luego en las personales: el mismo insumo por código y, si no, por un código
+   derivado. Se copia al proyecto.
+3. Si no hay ninguno, la fila queda pendiente: precio 0, con la descripción y la unidad de la plantilla.
 
-| `motivo` de la advertencia | Cuándo |
-|---|---|
-| `no-existe-en-base-proyecto` | El código no está en ninguna base, o la plantilla no trae datos para comparar |
-| `codigo-de-otro-insumo` | El código existe, pero es de otro insumo; el mensaje nombra los dos |
+Los insumos del proyecto se leen una vez por plantilla aplicada (`InsumosDelProyecto`). Los que se copian
+mientras tanto se encuentran por su código, pero no por identidad: si el catálogo tiene el mismo insumo con dos
+códigos y dos precios, la plantilla sigue usando los dos.
 
-Hay un aviso por insumo, no uno por fila.
+| `motivo` de la advertencia | Cuándo | ¿La fila tiene precio? |
+|---|---|---|
+| `no-existe-en-base-proyecto` | El código no está en ninguna base, o la plantilla no trae datos para comparar | No |
+| `codigo-de-otro-insumo` | El código existe, pero es de otro insumo; el mensaje nombra los dos | No |
+| `insumo-con-codigo-derivado` | El proyecto tiene ese código y tipo en otro insumo, y se usó el de la plantilla con un código derivado; el mensaje dice cuál, a qué precio y con qué código | Sí |
+
+Hay un aviso por insumo, no uno por fila. El tercero sale cada vez que se aplica la plantilla, también cuando la
+copia ya estaba: es lo que ocurre si el usuario renombró su insumo y el catálogo aún tiene el original.
 
 **Código derivado.** Si el código ya es de otro insumo del proyecto, la copia se guarda como `EQ-0001 (2)`,
 `EQ-0001 (3)`, etc. Si ya existe una copia del mismo insumo, se reutiliza. Los catálogos no terminan así, de
@@ -88,15 +96,21 @@ herramienta menor, se añade como antes.
 
 - Una fila pendiente que se vuelve a guardar en una plantilla conserva descripción y unidad, pero pierde el
   código original: `apu_detalle` no lo guarda.
-- Si el usuario renombra un insumo del proyecto y vuelve a elegir el del catálogo, se crea una copia derivada.
+- Un insumo renombrado en el proyecto ya no es el de la plantilla ni el del catálogo. Si el original aparece en
+  otra base se usa ese, a su precio y con un código derivado: al aplicar una plantilla se avisa; al elegirlo a
+  mano no, porque el usuario acaba de elegirlo.
+- Si el proyecto tiene varios insumos iguales con otros códigos y no hay otro donde buscar, la fila queda
+  pendiente y el aviso no menciona esos insumos.
 - Copiar una base entera (`CopiaBaseService`) sigue omitiendo los códigos existentes y los informa en
   `omitidos`.
 
 **Pruebas.** `InsumoDePlantillaIT`, `InsumoPrecioDistintoIT`, `IdentidadInsumoTest` y
 `PlantillasEntreProyectosRealesIT`, que usa los proyectos reales precargados: el martillo de LICO en RE-CEP,
-503AV3 de Tulcán (7,92) y los 93 insumos comunes de IESS y Tulcán. Con el código anterior fallaban 10 de los 17
-casos de las dos primeras. En `InsumoPrecioDistintoIT` cambió el caso de la otra unidad: antes se rechazaba y
-ahora se copia.
+503AV3 de Tulcán (7,92), los 93 insumos comunes de IESS y Tulcán, y los 5 de los 26 insumos de LICO que RE-CEP
+tiene con otro código. Con el código anterior fallaban 10 de los 17 casos que tenían las dos primeras; los
+añadidos en la revisión también fallaban antes de su arreglo, salvo el que protege los precios de dos códigos
+iguales del catálogo. En `InsumoPrecioDistintoIT` cambió el caso de la otra unidad: antes se rechazaba y ahora se
+copia.
 
 ## Criterios de terminado
 

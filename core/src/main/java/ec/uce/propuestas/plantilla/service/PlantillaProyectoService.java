@@ -543,11 +543,12 @@ public class PlantillaProyectoService {
         presupuestoRepository.getEntityManager().flush();
 
         // 5) Reconstruir árbol de capítulos + rubros/APUs y filas APU.
+        InsumosDelProyecto insumos = resolverInsumoPlantilla.leerInsumos(nuevo.id);
         // Una advertencia por insumo, aunque se repita en miles de filas.
         Set<AdvertenciaPlantillaResponse> advertencias = new LinkedHashSet<>();
         if (snap.capitulos() != null && !snap.capitulos().isEmpty()) {
             for (SnapshotProyectoMapper.SnapshotCapitulo cap : snap.capitulos()) {
-                reconstruirCapitulosRecursivos(cap, null, presupuesto.id, nuevo.id, advertencias);
+                reconstruirCapitulosRecursivos(cap, null, presupuesto.id, insumos, advertencias);
             }
         }
 
@@ -635,21 +636,21 @@ public class PlantillaProyectoService {
             SnapshotProyectoMapper.SnapshotCapitulo snap,
             Long parentCapituloId,
             Long presupuestoId,
-            Long proyectoId,
+            InsumosDelProyecto insumos,
             Set<AdvertenciaPlantillaResponse> advertencias) {
         Long capituloId = insertarCapitulo(snap, parentCapituloId, presupuestoId);
         // Rubros con sus APUs y filas.
         if (snap.rubros() != null) {
             for (SnapshotProyectoMapper.SnapshotRubro r : snap.rubros()) {
                 if (r.apu() == null || r.apu().codigo() == null) continue;
-                Apu apu = crearApuEstructural(r.apu(), presupuestoId, proyectoId, advertencias);
+                Apu apu = crearApuEstructural(r.apu(), presupuestoId, insumos, advertencias);
                 insertarRubro(r, apu.id, capituloId);
             }
         }
         // Hijos recursivos.
         if (snap.hijos() != null) {
             for (SnapshotProyectoMapper.SnapshotCapitulo h : snap.hijos()) {
-                reconstruirCapitulosRecursivos(h, capituloId, presupuestoId, proyectoId, advertencias);
+                reconstruirCapitulosRecursivos(h, capituloId, presupuestoId, insumos, advertencias);
             }
         }
     }
@@ -685,7 +686,7 @@ public class PlantillaProyectoService {
     private Apu crearApuEstructural(
             SnapshotProyectoMapper.SnapshotApuEstructural snap,
             Long presupuestoId,
-            Long proyectoId,
+            InsumosDelProyecto insumos,
             Set<AdvertenciaPlantillaResponse> advertencias) {
         // Cabecera mínima del APU — código y descripción estructural.
         Apu apu = new Apu();
@@ -727,7 +728,7 @@ public class PlantillaProyectoService {
                 ApuSeccion seccion = secMap.get(tipo);
                 if (seccion == null) continue;
                 if (f.esHerramientaMenor()) apu.porcentajeHerramientaMenor = f.porcentajeHerramientaMenor();
-                insertarFilaEstructural(f, tipo, seccion, proyectoId, advertencias);
+                insertarFilaEstructural(f, tipo, seccion, insumos, advertencias);
             }
 
             // Si el snapshot no trae HM, shift +1 + HM auto-recreado en orden=1
@@ -777,7 +778,7 @@ public class PlantillaProyectoService {
             SnapshotProyectoMapper.SnapshotFilaApu f,
             SeccionTipo tipo,
             ApuSeccion seccion,
-            Long proyectoId,
+            InsumosDelProyecto insumos,
             Set<AdvertenciaPlantillaResponse> advertencias) {
         ApuDetalle d = new ApuDetalle();
         d.seccionId = seccion.id;
@@ -791,7 +792,7 @@ public class PlantillaProyectoService {
             d.rendimiento = (tipo == SeccionTipo.EQUIPO || tipo == SeccionTipo.MANO_OBRA)
                     ? (f.rendimiento() != null ? f.rendimiento() : BigDecimal.ONE)
                     : null;
-            resolverInsumoPlantilla.asignar(d, f.insumo(), tipo, proyectoId).ifPresent(advertencias::add);
+            resolverInsumoPlantilla.asignar(d, f.insumo(), tipo, insumos).ifPresent(advertencias::add);
         }
         // orden: persistimos en el orden que llega; el motor lo respeta en lectura.
         d.orden = (short) (apuDetalleRepository.maxOrdenEnSeccion(seccion.id) + 1);

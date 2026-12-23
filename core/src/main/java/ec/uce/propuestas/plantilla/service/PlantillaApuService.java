@@ -309,6 +309,7 @@ public class PlantillaApuService {
             seccionRepository.findByApuYTipo(apu.id, t).ifPresent(s -> secMap.put(t, s));
         }
 
+        InsumosDelProyecto insumos = resolverInsumoPlantilla.leerInsumos(proyectoId);
         // Una por insumo, aunque se repita en varias filas.
         Set<AdvertenciaPlantillaResponse> advertencias = new LinkedHashSet<>();
         List<SnapshotApuMapper.SnapshotBloque> bloques = snapshotApuMapper.leer(plantilla.snapshotSecciones);
@@ -340,7 +341,7 @@ public class PlantillaApuService {
                             ? (f.rendimiento() != null ? f.rendimiento() : BigDecimal.ONE)
                             : null;
                     resolverInsumoPlantilla
-                            .asignar(d, f.insumo(), tipo, proyectoId)
+                            .asignar(d, f.insumo(), tipo, insumos)
                             .ifPresent(advertencias::add);
                 }
                 detalleRepository.persist(d);
