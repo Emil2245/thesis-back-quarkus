@@ -39,7 +39,7 @@ public final class ApuPdfRenderer {
         }
         var snapshot = projection.snapshot();
         if (snapshot.apuRender().isEmpty()) throw new IllegalArgumentException("Documento APU vacío");
-        var format = new Format(snapshot.display(), loadFont());
+        var format = new Format(snapshot, loadFont());
         try (var body = new ByteArrayOutputStream();
                 var output = new ByteArrayOutputStream()) {
             var doc = new Document(new Rectangle(595, 842), 24, 24, 62, 40);
@@ -116,14 +116,14 @@ public final class ApuPdfRenderer {
                                 cell(i == 0 ? NumeroImpreso.completo(row.costoHora(), f.money) : "", f.normal, true));
                         table.addCell(cell(i == 0 ? effective(detail.rendimiento()) : "", f.normal, true));
                     }
-                    table.addCell(cell(i == 0 ? f.money(row.costo()) : "", f.normal, true));
+                    table.addCell(cell(i == 0 ? f.d.texto(row.costo(), f.d.fila()) : "", f.normal, true));
                 }
             }
             if (section.filas().isEmpty()) {
                 for (int i = 0; i < table.getNumberOfColumns(); i++) table.addCell(cell("", f.normal, false));
             }
             if (section.mostrarSubtotal())
-                subtotal(table, "Subtotal " + section.etiqueta(), f.money(section.subtotal()), f);
+                subtotal(table, "Subtotal " + section.etiqueta(), f.d.texto(section.subtotal(), f.d.subtotal()), f);
             doc.add(table);
         }
         var footer = apu.pie();
@@ -133,13 +133,17 @@ public final class ApuPdfRenderer {
                     "Subtotal "
                             + sectionTitle(
                                     subtotal.tipo(), snapshot.parametros().sufijosSeccionActivos()),
-                    f.money(subtotal.valor()),
+                    f.d.texto(subtotal.valor(), f.d.subtotal()),
                     f);
         }
-        amount(doc, "Costo directo", f.money(footer.costoDirecto()), f);
-        amount(doc, "Costo indirecto " + f.percent(footer.porcentajeIndirecto()), f.money(footer.costoIndirecto()), f);
-        amount(doc, "Costo total", f.money(footer.costoTotal()), f);
-        amount(doc, "Valor ofertado", f.money(footer.valorOfertado()), f);
+        amount(doc, "Costo directo", f.d.texto(footer.costoDirecto(), f.d.costoDirecto()), f);
+        amount(
+                doc,
+                "Costo indirecto " + f.percent(footer.porcentajeIndirecto()),
+                f.d.texto(footer.costoIndirecto(), f.d.costoIndirecto()),
+                f);
+        amount(doc, "Costo total", f.d.texto(footer.costoTotal(), f.d.costoTotal()), f);
+        amount(doc, "Valor ofertado", f.d.texto(footer.valorOfertado(), f.d.precioUnitario()), f);
         line(doc, footer.mensaje(), f.normal);
         signatures(doc, snapshot.firmantes(), f);
     }
@@ -258,18 +262,15 @@ public final class ApuPdfRenderer {
     private static final class Format {
         final Font normal, bold;
         final int money, percent;
+        final DecimalesApu d;
 
-        Format(Display display, BaseFont base) {
+        Format(Snapshot snapshot, BaseFont base) {
+            Display display = snapshot.display();
             normal = new Font(base, 8);
             bold = new Font(base, 8, Font.BOLD);
             money = display.precision();
+            d = DecimalesApu.de(snapshot.parametros().redondeo(), money);
             percent = display.precisionPorcentaje();
-        }
-
-        String money(BigDecimal value) {
-            return value == null
-                    ? ""
-                    : value.setScale(money, RoundingMode.HALF_UP).toPlainString();
         }
 
         String percent(BigDecimal value) {

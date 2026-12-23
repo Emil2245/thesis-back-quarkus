@@ -50,6 +50,8 @@ public final class CronogramaXlsxRenderer {
             chapter.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             borders(chapter);
             CellStyle money = numeric(wb, text, p.moneyPrecision());
+            CellStyle unitPrice =
+                    p.unitPricePrecision() == p.moneyPrecision() ? money : numeric(wb, text, p.unitPricePrecision());
             CellStyle pct = numeric(wb, text, p.percentagePrecision());
             CellStyle summaryMoney = numeric(wb, summary, p.moneyPrecision());
             CellStyle summaryPct = numeric(wb, summary, PieCronograma.DECIMALES_AVANCE);
@@ -100,7 +102,7 @@ public final class CronogramaXlsxRenderer {
                 cell(row, 2, safe(source.description()), text);
                 cell(row, 3, safe(source.unit()), text);
                 number(row, 4, source.quantity(), money);
-                number(row, 5, source.unitPrice(), money);
+                number(row, 5, source.unitPrice(), unitPrice);
                 number(row, 6, source.totalPrice(), money);
                 number(row, 7, source.weight(), pct);
                 for (int j = 0; j < p.periodCount(); j++) cell(row, 8 + j, "", text);

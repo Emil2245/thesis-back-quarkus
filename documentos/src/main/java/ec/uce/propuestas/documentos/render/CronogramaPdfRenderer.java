@@ -80,7 +80,7 @@ public final class CronogramaPdfRenderer {
             for (var row : p.rows()) {
                 String[] values = {
                     display(row.quantity(), p.moneyPrecision()),
-                    display(row.unitPrice(), p.moneyPrecision()),
+                    display(row.unitPrice(), p.unitPricePrecision()),
                     display(row.totalPrice(), p.moneyPrecision()),
                     display(row.weight(), p.percentagePrecision())
                 };
@@ -141,7 +141,7 @@ public final class CronogramaPdfRenderer {
                     cell(table, neutral(r.unit()), normal, null, Element.ALIGN_CENTER);
                     for (String value : List.of(
                             display(r.quantity(), p.moneyPrecision()),
-                            display(r.unitPrice(), p.moneyPrecision()),
+                            display(r.unitPrice(), p.unitPricePrecision()),
                             display(r.totalPrice(), p.moneyPrecision()),
                             display(r.weight(), p.percentagePrecision())))
                         cell(table, value, normal, null, Element.ALIGN_RIGHT);

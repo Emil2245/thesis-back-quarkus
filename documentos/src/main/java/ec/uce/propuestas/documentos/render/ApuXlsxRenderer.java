@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -37,7 +39,7 @@ public final class ApuXlsxRenderer {
         try (var wb = new XSSFWorkbook();
                 var out = new ByteArrayOutputStream()) {
             var snapshot = projection.snapshot();
-            var styles = new Styles(wb, snapshot.display());
+            var styles = new Styles(wb, snapshot);
             boolean stacked = "apilado".equals(projection.opciones().get("layout"));
             XSSFSheet common = stacked && !snapshot.apuRender().isEmpty() ? wb.createSheet("APUs") : null;
             var used = new HashSet<String>();
@@ -90,21 +92,25 @@ public final class ApuXlsxRenderer {
                         c.number(row, 2, detail.cantidad(), c.styles.effective);
                         c.number(row, 3, detail.precioEfectivo(), c.styles.operand);
                     }
-                    c.number(row, 5, projected.costo(), c.styles.money);
+                    c.number(row, 5, projected.costo(), c.styles.fila);
                 }
             }
-            if (section.mostrarSubtotal()) c.amount("Subtotal " + section.etiqueta(), section.subtotal());
+            if (section.mostrarSubtotal()) {
+                c.amount("Subtotal " + section.etiqueta(), section.subtotal(), c.styles.subtotal);
+            }
             c.endSection();
         }
         var footer = apu.pie();
-        for (var subtotal : footer.subtotales()) c.amount("Subtotal " + subtotal.tipo(), subtotal.valor());
-        c.amount("Costo directo", footer.costoDirecto());
+        for (var subtotal : footer.subtotales()) {
+            c.amount("Subtotal " + subtotal.tipo(), subtotal.valor(), c.styles.subtotal);
+        }
+        c.amount("Costo directo", footer.costoDirecto(), c.styles.costoDirecto);
         var indirect = c.next();
         c.text(indirect, 0, "Costo indirecto", true);
         c.number(indirect, 4, footer.porcentajeIndirecto(), c.styles.percent);
-        c.number(indirect, 5, footer.costoIndirecto(), c.styles.money);
-        c.amount("Costo total", footer.costoTotal());
-        c.amount("Valor ofertado", footer.valorOfertado());
+        c.number(indirect, 5, footer.costoIndirecto(), c.styles.costoIndirecto);
+        c.amount("Costo total", footer.costoTotal(), c.styles.costoTotal);
+        c.amount("Valor ofertado", footer.valorOfertado(), c.styles.precioUnitario);
         c.line(footer.mensaje(), false);
         signatures(c, snapshot.firmantes());
     }
@@ -210,9 +216,11 @@ public final class ApuXlsxRenderer {
     }
 
     private static final class Styles {
-        final CellStyle text, title, money, operand, percent, effective;
+        final CellStyle text, title, operand, percent, effective;
+        final CellStyle fila, subtotal, costoDirecto, costoIndirecto, costoTotal, precioUnitario;
 
-        Styles(XSSFWorkbook wb, Display display) {
+        Styles(XSSFWorkbook wb, Snapshot snapshot) {
+            Display display = snapshot.display();
             text = wb.createCellStyle();
             text.setWrapText(true);
             text.setVerticalAlignment(VerticalAlignment.TOP);
@@ -221,7 +229,17 @@ public final class ApuXlsxRenderer {
             var font = wb.createFont();
             font.setBold(true);
             title.setFont(font);
-            money = numeric(wb, format(display.precision()));
+            var d = DecimalesApu.de(snapshot.parametros().redondeo(), display.precision());
+            // Un estilo por formato distinto: con la regla por defecto, uno solo.
+            var estilos = new HashMap<String, CellStyle>();
+            Function<Integer, CellStyle> importe =
+                    decimales -> estilos.computeIfAbsent(d.formatoExcel(decimales), formato -> numeric(wb, formato));
+            fila = importe.apply(d.fila());
+            subtotal = importe.apply(d.subtotal());
+            costoDirecto = importe.apply(d.costoDirecto());
+            costoIndirecto = importe.apply(d.costoIndirecto());
+            costoTotal = importe.apply(d.costoTotal());
+            precioUnitario = importe.apply(d.precioUnitario());
             operand = numeric(wb, NumeroImpreso.formatoExcel(display.precision()));
             percent = numeric(wb, format(display.precisionPorcentaje()) + "%");
             effective = numeric(wb, "0.##############################");
@@ -375,11 +393,11 @@ public final class ApuXlsxRenderer {
             }
         }
 
-        void amount(String label, BigDecimal value) {
+        void amount(String label, BigDecimal value, CellStyle style) {
             var row = next();
             row.height = 30;
             text(row, 0, label, true);
-            number(row, 5, value, styles.money);
+            number(row, 5, value, style);
         }
     }
 }

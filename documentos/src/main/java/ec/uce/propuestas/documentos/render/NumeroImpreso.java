@@ -23,6 +23,11 @@ final class NumeroImpreso {
         return (exacto.scale() < minimo ? exacto.setScale(minimo) : exacto).toPlainString();
     }
 
+    /** Decimales mínimos de un importe que la regla del proyecto redondea; {@code null} = no lo redondea. */
+    static int minimo(Integer decimalesRegla, int pantalla) {
+        return decimalesRegla == null ? pantalla : Math.max(decimalesRegla, pantalla);
+    }
+
     /** Formato de Excel equivalente a {@link #completo}. */
     static String formatoExcel(int minimo) {
         String opcionales = "#".repeat(Math.max(0, MAXIMO - minimo));

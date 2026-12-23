@@ -43,6 +43,15 @@ public final class PresupuestoXlsxRenderer {
                     .getFormat(NumeroImpreso.formatoExcel(snapshot.display().precision()));
             numero.setDataFormat(completo);
             subtotal.setDataFormat(completo);
+            CellStyle precioUnitario = numero;
+            CellStyle renglon = numero;
+            var regla = snapshot.parametros().redondeo();
+            if (regla != null) {
+                int pantalla = snapshot.display().precision();
+                precioUnitario = conMinimo(wb, numero, NumeroImpreso.minimo(regla.precioUnitario(), pantalla));
+                renglon = conMinimo(wb, numero, NumeroImpreso.minimo(regla.renglon(), pantalla));
+            }
+            CellStyle[] numeros = {numero, precioUnitario, renglon};
             CellStyle titulo = estilo(wb, true, false, snapshot.display().precision());
             CellStyle total = estilo(wb, true, true, snapshot.display().precision());
             int rowIndex = 0;
@@ -66,7 +75,7 @@ public final class PresupuestoXlsxRenderer {
                         else texto(cell, value, fila.capitulo() ? titulo : texto);
                     } else {
                         BigDecimal value = fila.numeros().get(c - 4);
-                        cell.setCellStyle(fila.capitulo() ? subtotal : numero);
+                        cell.setCellStyle(fila.capitulo() ? subtotal : numeros[c - 4]);
                         if (value != null) numero(cell, value);
                     }
                 }
@@ -101,6 +110,13 @@ public final class PresupuestoXlsxRenderer {
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo generar el XLSX del presupuesto", e);
         }
+    }
+
+    private static CellStyle conMinimo(XSSFWorkbook wb, CellStyle base, int decimales) {
+        var style = wb.createCellStyle();
+        style.cloneStyleFrom(base);
+        style.setDataFormat(wb.createDataFormat().getFormat(NumeroImpreso.formatoExcel(decimales)));
+        return style;
     }
 
     private static CellStyle estilo(XSSFWorkbook wb, boolean bold, boolean numeric, int precision) {

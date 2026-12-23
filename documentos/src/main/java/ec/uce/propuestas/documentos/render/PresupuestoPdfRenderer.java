@@ -59,11 +59,18 @@ public final class PresupuestoPdfRenderer {
             table.setSplitLate(false);
             for (String header : HEADERS) celda(table, header, bold, false);
             int precision = snapshot.display().precision();
+            var regla = snapshot.parametros().redondeo();
+            // Cantidad, precio unitario y precio total.
+            int[] minimos = {
+                precision,
+                regla == null ? precision : NumeroImpreso.minimo(regla.precioUnitario(), precision),
+                regla == null ? precision : NumeroImpreso.minimo(regla.renglon(), precision)
+            };
             for (Fila row : filasPresentacion(snapshot)) {
                 Font font = row.capitulo() ? bold : normal;
                 for (String text : row.textos()) celda(table, text, font, false);
-                for (BigDecimal value : row.numeros())
-                    celda(table, NumeroImpreso.completo(value, precision), font, true);
+                for (int i = 0; i < row.numeros().size(); i++)
+                    celda(table, NumeroImpreso.completo(row.numeros().get(i), minimos[i]), font, true);
             }
             celda(table, "TOTAL", bold, false);
             for (int i = 1; i < 6; i++) celda(table, "", bold, false);

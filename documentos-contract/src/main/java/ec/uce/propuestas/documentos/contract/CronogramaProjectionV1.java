@@ -72,8 +72,43 @@ public record CronogramaProjectionV1(int schemaVersion, String format, String pa
             int percentagePrecision,
             List<SheetRow> rows,
             List<Chapter> chapters,
-            Totals totals) {
+            Totals totals,
+            Integer unitPricePrecision) {
+
+        /** Payload anterior al plan 048: el precio unitario usa {@code moneyPrecision}. */
+        public Sheet(
+                String projectCode,
+                String projectName,
+                int year,
+                String timeUnit,
+                int periodCount,
+                String startDate,
+                String institution,
+                String subdirection,
+                int moneyPrecision,
+                int percentagePrecision,
+                List<SheetRow> rows,
+                List<Chapter> chapters,
+                Totals totals) {
+            this(
+                    projectCode,
+                    projectName,
+                    year,
+                    timeUnit,
+                    periodCount,
+                    startDate,
+                    institution,
+                    subdirection,
+                    moneyPrecision,
+                    percentagePrecision,
+                    rows,
+                    chapters,
+                    totals,
+                    null);
+        }
+
         public Sheet {
+            if (unitPricePrecision == null) unitPricePrecision = moneyPrecision;
             rows = List.copyOf(rows);
             chapters = List.copyOf(chapters);
             if (periodCount < 1

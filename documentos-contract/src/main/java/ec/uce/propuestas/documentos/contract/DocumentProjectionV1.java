@@ -92,7 +92,51 @@ public record DocumentProjectionV1(
             boolean mostrarNombreProyectoHeader,
             boolean enumerarApus,
             String mensajeFooter,
-            String modoCodigoRubro) {}
+            String modoCodigoRubro,
+            Redondeo redondeo) {
+
+        /** Payload anterior al plan 048: sin regla de redondeo. */
+        public Parametros(
+                BigDecimal porcentajeHerramientaMenor,
+                BigDecimal porcentajeIndirecto,
+                boolean ciIndividualHabilitado,
+                BigDecimal iva,
+                String moneda,
+                boolean mostrarSeccionesVacias,
+                boolean sufijosSeccionActivos,
+                boolean mostrarSubtotalesSeccion,
+                boolean mostrarSubtotalesPie,
+                boolean mostrarNombreProyectoHeader,
+                boolean enumerarApus,
+                String mensajeFooter,
+                String modoCodigoRubro) {
+            this(
+                    porcentajeHerramientaMenor,
+                    porcentajeIndirecto,
+                    ciIndividualHabilitado,
+                    iva,
+                    moneda,
+                    mostrarSeccionesVacias,
+                    sufijosSeccionActivos,
+                    mostrarSubtotalesSeccion,
+                    mostrarSubtotalesPie,
+                    mostrarNombreProyectoHeader,
+                    enumerarApus,
+                    mensajeFooter,
+                    modoCodigoRubro,
+                    null);
+        }
+    }
+
+    /** Decimales de cada paso del cálculo en Core; {@code null} = ese paso no se redondea. */
+    public record Redondeo(
+            Integer costoHora,
+            Integer costoFila,
+            Integer subtotales,
+            Integer costoDirecto,
+            Integer costoIndirecto,
+            Integer precioUnitario,
+            Integer renglon) {}
 
     public record Display(int precision, int precisionPorcentaje) {}
 
