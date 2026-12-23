@@ -12,6 +12,7 @@ import ec.uce.propuestas.plantilla.dto.PlantillaApuCrearRequest;
 import ec.uce.propuestas.plantilla.service.PlantillaApuService;
 import ec.uce.propuestas.plantilla.service.ReferenciaInsumo;
 import ec.uce.propuestas.plantilla.service.ResolverInsumoPlantillaService;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -27,15 +28,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /** Plan 053 — los casos que destaparon el fallo, con los proyectos y el catálogo sembrados. */
 @QuarkusTest
 class PlantillasEntreProyectosRealesIT {
 
-    private static final String PEQUENO = "LICO-UPEC-2026-004";
-    private static final String GRANDE = "RE-CEP-UPEC-2025-014";
+    private static final String PEQUENO = ProyectosSembrados.LICO;
+    private static final String GRANDE = ProyectosSembrados.RECEP;
 
     @Inject
     DataSource ds;
@@ -51,17 +51,7 @@ class PlantillasEntreProyectosRealesIT {
 
     @Test
     void el_insumo_se_reconoce_entre_proyectos_sin_confundirlo_con_otro() throws Exception {
-        Flyway.configure()
-                .dataSource(ds)
-                .locations("classpath:db/migration")
-                .cleanDisabled(false)
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(ds)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
+        ProyectosSembrados.migrar(ds);
 
         losQueYaTieneConOtroCodigoSeReconocen();
         elMartilloNoEsLaRetroexcavadora();

@@ -23,9 +23,10 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`049-numeracion-rubros-y-subcapitulos.md`](049-numeracion-rubros-y-subcapitulos.md) | **Fallo corregido en rama local** (2026-12-22): un subcapítulo y un rubro del mismo capítulo recibían el mismo ítem. |
 | [`050-orden-lista-apus.md`](050-orden-lista-apus.md) | **Fallo corregido en rama local** (2026-12-22): la lista de APU paginaba sin orden; ahora sigue el del presupuesto. |
 | [`051-reparto-de-partida.md`](051-reparto-de-partida.md) | **Fallo corregido en rama local** (2026-12-22): los montos por mes se movían en cada recálculo; ahora se escala siempre desde el reparto de partida (V034). |
-| [`052-proyectos-upec-precargados.md`](052-proyectos-upec-precargados.md) | **HECHO en rama local** (2026-12-23): una instalación nueva trae los dos proyectos de la UPEC (V035 y V036), y cómo regenerarlos. |
+| [`052-proyectos-upec-precargados.md`](052-proyectos-upec-precargados.md) | **HECHO en rama local** (2026-12-23): de dónde salen los datos de los dos proyectos de la UPEC. Cómo se cargan lo cambió el 055. |
 | [`053-edicion-simultanea-e-insumos-de-plantilla.md`](053-edicion-simultanea-e-insumos-de-plantilla.md) | **Corregido en rama local** (2026-12-23). Uno: el recálculo pisaba el reparto del cronograma que otra petición guardaba a la vez; orden único de los bloqueos. Dos: una plantilla o una elección manual usaba otro insumo con el mismo código; ahora se comparan tipo, descripción y unidad. |
 | [`054-velocidad-con-proyectos-grandes.md`](054-velocidad-con-proyectos-grandes.md) | **HECHO en rama local** (2026-12-23): con 818 APU, el desglose, las ediciones, el recálculo y la copia de versión pasan de hasta 29 s a menos de 0,6 s, con las mismas cifras. Reglas para no volver a consultar APU por APU. |
+| [`055-proyectos-de-ejemplo.md`](055-proyectos-de-ejemplo.md) | **EN CURSO en rama local** (2026-12-23): proyectos de un administrador que cualquier usuario puede copiar; sus datos salen de Flyway a `semillas/`. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -51,7 +52,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **055**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **056**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

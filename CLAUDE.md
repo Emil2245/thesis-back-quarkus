@@ -231,10 +231,12 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
   fails under `hibernate-orm.schema-management.strategy: validate`.
 - **Migrations**: `V{NNN}__{snake}.sql`. Never edit an applied migration;
   add a new one.
-- **Proyectos sembrados**: Tulcán (V004 y siguientes) y dos de la UPEC (V035 y V036, generadas por
-  `scripts/genera_semilla_proyecto.py`; [`plans/052`](plans/052-proyectos-upec-precargados.md)). Guardan
-  importes ya calculados: si cambia el motor o la huella del presupuesto, `ProyectosUpecSeedIT` y
-  `TulcanRecalculoCompletoIT` avisan.
+  Llevan esquema, catálogos y correcciones de datos ya desplegados; nunca proyectos de ejemplo.
+- **Proyectos de ejemplo**: Tulcán y dos de la UPEC, en `semillas/` (generadas por
+  `scripts/genera_semilla_proyecto.py`). Las carga una vez `scripts/cargar-ejemplos.sh` en una cuenta
+  SUPER_ADMIN; ni Flyway ni la imagen las llevan ([`plans/055`](plans/055-proyectos-de-ejemplo.md)). Guardan
+  importes ya calculados: si cambia el motor, una tabla o la huella del presupuesto, `ProyectosUpecSeedIT` avisa y
+  se regeneran. El Tulcán de V004 y siguientes, de john, sigue aparte (`TulcanRecalculoCompletoIT`).
 - **Secrets**: Core development keys are local under `core/.secrets/jwt/`; test
   fixtures are under `core/src/test/resources/jwt/`. Ignored legacy keys in
   `src/main/resources/META-INF/resources/` are not part of either module and

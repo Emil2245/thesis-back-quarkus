@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Genera la migración que siembra un proyecto ya cargado y verificado en una base local (plan 052).
+"""Genera la semilla de un proyecto de ejemplo ya cargado y verificado en una base local (plan 055).
 
-    python3 scripts/genera_semilla_proyecto.py LICO-UPEC-2026-004 35 \\
-        --psql "docker exec -i redondeo-pg psql -U propuestas -d propuestas" \\
-        > core/src/main/resources/db/migration/V035__proyecto_upec_cubiertas.sql
+    python3 scripts/genera_semilla_proyecto.py LICO-UPEC-2026-004 2 \\
+        --psql "docker exec -i mi-postgres psql -U propuestas -d propuestas" \\
+        > semillas/02-lico-upec-2026-004.sql
 
 Solo lee la base (transacción READ ONLY). La salida depende únicamente de los datos: no lleva fechas ni
-ids internos, y los public_id salen del número de migración y del orden de cada fila. Copia los importes
+ids internos, y los public_id salen del número de la semilla y del orden de cada fila. Copia los importes
 tal como están guardados. Si el proyecto no cumple lo que la salida compacta da por supuesto, se detiene.
 """
 
@@ -28,8 +28,10 @@ PROYECTO = """nombre_proyecto codigo descripcion anio fecha_inicio plazo_ejecuci
 
 a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 a.add_argument("codigo", help="código del proyecto en la base")
-a.add_argument("version", type=int, help="número de la migración")
+a.add_argument("numero", type=int, help="número de la semilla: el de su archivo")
 a.add_argument("--psql", required=True, help="orden de psql con su conexión")
+a.add_argument("--cuenta", default="", help="correo del dueño, si varios proyectos tienen ese código")
+a.add_argument("--sin-firmantes", action="store_true", help="omite los firmantes; sin esto se detiene si hay")
 args = a.parse_args()
 
 
@@ -41,7 +43,8 @@ def exigir(condicion, mensaje):
 def leer(sql):
     """Filas como diccionarios; los números quedan en Decimal con los decimales guardados."""
     r = subprocess.run(
-        [*shlex.split(args.psql), "-qAtX", "-v", "ON_ERROR_STOP=1", "-v", f"codigo={args.codigo}"],
+        [*shlex.split(args.psql), "-qAtX", "-v", "ON_ERROR_STOP=1", "-v", f"codigo={args.codigo}",
+         "-v", f"cuenta={args.cuenta}"],
         input=f"BEGIN READ ONLY;\nSELECT row_to_json(t) FROM ({sql}) t;\nCOMMIT;\n",
         capture_output=True,
         text=True,
@@ -75,12 +78,18 @@ def numerar(filas):
 
 # --- Lectura ---------------------------------------------------------------------------------------
 
-proyectos = leer("SELECT * FROM proyecto WHERE codigo = :'codigo'")
+proyectos = leer(
+    "SELECT p.* FROM proyecto p JOIN usuario u ON u.id = p.usuario_id "
+    "WHERE p.codigo = :'codigo' AND (:'cuenta' = '' OR lower(u.email) = lower(:'cuenta'))"
+)
 exigir(len(proyectos) == 1, f"hay {len(proyectos)} proyectos con el código {args.codigo}")
 proyecto = proyectos[0]
 P = proyecto["id"]
 exigir(proyecto["logo"] is None, "el proyecto tiene logo")
-exigir(not leer(f"SELECT 1 FROM firmante WHERE proyecto_id = {P}"), "tiene firmantes: pueden ser personas reales")
+exigir(
+    args.sin_firmantes or not leer(f"SELECT 1 FROM firmante WHERE proyecto_id = {P}"),
+    "tiene firmantes, que pueden ser personas reales; con --sin-firmantes se omiten",
+)
 exigir(not leer(f"SELECT 1 FROM recalculo_pendiente WHERE proyecto_id = {P}"), "tiene un recálculo pendiente")
 parametros = leer(f"SELECT * FROM parametros_proyecto WHERE proyecto_id = {P}")[0]
 
@@ -112,9 +121,10 @@ actividades = {
 }
 exigir(set(actividades) == {r["id"] for r in rubros.values()}, "hay rubros sin actividad")
 secciones = leer(f"SELECT * FROM apu_seccion WHERE apu_id IN {APUS} ORDER BY id")
+primera = min(s["orden"] for s in secciones)  # Las secciones empiezan en 1; en Tulcán, en 0.
 subtotales = {}
 for s in secciones:
-    exigir(s["orden"] == SECCIONES.index(s["tipo"]) + 1, f"orden de sección distinto en el APU {s['apu_id']}")
+    exigir(s["orden"] == SECCIONES.index(s["tipo"]) + primera, f"orden de sección distinto en el APU {s['apu_id']}")
     subtotales.setdefault(s["apu_id"], {})[s["tipo"]] = s["subtotal"]
 seccion = {s["id"]: s for s in secciones}
 detalles = leer(f"SELECT * FROM apu_detalle WHERE seccion_id IN (SELECT id FROM apu_seccion WHERE apu_id IN {APUS})")
@@ -128,20 +138,20 @@ for x in apus:
     act = actividades[r["id"]]
     exigir(list(sub) == SECCIONES, f"el APU {x['codigo']} no tiene las cuatro secciones")
     exigir(x["especificacion_tecnica"] is None and x["porcentaje_descuento"] == 0, f"APU {x['codigo']}: campos extra")
-    for campo in ("codigo", "descripcion", "unidad", "precio_unitario"):
+    for campo in ("descripcion", "unidad", "precio_unitario"):
         exigir(r[campo] == x[campo], f"el rubro del APU {x['codigo']} difiere en {campo}")
     exigir(act["cronograma_id"] == cronogramas[x["presupuesto_id"]]["id"], f"APU {x['codigo']}: cronograma ajeno")
     con_partida = act["avance_partida"] is not None
-    exigir(
-        not con_partida or (act["avance_partida"], act["peso_partida"]) == (act["avance_por_periodo"], act["peso_ponderado"]),
-        f"el APU {x['codigo']} tiene un reparto de partida distinto del actual",
-    )
+    partida = [act["peso_partida"], act["avance_partida"]]
+    if partida == [act["peso_ponderado"], act["avance_por_periodo"]]:
+        partida = [None, None]
     filas_apu.append([
         n_apu[x["id"]], version[x["presupuesto_id"]], x["codigo"], x["descripcion"], x["unidad"],
         x["porcentaje_indirecto"], x["porcentaje_herramienta_menor"], *(sub[s] for s in SECCIONES),
         x["costo_directo"], x["costo_indirecto"], x["costo_total"], x["precio_unitario"],
         n_capitulo[r["capitulo_id"]], r["item"], r["cantidad"], r["precio_total"],
-        act["peso_ponderado"], act["avance_por_periodo"], con_partida,
+        act["peso_ponderado"], act["avance_por_periodo"], con_partida, *partida,
+        None if r["codigo"] == x["codigo"] else r["codigo"],
     ])  # fmt: skip
 
 filas_detalle = []
@@ -149,12 +159,15 @@ for n, d in enumerate(detalles, 1):
     s = seccion[d["seccion_id"]]
     i = por_insumo.get(d["insumo_id"])
     exigir((i is None) == d["es_herramienta_menor"], f"detalle {d['id']}: insumo de otra base o ausente")
-    exigir(d["precio_unitario_tarifa"] is None and d["tarifa_jornal"] is None, f"detalle {d['id']}: precio propio")
+    propio, ajeno = d["tarifa_jornal"], d["precio_unitario_tarifa"]
+    if s["tipo"] in ("MATERIAL", "TRANSPORTE"):
+        propio, ajeno = ajeno, propio
+    exigir(ajeno is None, f"detalle {d['id']}: precio propio en la columna de otra sección")
     exigir(d["unidad"] == (i and i["unidad"]), f"detalle {d['id']}: unidad distinta de la del insumo")
     descripcion = None if i and i["descripcion"] == d["descripcion"] else d["descripcion"]
     filas_detalle.append([
-        n, n_apu[s["apu_id"]], s["orden"], d["orden"], i and i["codigo"], d["cantidad"], d["costo_hora"],
-        d["rendimiento"], d["costo"], descripcion,
+        n, n_apu[s["apu_id"]], SECCIONES.index(s["tipo"]) + 1, d["orden"], i and i["codigo"], d["cantidad"], d["costo_hora"],
+        d["rendimiento"], d["costo"], descripcion, propio,
     ])  # fmt: skip
 
 filas_presupuesto = [
@@ -175,22 +188,40 @@ filas_insumo = [
 # --- Salida ----------------------------------------------------------------------------------------
 
 print(f"""\
--- V{args.version:03d}: proyecto de ejemplo {args.codigo}, de la UPEC (plan 052).
--- Generado por scripts/genera_semilla_proyecto.py; no editar a mano.
+-- Semilla {args.numero}: proyecto de ejemplo {args.codigo} (plan 055).
+-- Generado por scripts/genera_semilla_proyecto.py; no editar a mano. Lo carga scripts/cargar-ejemplos.sh.
 -- Datos publicados en el portal de compras públicas, sin personas ni oferentes. Los importes son los que
--- calculó y guardó el sistema. Dueño: john@uce.edu.ec, como Tulcán. No hace nada si la cuenta no existe
--- o si ya tiene un proyecto con este código.
+-- calculó y guardó el sistema. La cuenta dueña llega en el parámetro de sesión ejemplos.cuenta.
+
+DO $semilla$
+DECLARE
+  _correo TEXT := current_setting('ejemplos.cuenta');
+  _cuenta usuario%ROWTYPE;
+BEGIN
+
+-- El bloqueo hace esperar a otra carga simultánea, que después encuentra el ejemplo y no lo repite.
+SELECT * INTO _cuenta FROM usuario WHERE lower(email) = lower(_correo) FOR NO KEY UPDATE;
+IF NOT FOUND THEN
+  RAISE EXCEPTION 'La cuenta % no existe', _correo;
+ELSIF _cuenta.rol <> 'SUPER_ADMIN' THEN
+  RAISE EXCEPTION 'La cuenta % no es SUPER_ADMIN', _correo;
+ELSIF NOT _cuenta.activo THEN
+  RAISE EXCEPTION 'La cuenta % está desactivada', _correo;
+END IF;
 
 -- Identificadores fijos: tabla (dos dígitos) y número de fila.
-CREATE FUNCTION pg_temp.semilla_id(tabla INT, n INT) RETURNS UUID LANGUAGE sql IMMUTABLE AS
-$$ SELECT ('0192f6c4-7c8a-7abc-8{args.version:03d}-' || lpad(tabla::text, 2, '0') || lpad(n::text, 10, '0'))::uuid $$;
+CREATE OR REPLACE FUNCTION pg_temp.semilla_id(tabla INT, n INT) RETURNS UUID LANGUAGE sql IMMUTABLE AS
+$$ SELECT ('0192f6c4-7c8a-7abc-8{args.numero:03d}-' || lpad(tabla::text, 2, '0') || lpad(n::text, 10, '0'))::uuid $$;
 
-INSERT INTO proyecto (public_id, usuario_id, estado, {", ".join(PROYECTO)})
-SELECT pg_temp.semilla_id(1, 1), u.id, 'FINALIZADO',
-  {", ".join(lit(proyecto[c]) + ("::date" if c == "fecha_inicio" else "") for c in PROYECTO)}
-FROM usuario u
-WHERE u.email = 'john@uce.edu.ec'
-  AND NOT EXISTS (SELECT 1 FROM proyecto p WHERE p.usuario_id = u.id AND p.codigo = {lit(args.codigo)});
+IF EXISTS (SELECT 1 FROM proyecto WHERE public_id = pg_temp.semilla_id(1, 1)
+    OR (usuario_id = _cuenta.id AND codigo = {lit(args.codigo)})) THEN
+  RAISE NOTICE '%: ya estaba; no se toca', {lit(args.codigo)};
+  RETURN;
+END IF;
+
+INSERT INTO proyecto (public_id, usuario_id, estado, disponible_para_copiar, {", ".join(PROYECTO)})
+SELECT pg_temp.semilla_id(1, 1), _cuenta.id, 'FINALIZADO', TRUE,
+  {", ".join(lit(proyecto[c]) + ("::date" if c == "fecha_inicio" else "") for c in PROYECTO)};
 
 INSERT INTO parametros_proyecto (proyecto_id, {", ".join(PARAMETROS)})
 SELECT id, {", ".join(lit(parametros[c]) for c in PARAMETROS)}
@@ -257,7 +288,8 @@ CREATE TEMP TABLE semilla_apu (
   equipo NUMERIC, mano_obra NUMERIC, material NUMERIC, transporte NUMERIC,
   costo_directo NUMERIC, costo_indirecto NUMERIC, costo_total NUMERIC, precio NUMERIC,
   capitulo INT, item TEXT, cantidad NUMERIC, precio_total NUMERIC,
-  peso NUMERIC, avance JSONB, con_partida BOOLEAN
+  peso NUMERIC, avance JSONB, con_partida BOOLEAN, peso_partida NUMERIC, avance_partida JSONB,
+  codigo_rubro TEXT
 ) ON COMMIT DROP;
 INSERT INTO semilla_apu VALUES
 {valores(filas_apu)};
@@ -274,14 +306,14 @@ INSERT INTO apu_seccion (apu_id, tipo, subtotal, orden)
 SELECT a.id, s.tipo, s.subtotal, s.orden
 FROM semilla_apu v
 JOIN apu a ON a.public_id = pg_temp.semilla_id(6, v.n)
-CROSS JOIN LATERAL (VALUES ('EQUIPO', v.equipo, 1), ('MANO_OBRA', v.mano_obra, 2),
-  ('MATERIAL', v.material, 3), ('TRANSPORTE', v.transporte, 4)) s(tipo, subtotal, orden)
+CROSS JOIN LATERAL (VALUES ('EQUIPO', v.equipo, {primera}), ('MANO_OBRA', v.mano_obra, {primera + 1}),
+  ('MATERIAL', v.material, {primera + 2}), ('TRANSPORTE', v.transporte, {primera + 3})) s(tipo, subtotal, orden)
 ORDER BY v.n, s.orden;
 
 INSERT INTO rubro (public_id, capitulo_id, apu_id, item, codigo, descripcion, unidad, cantidad,
   precio_unitario, precio_total)
-SELECT pg_temp.semilla_id(8, v.n), c.id, a.id, v.item, v.codigo, v.descripcion, v.unidad, v.cantidad,
-  v.precio, v.precio_total
+SELECT pg_temp.semilla_id(8, v.n), c.id, a.id, v.item, COALESCE(v.codigo_rubro, v.codigo), v.descripcion,
+  v.unidad, v.cantidad, v.precio, v.precio_total
 FROM semilla_apu v
 JOIN apu a ON a.public_id = pg_temp.semilla_id(6, v.n)
 JOIN capitulo c ON c.public_id = pg_temp.semilla_id(5, v.capitulo)
@@ -290,24 +322,31 @@ ORDER BY v.n;
 INSERT INTO actividad (public_id, cronograma_id, rubro_id, peso_ponderado, avance_por_periodo,
   peso_partida, avance_partida)
 SELECT pg_temp.semilla_id(10, v.n), c.id, r.id, v.peso, v.avance,
-  CASE WHEN v.con_partida THEN v.peso END, CASE WHEN v.con_partida THEN v.avance END
+  CASE WHEN v.con_partida THEN COALESCE(v.peso_partida, v.peso) END,
+  CASE WHEN v.con_partida THEN COALESCE(v.avance_partida, v.avance) END
 FROM semilla_apu v
 JOIN rubro r ON r.public_id = pg_temp.semilla_id(8, v.n)
 JOIN cronograma c ON c.public_id = pg_temp.semilla_id(9, v.version)
 ORDER BY v.n;
 
 -- La unidad es la del insumo, y la descripción también si va vacía. Sin insumo = herramienta menor.
+-- «propio» es el precio escrito en la fila, si no usa el del insumo.
 INSERT INTO apu_detalle (public_id, seccion_id, insumo_id, descripcion, orden, es_herramienta_menor,
-  cantidad, costo_hora, rendimiento, unidad, costo)
+  cantidad, costo_hora, rendimiento, unidad, costo, tarifa_jornal, precio_unitario_tarifa)
 SELECT pg_temp.semilla_id(7, v.n), s.id, i.id, COALESCE(v.descripcion, i.descripcion), v.orden, v.insumo IS NULL,
-  v.cantidad, v.costo_hora, v.rendimiento, i.unidad, v.costo
+  v.cantidad, v.costo_hora, v.rendimiento, i.unidad, v.costo,
+  CASE WHEN v.seccion <= 2 THEN v.propio::numeric END,
+  CASE WHEN v.seccion > 2 THEN v.propio::numeric END
 FROM (VALUES
 {valores(filas_detalle)}
-) v(n, apu, seccion, orden, insumo, cantidad, costo_hora, rendimiento, costo, descripcion)
+) v(n, apu, seccion, orden, insumo, cantidad, costo_hora, rendimiento, costo, descripcion, propio)
 JOIN apu a ON a.public_id = pg_temp.semilla_id(6, v.apu)
-JOIN apu_seccion s ON s.apu_id = a.id AND s.orden = v.seccion
+JOIN apu_seccion s ON s.apu_id = a.id AND s.orden = v.seccion + {primera - 1}
 LEFT JOIN insumo i ON i.codigo = v.insumo
   AND i.base_id = (SELECT id FROM base_insumos WHERE public_id = pg_temp.semilla_id(2, 1))
 ORDER BY v.n;
 
-DROP FUNCTION pg_temp.semilla_id(INT, INT);""")
+-- La siguiente semilla de la misma transacción vuelve a crearlas.
+DROP TABLE semilla_presupuesto, semilla_capitulo, semilla_apu;
+RAISE NOTICE '%: cargado', {lit(args.codigo)};
+END $semilla$;""")

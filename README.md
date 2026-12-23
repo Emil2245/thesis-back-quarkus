@@ -82,6 +82,18 @@ bash scripts/check-document-contract.sh
 bash scripts/test-check-document-contract.sh   # fixtures for the guard itself
 ```
 
+### Proyectos de ejemplo
+
+Una base nueva trae solo los proyectos de V004. Los tres ejemplos que cualquier usuario puede copiar se cargan
+aparte, una vez, en una cuenta SUPER_ADMIN y con las migraciones ya aplicadas:
+
+```bash
+scripts/cargar-ejemplos.sh admin@uce.edu.ec docker exec -i <contenedor> psql -U <usuario> -d <base>
+```
+
+Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlo no duplica nada.
+Detalles en [`plans/055`](plans/055-proyectos-de-ejemplo.md).
+
 ## Internal document boundary
 
 Documentos accepts only the signed Core service JWT and versioned projections
@@ -271,6 +283,7 @@ documentos/src/main/resources/application.yml  # Port 8081
 documentos/src/test/            # Separate startup and contract tests
 documentos-contract/             # Typed projections shared by both applications
 plans/                           # Implementation plans
+semillas/                        # Example projects, loaded by scripts/cargar-ejemplos.sh; not in the image
 ```
 
 ---

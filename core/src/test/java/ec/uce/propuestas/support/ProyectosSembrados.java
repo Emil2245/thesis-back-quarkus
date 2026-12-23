@@ -3,8 +3,13 @@ package ec.uce.propuestas.support;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,7 +19,10 @@ import org.flywaydb.core.Flyway;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 
-/** Base recién migrada, con los proyectos reales que siembra, para medir con tamaños de verdad (plan 054). */
+/**
+ * Base recién migrada, con proyectos reales, para probar con tamaños de verdad (plan 054). Tulcán lo traen las
+ * migraciones, a nombre de john; los de la UPEC se cargan de {@code semillas/} en la cuenta del administrador.
+ */
 public final class ProyectosSembrados {
 
     /** 11 APU y dos versiones. */
@@ -26,6 +34,8 @@ public final class ProyectosSembrados {
     /** 818 APU y 130 capítulos. */
     public static final String RECEP = "RE-CEP-UPEC-2025-014";
 
+    public static final String ADMIN = "admin@uce.edu.ec";
+
     private final DataSource ds;
 
     private ProyectosSembrados(DataSource ds) {
@@ -36,7 +46,20 @@ public final class ProyectosSembrados {
         var flyway = Flyway.configure().dataSource(ds).locations("classpath:db/migration");
         flyway.cleanDisabled(false).load().clean();
         flyway.load().migrate();
-        return new ProyectosSembrados(ds);
+        ProyectosSembrados base = new ProyectosSembrados(ds);
+        base.cargarEjemplo(LICO, ADMIN);
+        base.cargarEjemplo(RECEP, ADMIN);
+        return base;
+    }
+
+    /** Lo mismo que {@code scripts/cargar-ejemplos.sh}, con un solo archivo de {@code semillas/}. */
+    public void cargarEjemplo(String codigo, String correo) {
+        try (var archivos = Files.newDirectoryStream(Path.of("semillas"), "*-" + codigo.toLowerCase() + ".sql")) {
+            String semilla = Files.readString(archivos.iterator().next());
+            ejecutar("SET ejemplos.cuenta = '" + correo + "'; " + semilla);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public record Version(long proyectoId, UUID proyecto, long id, UUID publicId, long usuarioId) {}
@@ -65,8 +88,9 @@ public final class ProyectosSembrados {
             List<String> filas = new ArrayList<>();
             while (rs.next()) filas.add(rs.getString(1));
             return filas;
-        } catch (java.sql.SQLException e) {
-            throw new IllegalStateException(sql, e);
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    e.getMessage() + ": " + sql.lines().findFirst().orElse(""), e);
         }
     }
 
@@ -74,8 +98,9 @@ public final class ProyectosSembrados {
         try (Connection c = ds.getConnection();
                 Statement st = c.createStatement()) {
             st.execute(sql);
-        } catch (java.sql.SQLException e) {
-            throw new IllegalStateException(sql, e);
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    e.getMessage() + ": " + sql.lines().findFirst().orElse(""), e);
         }
     }
 

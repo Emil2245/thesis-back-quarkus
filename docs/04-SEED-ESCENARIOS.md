@@ -1,6 +1,6 @@
 # 04 — Seed de escenarios reales (`V004__seed_escenarios.sql`)
 
-- **Estado:** implementado y verificado (2026-08-02); el seed vive en `V004__seed_escenarios.sql` y sus complementos `V014`–`V020`. Los dos proyectos de la UPEC (V035 y V036) están en §9.
+- **Estado:** implementado y verificado (2026-08-02); el seed vive en `V004__seed_escenarios.sql` y sus complementos `V014`–`V020`. Los proyectos de ejemplo, que ya no son migraciones, están en §9.
 - **Propósito:** demos con datos realistas, pruebas manuales en Bruno y desarrollo de los módulos APU/presupuesto/cronograma.
 - **Source of truth:** `thesis-docs/plan/quality/04-poblamiento-bd.md`,
   `thesis-docs/plan/architecture/06-database-schema.md`,
@@ -335,13 +335,15 @@ seis siguen a medio peso. El preflight real permanece **bloqueado** para XLSX,
 PDF y MSPDI. **Una persona debe terminar la programación antes de exportar**;
 corregir unidades no autoriza completar períodos ausentes automáticamente.
 
-## 9. Proyectos de la UPEC (V035 y V036)
+## 9. Proyectos de ejemplo (`semillas/`)
 
-Desde el 2026-12-23 una base nueva trae cinco proyectos: los tres de V004 y dos casos adjudicados de la
-UPEC, ambos de John y `FINALIZADO`. Decisiones, medidas y forma de regenerarlos en
-[`plans/052`](../plans/052-proyectos-upec-precargados.md).
+No son migraciones: una base nueva trae solo los tres proyectos de V004. Los carga
+`scripts/cargar-ejemplos.sh` en una cuenta SUPER_ADMIN, `FINALIZADO` y disponibles para copiar. Decisiones y
+forma de regenerarlos en [`plans/055`](../plans/055-proyectos-de-ejemplo.md); origen de los datos en
+[`plans/052`](../plans/052-proyectos-upec-precargados.md). El tercero, `CMT-2023`, es el Tulcán de V004 y sus
+correcciones, ya recalculado y sin sus tres firmantes: 298 APU, 645 insumos, 33 capítulos y 395115.3155.
 
-| Tabla | `LICO-UPEC-2026-004` (V035) | `RE-CEP-UPEC-2025-014` (V036) |
+| Tabla | `LICO-UPEC-2026-004` | `RE-CEP-UPEC-2025-014` |
 |---|---|---|
 | `presupuesto` | v1 referencia, vigente: 603591.86; v2 oferta adjudicada: 567376.32 | v1: 3299999.905614 |
 | `insumo` | 26 | 611 |

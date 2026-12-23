@@ -56,8 +56,6 @@ class CentroMedicoTulcanSeedIT {
                         + "JOIN parametros_proyecto pp ON pp.proyecto_id = pr.id "
                         + "WHERE a.porcentaje_indirecto IS NOT NULL "
                         + "AND pr.nombre_proyecto <> 'Cetro Médico Tulcán' "
-                        // V035 siembra después otro proyecto con indirectos propios; V017 no lo tocó.
-                        + "AND pr.codigo <> 'LICO-UPEC-2026-004' "
                         + "AND pp.ci_individual_habilitado"),
                 "every pre-existing non-CMT project with CI overrides must be enabled");
         assertEquals(
