@@ -22,10 +22,10 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Módulo profundo {@code recalculo} (08-codebase-design.md §3).
@@ -60,6 +60,10 @@ import java.util.Set;
  * lo invocó aborta (rollback). La propagación es REQUIRED (default): se
  * une a la transacción del caller y crea una sólo para invocaciones
  * directas de integración.
+ *
+ * <p>Orden de los bloqueos (plan 053), igual en todas las rutas: la fila del proyecto, que toma quien
+ * declara el cambio antes de leer; después los presupuestos afectados, por id ascendente, y al final
+ * sus actividades. Quien solo edita el cronograma empieza en su presupuesto.
  */
 @ApplicationScoped
 public class RecalculoService {
@@ -111,7 +115,7 @@ public class RecalculoService {
                         Apu.class)
                 .setParameter("proyectoId", proyectoId)
                 .getResultList();
-        Set<Long> versionesAfectadas = new LinkedHashSet<>();
+        Set<Long> versionesAfectadas = new TreeSet<>();
         for (Apu apu : apus) {
             apuCalculoService.recalcular(apu);
             if (rubroRepository.find("apuId = ?1", apu.id).firstResult() != null) {
@@ -159,7 +163,7 @@ public class RecalculoService {
         // Resolver APUs que heredan el insumo (override NULL para la sección
         // correspondiente). Cada APU se recalcula; las versiones afectadas se
         // consolidan exactamente una vez (deduplicado por presupuestoId).
-        Set<Long> versionesAfectadas = new LinkedHashSet<>();
+        Set<Long> versionesAfectadas = new TreeSet<>();
 
         // N04 §A1 FORMA 2: editar el insumo afecta sólo a los APUs que lo
         // referencian sin override explícito. En la BD, "sin override" se ve
@@ -206,8 +210,13 @@ public class RecalculoService {
      * Carga el snapshot del motor, ejecuta {@code Motor.consolidar} y persiste
      * los derivados: {@code rubro.precio_unitario} / {@code precio_total},
      * {@code capitulo.total} recursivo y {@code presupuesto.total}.
+     *
+     * <p>Plan 053: bloquea el presupuesto antes de leer nada. El snapshot carga las actividades del
+     * cronograma; si otra petición las cambia después de esa lectura, Hibernate devolvería las copias
+     * viejas a la sincronización y se perdería esa edición.
      */
     private void consolidarVersionYPropagar(Long presupuestoId) {
+        presupuestoRepository.lockPresupuestoRow(presupuestoId);
         VersionCalculada calc = Motor.consolidar(snapshotBuilder.build(presupuestoId));
 
         // Map clave única de rubro ("r"+id, plan 033) -> RubroConPrecio.

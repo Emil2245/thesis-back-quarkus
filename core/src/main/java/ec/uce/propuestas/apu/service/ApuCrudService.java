@@ -310,6 +310,7 @@ public class ApuCrudService {
 
     @Transactional
     public ApuResponse actualizarPorcentajeIndirecto(Long apuId, BigDecimal valor) {
+        bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         validarOverrideIndividualHabilitado(apu.presupuestoId, valor);
         validarPorcentaje(valor, BigDecimal.ONE, "porcentajeIndirecto");
@@ -336,6 +337,7 @@ public class ApuCrudService {
     /** P-45 (N04 §ESP). Límite 65 536 bytes UTF-8 (RNF-09). {@code texto} null o "" = limpiar. */
     @Transactional
     public ApuResponse guardarEspecificacionTecnica(Long apuId, String texto) {
+        bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         String normalizado = normalizarEspecificacion(texto);
         apu.especificacionTecnica = normalizado;

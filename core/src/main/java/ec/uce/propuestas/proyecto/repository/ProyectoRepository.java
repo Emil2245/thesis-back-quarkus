@@ -47,8 +47,8 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
      * Borra el proyecto con todas sus versiones, cronogramas e insumos propios.
      * {@code rubro.apu_id} y {@code apu_detalle.insumo_id} son RESTRICT, así que la
      * cascada desde {@code proyecto} falla: los capítulos (con sus rubros) salen antes
-     * que los APUs y las versiones antes que la base de insumos. El bloqueo inicial es
-     * el mismo que toman las ediciones del presupuesto.
+     * que los APUs y las versiones antes que la base de insumos. Los bloqueos iniciales son
+     * los de las ediciones: el proyecto y después sus presupuestos, por id (plan 053).
      *
      * @return {@code false} si otra transacción ya lo había borrado.
      */
@@ -60,6 +60,9 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
                 .isEmpty()) {
             return false;
         }
+        em.createNativeQuery("select id from presupuesto where proyecto_id = ?1 order by id for update")
+                .setParameter(1, proyectoId)
+                .getResultList();
         for (String sql : List.of(
                 "delete from capitulo where presupuesto_id in (select id from presupuesto where proyecto_id = ?1)",
                 "delete from presupuesto where proyecto_id = ?1",

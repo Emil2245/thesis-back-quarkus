@@ -1,0 +1,271 @@
+package ec.uce.propuestas.cronograma;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+
+import ec.uce.propuestas.support.ColaDeBloqueos;
+import ec.uce.propuestas.support.ObraApi;
+import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+
+/**
+ * Plan 053 — el recálculo no pisa el reparto del cronograma que otra petición guarda a la vez, y todas las
+ * rutas bloquean en el mismo orden: proyecto, presupuestos por id y, al final, cronograma.
+ */
+@QuarkusTest
+class EdicionSimultaneaCronogramaIT {
+
+    @Inject
+    RecordingEnviadorCorreo mailbox;
+
+    @Inject
+    DataSource ds;
+
+    private ObraApi obra;
+    private String insumo;
+    private String apuManoObra;
+    private String apuMaterial;
+    private String capitulo;
+    private String cronograma;
+    private String actividad;
+
+    /** Dos rubros de peso parecido: uno de mano de obra y otro de material. Se edita la actividad del primero. */
+    @BeforeEach
+    void armarObra(TestInfo prueba) {
+        obra = ObraApi.nueva(
+                mailbox,
+                "p053-" + prueba.getTestMethod().orElseThrow().getName().hashCode() + "@ex.com");
+        insumo = obra.insumo("MO-1", "MANO_OBRA", "10");
+        String material = obra.insumo("MA-1", "MATERIAL", "10");
+        capitulo = obra.capitulo("Obra");
+        apuManoObra = obra.apu("A1");
+        obra.fila(apuManoObra, "MANO_OBRA", insumo, "10", "1");
+        obra.rubro(capitulo, apuManoObra, "100");
+        apuMaterial = obra.apu("A2");
+        obra.fila(apuMaterial, "MATERIAL", material, "10", null);
+        obra.rubro(capitulo, apuMaterial, "100");
+        cronograma = obra.cronograma(4);
+        actividad = leerCronograma(obra.presupuestoId).getString("actividades[0].id");
+    }
+
+    @Test
+    void editar_una_fila_de_apu_conserva_el_reparto() throws Exception {
+        String fila = obra.leer("/api/v1/apus/" + apuManoObra)
+                .getString("secciones.find { it.tipo == 'MANO_OBRA' }.detalles[0].id");
+        conservaElReparto(() ->
+                obra.req().body(Map.of("cantidad", "20")).patch("/api/v1/apus/" + apuManoObra + "/detalles/" + fila));
+    }
+
+    @Test
+    void cambiar_un_insumo_conserva_el_reparto() throws Exception {
+        conservaElReparto(() -> obra.cambiarPrecio(insumo, "20"));
+    }
+
+    @Test
+    void cambiar_los_indirectos_del_proyecto_conserva_el_reparto() throws Exception {
+        assertEquals(200, indirectos("0.1000").statusCode());
+        // Con un indirecto propio en el otro APU, cambiar el del proyecto mueve los pesos.
+        assertEquals(
+                200,
+                obra.req()
+                        .body("0.1000")
+                        .patch("/api/v1/apus/" + apuMaterial + "/porcentaje-indirecto")
+                        .statusCode());
+        conservaElReparto(() -> indirectos("0.3000"));
+    }
+
+    @Test
+    void cambiar_la_herramienta_menor_del_proyecto_conserva_el_reparto() throws Exception {
+        conservaElReparto(() -> obra.cambiarHerramientaMenor("0.2000"));
+    }
+
+    /** Al revés: si el recálculo va primero, la edición del cronograma parte de los pesos nuevos. */
+    @Test
+    void la_edicion_que_espera_al_recalculo_usa_el_peso_nuevo() throws Exception {
+        BigDecimal pesoAntes = peso(leerCronograma(obra.presupuestoId));
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "presupuesto", obra.presupuestoId)) {
+            cola.encolar(() -> obra.cambiarPrecio(insumo, "20"));
+            cola.encolar(this::repartirEnElPrimerPeriodo);
+            exito(cola.soltar());
+        }
+        assertRepartoEnElPrimerPeriodo(pesoAntes);
+    }
+
+    /** Las versiones se bloquean por id aunque sus APU se hayan creado en otro orden. */
+    @Test
+    void un_recalculo_de_varias_versiones_las_bloquea_por_id() throws Exception {
+        String copia = obra.duplicarVersion();
+        // La primera versión se queda solo con APU más nuevos que los de la copia.
+        for (String rubro : obra.arbol(obra.presupuestoId).getList("capitulos[0].rubros.id", String.class)) {
+            exito(List.of(obra.req()
+                    .delete("/api/v1/presupuestos/" + obra.presupuestoId + "/capitulos/" + capitulo + "/rubros/"
+                            + rubro)));
+        }
+        for (String apu : List.of(apuManoObra, apuMaterial)) {
+            exito(List.of(obra.req().delete("/api/v1/apus/" + apu)));
+        }
+        String nuevo = obra.apu("A3");
+        obra.fila(nuevo, "MANO_OBRA", insumo, "10", "1");
+        obra.rubro(capitulo, nuevo, "100");
+
+        List<Callable<Response>> recalculos =
+                List.of(() -> obra.cambiarPrecio(insumo, "20"), () -> obra.cambiarHerramientaMenor("0.2000"));
+        for (Callable<Response> recalculo : recalculos) {
+            try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "presupuesto", obra.presupuestoId)) {
+                cola.encolar(recalculo);
+                assertFalse(cola.hayBloqueadas("presupuesto", "public_id = '" + copia + "'"));
+                exito(cola.soltar());
+            }
+        }
+    }
+
+    /** Dos recálculos de las dos versiones y una edición del cronograma de cada una, todos a la vez. */
+    @Test
+    void recalculos_y_ediciones_simultaneos_de_dos_versiones_terminan_bien() throws Exception {
+        String copia = obra.duplicarVersion();
+        JsonPath cronogramaCopia = leerCronograma(copia);
+        String idCopia = cronogramaCopia.getString("id");
+        String actividadCopia = cronogramaCopia.getString("actividades[0].id");
+        try (ExecutorService hilos = Executors.newFixedThreadPool(4)) {
+            for (int i = 0; i < 6; i++) {
+                String precio = String.valueOf(11 + i);
+                String herramienta = i % 2 == 0 ? "0.2000" : "0.1000";
+                CyclicBarrier salida = new CyclicBarrier(4);
+                List<Callable<Response>> acciones = List.of(
+                        () -> obra.cambiarPrecio(insumo, precio),
+                        () -> obra.cambiarHerramientaMenor(herramienta),
+                        this::repartirEnElPrimerPeriodo,
+                        () -> repartir(idCopia, actividadCopia));
+                List<Future<Response>> peticiones = acciones.stream()
+                        .map(accion -> hilos.submit(() -> {
+                            salida.await();
+                            return accion.call();
+                        }))
+                        .toList();
+                for (Future<Response> peticion : peticiones) exito(List.of(peticion.get()));
+                for (String version : List.of(obra.presupuestoId, copia)) {
+                    JsonPath leido = leerCronograma(version);
+                    assertEquals(Set.of("1"), reparto(leido).keySet(), "ronda " + i);
+                    assertEquals("COMPLETO", leido.getString("estadoDistribucion"), "ronda " + i);
+                }
+            }
+        }
+    }
+
+    /** Borrar una versión espera al proyecto antes de tocarla; si no, se cruzaba con un recálculo. */
+    @Test
+    void borrar_una_version_bloquea_primero_el_proyecto() throws Exception {
+        String copia = obra.duplicarVersion();
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+            cola.encolar(() -> obra.req().delete("/api/v1/presupuestos/" + copia));
+            assertFalse(cola.hayBloqueadas("presupuesto", "public_id = '" + copia + "'"));
+            exito(cola.soltar());
+        }
+    }
+
+    /** Borrar el proyecto espera a quien edita el cronograma antes de borrar sus actividades. */
+    @Test
+    void borrar_el_proyecto_bloquea_los_presupuestos_antes_que_las_actividades() throws Exception {
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "presupuesto", obra.presupuestoId)) {
+            cola.encolar(() -> obra.req().delete("/api/v1/proyectos/" + obra.proyectoId));
+            assertFalse(cola.hayBloqueadas("actividad", "public_id = '" + actividad + "'"));
+            exito(cola.soltar());
+        }
+    }
+
+    /** Las dos ediciones de un APU que lo leían antes de bloquear el proyecto pisaban lo que otra guardaba. */
+    @Test
+    void el_indirecto_y_la_especificacion_no_pisan_otra_edicion_del_apu() throws Exception {
+        assertEquals(200, indirectos("0.1000").statusCode());
+        String ruta = "/api/v1/apus/" + apuManoObra;
+        List<Callable<Response>> ediciones = List.of(
+                () -> obra.req().body("0.2000").patch(ruta + "/porcentaje-indirecto"),
+                () -> obra.req().body(Map.of("especificacionTecnica", "Texto")).put(ruta + "/especificacion-tecnica"));
+        for (int i = 0; i < ediciones.size(); i++) {
+            String descripcion = "Descripción " + i;
+            try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", obra.proyectoId)) {
+                cola.encolar(() ->
+                        obra.req().body(Map.of("descripcion", descripcion)).patch(ruta));
+                cola.encolar(ediciones.get(i));
+                exito(cola.soltar());
+            }
+            assertEquals(descripcion, obra.leer(ruta).getString("descripcion"));
+        }
+    }
+
+    /** La edición del cronograma se guarda primero; el recálculo ya había empezado y va detrás. */
+    private void conservaElReparto(Callable<Response> recalculo) throws Exception {
+        BigDecimal pesoAntes = peso(leerCronograma(obra.presupuestoId));
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "presupuesto", obra.presupuestoId)) {
+            cola.encolar(this::repartirEnElPrimerPeriodo);
+            cola.encolar(recalculo);
+            exito(cola.soltar());
+        }
+        assertRepartoEnElPrimerPeriodo(pesoAntes);
+    }
+
+    private void assertRepartoEnElPrimerPeriodo(BigDecimal pesoAntes) {
+        JsonPath leido = leerCronograma(obra.presupuestoId);
+        BigDecimal pesoDespues = peso(leido);
+        assertNotEquals(0, pesoAntes.compareTo(pesoDespues), "el recálculo debía cambiar el peso");
+        assertEquals(Set.of("1"), reparto(leido).keySet(), "se perdió el reparto");
+        assertEquals(0, new BigDecimal(reparto(leido).get("1")).compareTo(pesoDespues));
+    }
+
+    private Response repartirEnElPrimerPeriodo() {
+        return repartir(cronograma, actividad);
+    }
+
+    private Response repartir(String idCronograma, String idActividad) {
+        return obra.req()
+                .body(Map.of("operacion", "DISTRIBUIR_UNIFORME", "periodos", List.of(1)))
+                .patch("/api/v1/cronogramas/" + idCronograma + "/actividades/" + idActividad);
+    }
+
+    private Response indirectos(String porcentaje) {
+        return obra.req()
+                .body(Map.of(
+                        "porcentajeIndirecto",
+                        porcentaje,
+                        "ciIndividualHabilitado",
+                        true,
+                        "politicaOverrides",
+                        "PRESERVAR"))
+                .put("/api/v1/proyectos/" + obra.proyectoId + "/ci");
+    }
+
+    private JsonPath leerCronograma(String presupuesto) {
+        return obra.leer("/api/v1/presupuestos/" + presupuesto + "/cronograma");
+    }
+
+    private static BigDecimal peso(JsonPath leido) {
+        return new BigDecimal(leido.getString("actividades[0].pesoPonderado"));
+    }
+
+    private static Map<String, String> reparto(JsonPath leido) {
+        return leido.getMap("actividades[0].avancePorPeriodo", String.class, String.class);
+    }
+
+    private static void exito(List<Response> respuestas) {
+        for (Response respuesta : respuestas) {
+            assertEquals(2, respuesta.statusCode() / 100, () -> respuesta.statusCode() + " " + respuesta.asString());
+        }
+    }
+}

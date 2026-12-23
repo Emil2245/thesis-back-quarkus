@@ -581,8 +581,9 @@ public class VersionadoService {
      */
     @Transactional
     public void eliminar(UUID presupuestoPublicId, Long callerUsuarioId) {
+        // Proyecto y presupuesto, como las demás rutas: sin esto se cruzaba con un recálculo (plan 053).
         Presupuesto p = presupuestoRepository
-                .findByPublicIdAndOwnerScope(presupuestoPublicId, callerUsuarioId)
+                .bloquearParaEditar(presupuestoPublicId, callerUsuarioId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
 
         if (p.esVigente) {
