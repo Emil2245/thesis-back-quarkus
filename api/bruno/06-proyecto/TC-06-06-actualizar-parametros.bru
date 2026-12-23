@@ -23,7 +23,17 @@ body:json {
     "porcentajeHerramientaMenor": 0.07,
     "porcentajeIndirecto": 0.20,
     "iva": 0.15,
-    "moneda": "USD"
+    "moneda": "USD",
+    "reglaRedondeo": {
+      "costoHora": null,
+      "costoFila": 2,
+      "subtotales": null,
+      "costoDirecto": null,
+      "costoIndirecto": 2,
+      "precioUnitario": 2,
+      "renglon": null,
+      "empates": "HALF_UP"
+    }
   }
 }
 
@@ -35,5 +45,6 @@ tests {
   test("Valores actualizados", function() {
     expect(res.body.porcentajeHerramientaMenor).to.equal(0.07);
     expect(res.body.porcentajeIndirecto).to.equal(0.20);
+    expect(res.body.perfilRedondeo).to.equal("CADA_COSTO_A_2");
   });
 }

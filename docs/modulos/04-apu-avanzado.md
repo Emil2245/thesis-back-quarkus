@@ -72,7 +72,7 @@
 | `POST /apus/{id}/duplicar` | Decisión dossier §B.7 (opción a) | **DONE** |
 | Módulo `recalculo` | Decisión dossier §B.6 (write-through al cambiar parámetros) | **DEFERRED** — no se crea módulo nuevo en esta etapa |
 | Rangos parametrizables | Decisión N04 §A6 | **DONE** |
-| `CALC_PRECISION` / `DISPLAY_PRECISION` | Decisión N04 §#7 | **WITHDRAWN 2026-08-28.** Regla vigente (2026-12-22, [`plans/046`](../../plans/046-redondeo-oficial.md)): cada costo a 2 decimales `HALF_UP`, precio unitario sin truncar, `precioTotal` a escala 6. Display global `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*`. |
+| `CALC_PRECISION` / `DISPLAY_PRECISION` | Decisión N04 §#7 | **WITHDRAWN 2026-08-28.** Regla vigente: la elige cada proyecto (§3). Display global `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*`. |
 | Base `PERSONAL` | Decisión N04 §A9 | **DONE** |
 | Reordenamiento filas/secciones | Decisión N04 §A3 | **PARTIAL** — Plan 03 |
 
@@ -158,10 +158,9 @@ El cálculo reutiliza `Motor.calcularApu` (puro, sin I/O) — el servicio
 **Precisión:** la aplicación de `precisionDinero=2` / `precisionPorcentaje=4`
 sobre los `resultado` del response (display/export) se rige por la config
 global `app.display.*` y el endpoint `GET /api/v1/config/display`.
-El motor redondea a 2 decimales `HALF_UP` el costo de cada fila, la
-herramienta menor y el costo indirecto ([`plans/046`](../../plans/046-redondeo-oficial.md),
-2026-12-22); el precio unitario es el costo total, sin truncar, y
-`precioTotal = cantidad × PU` se retiene a escala 6. El display
+El motor redondea según la regla del proyecto (§3). El resumen lleva `cd`,
+`ci`, `ct` y `pu`, el precio unitario; si la regla redondea el costo hora, la
+operación de la fila parte de él. El display
 canónico a 2 dp `HALF_UP` ocurre solo en la capa de presentación/
 assertion.
 El estado actual del desglose es **PARTIAL** (ver
@@ -292,19 +291,29 @@ APUs incompletos marcados con advertencia.
 
 ## 3. Motor — regla de redondeo
 
-La regla vigente es la del [`plans/046`](../../plans/046-redondeo-oficial.md)
-(2026-12-22). Sustituye a las dos anteriores: `CALC_PRECISION=3` por operación
-(N04 §#7) y precisión natural con el precio unitario truncado a 2 decimales
-(N04-bis, plan 014), que dejaba un residual de −6.95 en el total. El detalle de
-aquellas decisiones está en el historial de este archivo.
+Cada proyecto elige la suya ([`plans/048`](../../plans/048-redondeo-configurable.md),
+2026-12-22). Antes hubo tres reglas fijas: `CALC_PRECISION=3` (N04 §#7), precisión natural
+con el precio truncado (plan 014, residual de −6.95) y cada costo a 2 decimales
+([`plans/046`](../../plans/046-redondeo-oficial.md)), que hoy es la regla por defecto.
 
-| Cifra | Regla |
-|---|---|
-| Costo de la fila, herramienta menor, costo indirecto | 2 decimales `HALF_UP` desde el producto exacto |
-| Costo hora | exacto; no se redondea antes de multiplicar por el rendimiento |
-| Subtotales, CD, CT | suma exacta |
-| Precio unitario del rubro | igual al CT |
-| Precio total del rubro, capítulos, total | escala 6; 2 decimales solo al imprimir |
+| Paso (`reglaRedondeo`) | Qué cierra | Por defecto |
+|---|---|---|
+| `costoHora` | `cantidad × tarifa` | sin redondear |
+| `costoFila` | costo de la fila y herramienta menor | 2 |
+| `subtotales` | M, N, O y P | sin redondear |
+| `costoDirecto` | suma de los subtotales | sin redondear |
+| `costoIndirecto` | `%CI × costo directo` | 2 |
+| `precioUnitario` | costo directo + indirecto (obligatorio) | 2 |
+| `renglon` | `cantidad × precio unitario` | sin redondear |
+| `empates` | un 5 exacto: `HALF_UP` hacia arriba, `HALF_EVEN` al par | `HALF_UP` |
+
+Cada paso admite `null` (sin redondear) o de 2 a 5 decimales. Se leen y editan en
+`GET/PUT /proyectos/{id}/parametros`: el PUT puede omitir `reglaRedondeo` (se conserva),
+pero si la envía necesita los ocho campos. Cambiarla recalcula todas las versiones del
+proyecto. `perfilRedondeo` es el nombre deducido de los siete pasos; `empates` no lo
+cambia. `GET /config/perfiles-redondeo` (público) devuelve el catálogo.
+
+Lo guardado va a escala 6 y el total se redondea a 2 decimales solo al imprimir.
 
 ## 4. REST resources (nuevos endpoints) — estado real
 
@@ -435,7 +444,7 @@ sin hardcode de negocio):
 | Rangos parametrizables (A6) | DM §11; procesos P-11 | **DONE** — `ParametrosSistema` con columnas de rango + `ParametrosRangoDinamicoTest` |
 | Bases SIEMPRE copia + PERSONAL (A9) | DM §17 #16, §10; procesos P-17, P-39 | **DONE** — `ResolverInsumoProyectoService` + `BasesPersonalesService` |
 | Archivar central sin bloqueo (D-12) | DM §10; procesos P-39 | **MISSING** — Plan 05 (planes-para-estar-al-dia/05) |
-| Decimales: cada costo a 2 decimales `HALF_UP`, display global 2/4 | DM §0, §16, §17 #19 | **DONE 2026-12-22** — [`plans/046`](../../plans/046-redondeo-oficial.md). GM-19, GM-20 y GM-21 en verde, sin residual. |
+| Decimales: regla de redondeo por proyecto (§3), display global 2/4 | DM §0, §16, §17 #19 | **DONE 2026-12-22** — [`plans/046`](../../plans/046-redondeo-oficial.md) y [`048`](../../plans/048-redondeo-configurable.md). GM-19, GM-20 y GM-21 en verde, sin residual. |
 | Especificaciones Técnicas (ET) | DM §17 #18; procesos P-45 | **DONE** — `EspecificacionesTecnicasService` con Apache POI |
 | Plantilla de proyecto (A8) | DM §3, §10; procesos P-46 | **DONE 2026-08-29** — Plan 06 (planes-para-estar-al-dia/06); verificación principal 83/83 verde |
 

@@ -157,7 +157,7 @@ tanto:
 
 **ParametrosProyectoResource** `@Path("/proyectos/{proyectoId}/parametros")`
 - GET → `ParametrosProyectoResponse`
-- PUT → `ParametrosProyectoResponse` (valida rangos)
+- PUT → `ParametrosProyectoResponse` (valida rangos; `reglaRedondeo` opcional, ver `04-apu-avanzado.md` §3)
 
 El propietario se resuelve con `@Inject UsuarioContext` o lectura de `JsonWebToken`
 (`getSubject` / `getClaim`). Reusaremos la resolución del token que ya tiene

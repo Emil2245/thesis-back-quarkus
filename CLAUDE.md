@@ -52,22 +52,32 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
 ## Numeric precision — load-bearing for the thesis
 
 - `NUMERIC(14,6)` — monetary values (BigDecimal scale 6)
-- `NUMERIC(5,4)` — percentages (0.1800 = 18%)
+- `NUMERIC(7,6)` — % de indirecto y de herramienta menor (0.127998 = 12.7998 %, V032);
+  `PorcentajeConverter` los devuelve con 4 decimales si no necesitan más. `NUMERIC(5,4)`
+  — los demás porcentajes (0.1800 = 18%)
 - `NUMERIC(12,6)` — quantities
 - `NUMERIC(10,6)` — rendimiento (h/unit)
 - `NUMERIC(11,8)` — peso_ponderado (%); los avances del cronograma llevan también 8
   decimales (`EscalaAvance`, [`plans/047`](plans/047-cronograma-oficial.md))
-- **Regla de redondeo del motor** ([`plans/046-redondeo-oficial.md`](plans/046-redondeo-oficial.md),
-  2026-12-22; sustituye la del plan 014): el **costo de cada fila, la
-  herramienta menor y el costo indirecto** se redondean a **2 decimales
-  HALF_UP** desde el producto exacto (`CalculadorFila.redondearCosto`). El
-  costo hora no se redondea antes de multiplicar por el rendimiento.
-  Subtotales, CD y CT son sumas exactas de esas cifras.
-- `Rubro.precioUnitario` = `APU.costoTotal`, sin más redondeo ni truncado;
+- **Regla de redondeo del motor** ([`plans/048`](plans/048-redondeo-configurable.md),
+  2026-12-22): la elige cada proyecto. `ReglaRedondeo` dice con cuántos decimales se
+  cierra cada uno de los siete pasos (costo hora, fila y herramienta menor, subtotales,
+  costo directo, costo indirecto, precio unitario y renglón): nulo = sin redondear, o de
+  2 a 5. `empates` decide un 5 exacto: `HALF_UP` (por defecto) o `HALF_EVEN`. Cada paso
+  se redondea una vez y el siguiente usa el valor redondeado; lo demás sigue exacto y
+  solo baja a 6 decimales al guardar. Columnas `redondeo_*` de `parametros_proyecto`
+  (V032).
+- **Regla por defecto** ([`plans/046`](plans/046-redondeo-oficial.md)): fila, herramienta
+  menor, costo indirecto y precio a **2 decimales HALF_UP**; el resto sin redondear. Es la
+  de Tulcán. Los perfiles con nombre están en `PerfilRedondeo`; el nombre se deduce y no
+  se guarda. Los parámetros pasan al motor solo por `ParametrosProyecto.paraMotor()`.
+- `Rubro.precioUnitario` = `APU.precioUnitario` (`ApuCalculado.precioUnitario()`), sin
+  volver a redondear. Ya **no** es siempre el costo total.
   `precioTotal = cantidad × precioUnitario` a escala 6 (`NUMERIC(14,6)`).
   Capítulos y total suman esos importes; el total se redondea a 2 decimales
-  **solo al imprimir**. Redondear cada renglón daría 395 115.36 en lugar del
-  395 115.32 publicado. Cualquier otro `.setScale(...)` en `motor/` es un bug.
+  **solo al imprimir**. Redondear cada renglón daría en Tulcán 395 115.36 en lugar del
+  395 115.32 publicado. En `motor/` todo redondeo de un costo pasa por
+  `ReglaRedondeo.redondear`; otro `.setScale(...)` solo vale para llevar a escala 6.
 - **% de herramienta menor:** el del proyecto, con override nullable por APU
   (`apu.porcentaje_herramienta_menor`, V028).
 - **Display config** se rige por la config global `app.display.precision`
@@ -112,8 +122,8 @@ Lives in `core/src/main/java/ec/uce/propuestas/motor/`. Contract:
   failing → real bug. Do NOT add tolerance, do NOT adjust expected values.
 
 **Current motor status** (Plan 014, cierre parcial USER-DECIDED 2026-08-28; Plan 015, 2026-09-01):
-desde el plan 046 (2026-12-22) cada costo se redondea a 2 decimales HALF_UP, como en los
-documentos publicados del proceso COTO-CSB-TU-2025-001: 309/309 APU y el total 395 115.32
+desde el plan 048 (2026-12-22) el redondeo lo elige cada proyecto. La regla por defecto es la del
+plan 046, cada costo a 2 decimales HALF_UP, como en los documentos publicados del proceso COTO-CSB-TU-2025-001: 309/309 APU y el total 395 115.32
 coinciden, sin tolerancias ni residuales (GM-19, GM-20 y GM-21 en verde). Plan 015 retiró el descuento por APU:
 `ParametrosCalculo.porcentajeDescuento` y `ApuCalculado.costoDirectoAjustado` ya no
 existen y la aritmética es `CI = CD × %CI`, `CT = CD + CI`. `@Digits` solo en los campos
@@ -155,15 +165,15 @@ almacenamiento (ver `README.md`).
 - **`Motor`, `internal/CalculadorFila` e `internal/Consolidador`:** no se tocan sin un plan
   propio (`plans/0NN`) que lo justifique contra documentos publicados y sin actualizar los dos
   `CLAUDE.md`. El último cambio es el
-  [`plans/046`](plans/046-redondeo-oficial.md) (2026-12-22), que redondea cada costo a 2
-  decimales y retira el truncado del precio unitario. **No** reintroducir `RoundingMode.DOWN`
+  [`plans/048`](plans/048-redondeo-configurable.md) (2026-12-22), que toma los decimales de
+  la regla del proyecto. La regla por defecto no se cambia: es la que cierra Tulcán. **No** reintroducir `RoundingMode.DOWN`
   ni aflojar los golden masters.
 - **Snapshots/resultados del motor:** `ApuSnapshot` y `ApuCalculado` sin
   `esAuxiliar`; `FilaSnapshot` sin `cdAuxiliar`; `ParametrosCalculo` sin
   `porcentajeIndirectoApu` (no-links N04 §2 confirmado por Plan 014).
   `ApuSnapshot.porcentajeIndirecto` y `porcentajeHerramientaMenor`
-  (nullables) son los únicos overrides por APU; `ParametrosCalculo` retiene solo el default del
-  proyecto.
+  (nullables) son los únicos overrides por APU; `ParametrosCalculo` lleva los defaults del
+  proyecto y su `ReglaRedondeo`.
 - **`Fixture.java`:** no tocar las assertions de los GMs; solo reparaciones
   justificadas (con STOP conditions documentadas).
 
@@ -254,7 +264,7 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
   source upstream and write a new migration.
 - **The EMELNORTE APU fixture has empty `secciones` and null `codigo`**
   — GM-24 is `@Disabled` for this reason. Not a code fix.
-- **El libro redondea fila por fila** (2 decimales) y así lo hace el motor desde el plan 046.
+- **El libro redondea fila por fila** (2 decimales) y así lo hace la regla por defecto del motor (plan 046).
 - **`quarkusDev` has no Dev Services** (`%dev` fixes `jdbc.url`, default
   `localhost:5432`) and runs inside the module: it reads `core/.env` and
   `core/.secrets/`, not the repo root ones. Without keys, login answers 500.

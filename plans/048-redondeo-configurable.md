@@ -1,6 +1,6 @@
 # 048 — Redondeo configurable por proyecto
 
-- **Estado:** en curso (2026-12-22), en la rama local `fix/redondeo-oficial`.
+- **Estado:** hecho (2026-12-22), en la rama local `fix/redondeo-oficial`. Falta la suite completa.
 - **Generaliza** el plan 046: su regla pasa a ser la regla por defecto, no la única.
 - **Especificación:** `thesis-docs/plan/roadmap/02-redondeo-configurable.md` §4.
 
@@ -13,8 +13,8 @@ Ninguna norma dice cómo redondear por dentro. Cada proyecto debe elegir.
 
 ## Regla
 
-Siete puntos. Cada uno es «sin redondear» (nulo) o de 2 a 5 decimales, siempre `HALF_UP`. El precio
-unitario es obligatorio.
+Siete puntos y un modo de empate. Cada punto es «sin redondear» (nulo) o de 2 a 5 decimales. El
+precio unitario es obligatorio.
 
 | Orden | Punto | Cálculo | Por defecto |
 |---|---|---|---|
@@ -30,13 +30,19 @@ Cada punto se redondea una vez y el siguiente parte del valor ya redondeado. Lo 
 arrastra exacto en memoria; a 6 decimales solo se lleva al guardar. El costo total es la suma del
 directo y el indirecto, sin redondeo propio: por eso puede diferir del precio unitario.
 
+**Empates** (un 5 exacto al final): hacia arriba (`HALF_UP`, 15.425 → 15.43, por defecto y en los
+proyectos existentes) o al par (`HALF_EVEN`, 15.42). Vale para los siete puntos. Se elige aparte y no
+cambia el nombre del perfil. Se añadió el 2026-12-22: el proyecto grande de la UPEC cuadra en sus 818
+costos directos solo al par (811 hacia arriba). Lo guardado a escala 6, el cierre del cronograma y la
+impresión siguen con `HALF_UP`.
+
 ## Evidencia
 
 | Perfil | Hora | Fila | Subt. | CD | CI | Precio | Renglón | Dónde se observó |
 |---|---|---|---|---|---|---|---|---|
 | `CADA_COSTO_A_2` (por defecto) | — | 2 | — | — | 2 | 2 | — | Tulcán, 309 de 309 |
 | `COSTO_HORA_Y_CADA_COSTO_A_2` | 2 | 2 | — | — | 2 | 2 | 2 | Quero, 439 de 439; Puyo |
-| `FILAS_A_4` | — | 4 | — | 2 | 2 | 2 | — | UPEC grande; EPMMOP |
+| `FILAS_A_4` | — | 4 | — | 2 | 2 | 2 | — | UPEC grande (empates al par); EPMMOP |
 | `SOLO_PRECIO_FINAL` | — | — | — | — | — | 2 | — | Quinindé, 632 de 632; Daule 2025-03 |
 | `ESCALONADO_4_3_2` | — | — | 4 | 3 | 3 | 2 | — | Daule 2025-01 y 2025-02 |
 | `PRECIO_A_5` | — | 2 | — | — | — | 5 | — | UPEC pequeño, 11 de 11 |
@@ -46,22 +52,24 @@ general y queda fuera de este.
 
 ## Cambios
 
-1. **Motor:** `ReglaRedondeo` (los siete puntos) dentro de `ParametrosCalculo`; `PerfilRedondeo`
+1. **Motor:** `ReglaRedondeo` (los siete puntos y `empates`) dentro de `ParametrosCalculo`; `PerfilRedondeo`
    (catálogo). `ApuCalculado.precioUnitario` es el único origen del precio: `Consolidador` lo usa tal
    cual y desaparece `setScale(2, UNNECESSARY)`.
-2. **Base de datos (V032):** siete columnas en `parametros_proyecto` con `CHECK`; `apu.precio_unitario`;
+2. **Base de datos (V032):** ocho columnas en `parametros_proyecto` con `CHECK`; `apu.precio_unitario`;
    los porcentajes de indirecto y de herramienta menor pasan de `NUMERIC(5,4)` a `NUMERIC(7,6)`.
    No inserta filas.
 3. **Por qué se guarda `apu.precio_unitario`:** redondear el costo total ya guardado a 6 decimales
    redondea dos veces. Con un costo exacto de 10.0049999996, la base guarda 10.005000 y el precio
    saldría 10.01 en lugar de 10.00.
 4. **API:** `reglaRedondeo` en `GET/PUT /proyectos/{id}/parametros`; `GET /config/perfiles-redondeo`;
-   `precioUnitario` en las respuestas del APU. El perfil no se guarda: se deduce de los siete valores.
+   `precioUnitario` en las respuestas del APU. El perfil no se guarda: se deduce de los siete puntos.
+   Si el `PUT` envía la regla, los ocho campos son obligatorios; si la omite, se conserva.
 5. **Documentos:** el contrato lleva la regla. El precio unitario se imprime con sus decimales; los
    importes redondeados, con los del punto, y los que no se redondean, con todos los suyos (hasta 6).
    Un contrato sin regla se imprime como antes.
 6. **Plantillas de proyecto:** el snapshot guarda la regla y crear desde la plantilla la aplica. Una
-   plantilla anterior, sin regla, usa la regla por defecto.
+   plantilla anterior, sin regla, usa la regla por defecto. Al crear el proyecto se consolida también
+   el presupuesto: antes los renglones quedaban con precio 0 hasta la primera edición.
 
 ## Decisiones
 
@@ -73,7 +81,7 @@ general y queda fuera de este.
   del proyecto; la plantilla de proyecto lleva la regla (punto 6).
 - **Resumen por componente.** La diferencia entre el precio y el costo total va en la línea del costo
   indirecto, que ya se calculaba como el resto hasta el total.
-- **Fuera de alcance:** empates al par, truncado, una regla aparte para la herramienta menor y la
+- **Fuera de alcance:** truncado, una regla aparte para la herramienta menor y la
   regla por defecto en los parámetros del sistema.
 
 ## Despliegue
