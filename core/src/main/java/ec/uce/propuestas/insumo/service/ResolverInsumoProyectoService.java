@@ -41,7 +41,7 @@ import java.util.function.Function;
  *       ({@link CodigoDerivado}): nunca se sustituye uno por otro (plan 053).</li>
  * </ul>
  *
- * <p>Plan 07 — el método público recibe el {@code publicId} UUIDv7 del insumo
+ * <p>Plan 07 — {@link #elegir} recibe el {@code publicId} UUIDv7 del insumo
  * fuente (ya validado por owner en la capa de resource). El seam resuelve
  * UUID → BIGINT interno vía {@code InsumoRepository.findByPublicIdAndOwnerScope};
  * una entrada ajena o inexistente devuelve 404 (RNF-05). El resto del método
@@ -62,38 +62,19 @@ public class ResolverInsumoProyectoService {
     @Inject
     BaseInsumosService baseInsumosService;
 
-    /**
-     * Variante principal — el caller llega con el {@code publicId} UUIDv7 del
-     * insumo fuente y el {@code proyectoId} BIGINT interno (ya resuelto en la
-     * capa de resource al validar owner del APU). Devuelve el insumo PROYECTO
-     * que el APU debe referenciar. Materializa una copia si el origen es
-     * CENTRAL o PERSONAL (del dueño del proyecto); reusa el existente si el
-     * origen ya es PROYECTO del mismo proyecto o si la base destino ya tiene el
-     * mismo insumo.
-     *
-     * @param insumoPublicId identidad externa UUIDv7 del insumo fuente (ya validada por owner)
-     * @param proyectoId     BIGINT interno del proyecto dueño del APU
-     * @param callerUsuarioId BIGINT interno del caller — usado para validar owner del insumo
-     * @return insumo PROYECTO usable para {@code apu_detalle.insumo_id}
-     */
-    @Transactional
-    public Insumo materializarOReusar(UUID insumoPublicId, Long proyectoId, Long callerUsuarioId) {
-        return materializarOReusarDesdeInterno(buscarVisible(insumoPublicId, callerUsuarioId).id, proyectoId);
-    }
-
     /** @param precioDeFila precio propio de la fila; {@code null} si usa el del insumo */
     public record Eleccion(Insumo insumo, BigDecimal precioDeFila) {}
 
     /**
-     * Como {@link #materializarOReusar(UUID, Long, Long)}, pero no cambia el precio en silencio:
-     * si el proyecto ya tiene el mismo insumo con otro precio, exige decir cuál usar y, si no,
-     * responde 409 {@code insumo-precio-distinto} con los dos precios. Si lo que tiene con ese código
-     * es otro insumo, no hay nada que elegir: se copia el elegido, con su precio y un código derivado.
+     * El insumo del proyecto que debe usar la fila, sin cambiar el precio en silencio: si el proyecto ya tiene
+     * el mismo insumo con otro precio, exige decir cuál usar y, si no, responde 409
+     * {@code insumo-precio-distinto} con los dos precios. Si lo que tiene con ese código es otro insumo, no hay
+     * nada que elegir: se copia el elegido, con su precio y un código derivado.
      */
     @Transactional
     public Eleccion elegir(UUID insumoPublicId, Long proyectoId, Long callerUsuarioId, UsarPrecio usarPrecio) {
         Insumo origen = buscarVisible(insumoPublicId, callerUsuarioId);
-        Insumo usado = materializarOReusarDesdeInterno(origen.id, proyectoId);
+        Insumo usado = materializarOReusar(origen.id, proyectoId);
         if (origen.precioUnitario.compareTo(usado.precioUnitario) == 0 || usarPrecio == UsarPrecio.PROYECTO) {
             return new Eleccion(usado, null);
         }
@@ -119,17 +100,9 @@ public class ResolverInsumoProyectoService {
                 .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado"));
     }
 
-    /**
-     * Variante interna — recibe el BIGINT del insumo fuente (usado por paths
-     * legacy y por los seeds de los recursos que ya validaron owner en la
-     * capa superior).
-     */
+    /** El insumo del proyecto que corresponde al elegido: él mismo, el que ya tenía igual o una copia nueva. */
     @Transactional
-    public Insumo materializarOReusar(Long insumoId, Long proyectoId) {
-        return materializarOReusarDesdeInterno(insumoId, proyectoId);
-    }
-
-    private Insumo materializarOReusarDesdeInterno(Long insumoId, Long proyectoId) {
+    Insumo materializarOReusar(Long insumoId, Long proyectoId) {
         Insumo origen = insumoRepository.findById(insumoId);
         if (origen == null) {
             throw ProblemaException.noEncontrado("Insumo no encontrado");
