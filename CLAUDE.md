@@ -223,6 +223,8 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
 - **REST base path**: `/api/v1` via `@ApplicationPath` on
   `common/RestApplication.java`. Never hardcode `/api/v1` in per-resource
   `@Path`.
+- **Compresión**: el JSON sale comprimido (`quarkus.http.*compress*`, fijo al compilar). Un método que
+  devuelva un token, un ticket o una clave lleva `@Uncompressed` ([`plans/056`](plans/056-compresion-y-borrado-restaurado.md)).
 - **Role checks**: `@RolesAllowed({"USUARIO","SUPER_ADMIN"})` on the
   resource class or method. `@PermitAll` explicitly on public endpoints.
 - **Panache entities**: `PanacheEntityBase` + explicit `@Id

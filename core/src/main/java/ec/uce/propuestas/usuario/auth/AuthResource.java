@@ -1,6 +1,7 @@
 package ec.uce.propuestas.usuario.auth;
 
 import ec.uce.propuestas.usuario.auth.dto.*;
+import io.quarkus.vertx.http.Uncompressed;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import jakarta.ws.rs.core.Response;
 import java.time.Duration;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+/** Nada de aquí se comprime: comprimir una respuesta con tokens ayuda a adivinarlos (BREACH, plan 056). */
 @Path("/auth")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
@@ -26,6 +28,7 @@ public class AuthResource {
 
     // POST /auth/registro
     @POST
+    @Uncompressed
     @Path("/registro")
     @PermitAll
     public Response registro(@Valid RegistroRequest r) {
@@ -34,6 +37,7 @@ public class AuthResource {
 
     // POST /auth/verificar-email
     @POST
+    @Uncompressed
     @Path("/verificar-email")
     @PermitAll
     public Response verificarEmail(@Valid VerificarEmailRequest r) {
@@ -43,6 +47,7 @@ public class AuthResource {
 
     // POST /auth/reenviar-verificacion
     @POST
+    @Uncompressed
     @Path("/reenviar-verificacion")
     @PermitAll
     public Response reenviarVerificacion(@Valid ReenviarVerificacionRequest r) {
@@ -52,6 +57,7 @@ public class AuthResource {
 
     // POST /auth/login
     @POST
+    @Uncompressed
     @Path("/login")
     @PermitAll
     public Response login(@Valid LoginRequest r) {
@@ -60,6 +66,7 @@ public class AuthResource {
 
     // POST /auth/refresh
     @POST
+    @Uncompressed
     @Path("/refresh")
     @PermitAll
     public Response refresh(@Valid RefreshRequest r) {
@@ -69,6 +76,7 @@ public class AuthResource {
     // POST /auth/logout — la credencial es el propio refresh token: debe poder
     // revocarse aunque el access token haya caducado.
     @POST
+    @Uncompressed
     @Path("/logout")
     @PermitAll
     public Response logout(@Valid RefreshRequest r) {
@@ -78,6 +86,7 @@ public class AuthResource {
 
     // POST /auth/recuperar
     @POST
+    @Uncompressed
     @Path("/recuperar")
     @PermitAll
     public Response recuperar(@Valid RecuperarPasswordRequest r) {
@@ -87,6 +96,7 @@ public class AuthResource {
 
     // POST /auth/restablecer
     @POST
+    @Uncompressed
     @Path("/restablecer")
     @PermitAll
     public Response restablecer(@Valid RestablecerPasswordRequest r) {
@@ -96,6 +106,7 @@ public class AuthResource {
 
     // POST /auth/aceptar-invitacion
     @POST
+    @Uncompressed
     @Path("/aceptar-invitacion")
     @PermitAll
     public Response aceptarInvitacion(@Valid AceptarInvitacionRequest r) {

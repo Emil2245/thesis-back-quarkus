@@ -15,6 +15,7 @@ import ec.uce.propuestas.documentos.contract.ExportUploadV1;
 import ec.uce.propuestas.documentos.contract.StoredObjectV1;
 import ec.uce.propuestas.usuario.UsuarioRepository;
 import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.vertx.http.Uncompressed;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -56,6 +57,7 @@ public class CronogramaExportPostResource {
     DownloadTicketService tickets;
 
     @POST
+    @Uncompressed
     @io.smallrye.common.annotation.Blocking
     public Response export(
             @PathParam("presupuestoId") String rawId, @HeaderParam("Idempotency-Key") String rawKey, byte[] body) {

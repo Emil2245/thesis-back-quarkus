@@ -22,6 +22,11 @@ quarkus:
       origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
       methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
       headers: accept,authorization,content-type,idempotency-key
+    # Solo JSON, y nunca lo marcado @Uncompressed (tokens y descargas). El nivel 1 ahorra casi lo mismo que el 6 con
+    # un tercio de CPU (plan 056). Queda fijo al compilar: una variable de entorno no lo cambia.
+    enable-compression: true
+    compress-media-types: application/json
+    compression-level: 1
 
   datasource:
     db-kind: postgresql
