@@ -5,6 +5,7 @@ import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.apu.service.ApuCrudService;
 import ec.uce.propuestas.common.ErrorPayload;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
@@ -40,6 +41,9 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PlantillaLoteService {
+
+    private static final String FALLIDA = "plantilla-lote-fallida";
+
     @Inject
     PresupuestoRepository presupuestoRepository;
 
@@ -138,13 +142,7 @@ public class PlantillaLoteService {
             advertencias.add(propias);
             insumos = disponibles;
         }
-        altaEnBloque.guardar(presupuesto.id, insumos, nuevos);
-
-        Map<String, Apu> creados =
-                apuRepository.find("presupuestoId = ?1 and codigo in ?2", presupuesto.id, codigos).stream()
-                        .collect(Collectors.toMap(a -> a.codigo, Function.identity()));
-        List<Apu> apus = codigos.stream().map(creados::get).toList();
-        rubroService.crearRubrosAppendOnlySinRecalculo(destino, apus);
+        List<Apu> apus = guardarYCalcular(presupuesto.id, destino, insumos, nuevos, plantillas);
         List<PlantillaLoteResponse.Resultado> resultados = new ArrayList<>();
         for (int i = 0; i < apus.size(); i++) {
             Apu apu = apus.get(i);
@@ -153,10 +151,41 @@ public class PlantillaLoteService {
             resultados.add(new PlantillaLoteResponse.Resultado(
                     plantilla.publicId, plantilla.nombre, apu.publicId, apu.codigo, List.copyOf(advertencias.get(i))));
         }
-        // El recálculo de la versión no toca los costos de cada APU.
-        apuCalculoService.recalcularTodos(apus);
         recalculoService.recalcular(new Alcance.Version(presupuesto.id));
         return new PlantillaLoteResponse(rubroService.cargarArbol(presupuesto.id), resultados);
+    }
+
+    /**
+     * Los APU del lote con su rubro y sus costos, que el recálculo de la versión no toca. Se guardan juntos: si
+     * uno no cabe en la base, la posición solo se sabe cuando lo que se pasa es su costo.
+     */
+    private List<Apu> guardarYCalcular(
+            Long presupuestoId,
+            Capitulo destino,
+            InsumosDelProyecto insumos,
+            List<ApuDePlantilla> nuevos,
+            List<PlantillaApu> plantillas) {
+        List<String> codigos = nuevos.stream().map(ApuDePlantilla::codigo).toList();
+        try {
+            altaEnBloque.guardar(presupuestoId, insumos, nuevos);
+            Map<String, Apu> creados =
+                    apuRepository.find("presupuestoId = ?1 and codigo in ?2", presupuestoId, codigos).stream()
+                            .collect(Collectors.toMap(a -> a.codigo, Function.identity()));
+            List<Apu> apus = codigos.stream().map(creados::get).toList();
+            rubroService.crearRubrosAppendOnlySinRecalculo(destino, apus);
+            apuCalculoService.recalcularTodos(apus);
+            for (int i = 0; i < apus.size(); i++) {
+                if (apus.get(i).costoTotal.compareTo(LimitesNumericos.IMPORTE_LIMITE) >= 0) {
+                    throw fallo(i, plantillas.get(i).publicId);
+                }
+            }
+            apuRepository.flush();
+            return apus;
+        } catch (ProblemaException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ProblemaException(400, FALLIDA, "No se pudieron agregar las plantillas seleccionadas.");
+        }
     }
 
     /** Un fallo dice en qué plantilla de la lista ocurrió. */
@@ -166,18 +195,21 @@ public class PlantillaLoteService {
         } catch (ProblemaException e) {
             throw fallo(indice, plantillaId, e);
         } catch (RuntimeException e) {
-            throw ProblemaException.conDetalles(
-                    400,
-                    "plantilla-lote-fallida",
-                    "No se pudo agregar la plantilla seleccionada en la posición " + (indice + 1) + ".",
-                    Map.of("indice", indice, "plantillaId", plantillaId.toString()));
+            throw fallo(indice, plantillaId);
         }
     }
 
-    private ProblemaException fallo(int indice, UUID plantillaId, ProblemaException causa) {
+    private static ProblemaException fallo(int indice, UUID plantillaId) {
+        return fallo(indice, plantillaId, 400, FALLIDA);
+    }
+
+    private static ProblemaException fallo(int indice, UUID plantillaId, ProblemaException causa) {
         Object entity = causa.getResponse().getEntity();
-        String codigo = entity instanceof ErrorPayload p ? p.codigo() : "plantilla-lote-fallida";
-        int status = causa.getResponse().getStatus();
+        String codigo = entity instanceof ErrorPayload p ? p.codigo() : FALLIDA;
+        return fallo(indice, plantillaId, causa.getResponse().getStatus(), codigo);
+    }
+
+    private static ProblemaException fallo(int indice, UUID plantillaId, int status, String codigo) {
         return ProblemaException.conDetalles(
                 status,
                 codigo,

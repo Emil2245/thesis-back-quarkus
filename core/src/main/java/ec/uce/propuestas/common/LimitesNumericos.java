@@ -1,5 +1,7 @@
 package ec.uce.propuestas.common;
 
+import java.math.BigDecimal;
+
 /** Mayores valores que caben en las columnas {@code NUMERIC}; por encima se responde 400. */
 public final class LimitesNumericos {
 
@@ -12,7 +14,9 @@ public final class LimitesNumericos {
     public static final String MENSAJE_CANTIDAD = "La cantidad no puede superar 999999.999999";
     public static final String MENSAJE_RENDIMIENTO = "El rendimiento no puede superar 9999.999999";
 
-    /** {@code NUMERIC(14,6)}: importes calculados. */
+    /** {@code NUMERIC(14,6)}: importes calculados. Este ya no cabe. */
+    public static final BigDecimal IMPORTE_LIMITE = new BigDecimal("100000000");
+
     public static final String MENSAJE_IMPORTE =
             "El resultado supera el máximo que admite el sistema (99999999.99). Revise las cantidades y los precios";
 
