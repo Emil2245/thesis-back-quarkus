@@ -148,6 +148,47 @@ class InsumoDePlantillaIT {
                 insumosDe(destino.proyectoId));
     }
 
+    @Test
+    void no_se_usa_la_base_personal_de_otro_usuario() throws Exception {
+        String plantilla =
+                plantillaDeApu(apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85")));
+        ObraApi vecino = ObraApi.nueva(mailbox, "p055-vecino@ex.com");
+        personal(vecino, false, "EQUIPO", "Martillo neumático", "h", "5.10");
+
+        quedaPendiente(plantilla);
+
+        // La propia sí vale: lo que cambia es el dueño.
+        personal(origen, false, "EQUIPO", "Martillo neumático", "h", "6.20");
+        ObraApi destino = ObraApi.conToken(origen.token);
+        for (Map<String, Object> fila : filas(cargarApu(destino, plantilla).statusCode(201), "EQUIPO")) {
+            assertCosto("6.20", fila);
+        }
+    }
+
+    @Test
+    void no_se_usan_las_bases_archivadas() throws Exception {
+        String plantilla =
+                plantillaDeApu(apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85")));
+        base("CENTRAL", null, true, "EQUIPO", "Martillo neumático", "h", "5.10");
+        personal(origen, true, "EQUIPO", "Martillo neumático", "h", "6.20");
+
+        quedaPendiente(plantilla);
+    }
+
+    @Test
+    void las_bases_centrales_van_antes_que_las_personales() throws Exception {
+        String plantilla =
+                plantillaDeApu(apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85")));
+        // La personal es la más antigua: solo el tipo de base la pone detrás.
+        personal(origen, false, "EQUIPO", "Martillo neumático", "h", "6.20");
+        central("EQUIPO", "Martillo neumático", "h", "5.10");
+        ObraApi destino = ObraApi.conToken(origen.token);
+
+        for (Map<String, Object> fila : filas(cargarApu(destino, plantilla).statusCode(201), "EQUIPO")) {
+            assertCosto("5.10", fila);
+        }
+    }
+
     /** El usuario renombró su insumo: la plantilla trae el de antes, que sale del catálogo a otro precio. */
     @Test
     void si_el_proyecto_renombro_el_insumo_se_avisa_cual_se_uso() throws Exception {
@@ -468,13 +509,47 @@ class InsumoDePlantillaIT {
         assertEquals(0, new BigDecimal(esperado).compareTo(new BigDecimal(real)), real);
     }
 
+    /** Sus dos filas quedan sin insumo y a 0, y al proyecto no entra nada. */
+    private void quedaPendiente(String plantilla) throws Exception {
+        ObraApi destino = ObraApi.conToken(origen.token);
+        ValidatableResponse creado =
+                cargarApu(destino, plantilla).statusCode(200).body("advertencias.motivo", contains(NO_EXISTE));
+        List<Map<String, Object>> filas = filas(creado, "EQUIPO");
+        assertEquals(2, filas.size());
+        for (Map<String, Object> fila : filas) {
+            assertEquals(null, fila.get("insumoId"));
+            assertCero(fila.get("costo"));
+        }
+        assertEquals(List.of(), insumosDe(destino.proyectoId));
+    }
+
     private void central(String tipo, String descripcion, String unidad, String precio) throws Exception {
+        base("CENTRAL", null, false, tipo, descripcion, unidad, precio);
+    }
+
+    private void personal(
+            ObraApi dueno, boolean archivada, String tipo, String descripcion, String unidad, String precio)
+            throws Exception {
+        base("PERSONAL", dueno.proyectoId, archivada, tipo, descripcion, unidad, precio);
+    }
+
+    /** Una base con un solo insumo. Si es PERSONAL, del dueño de ese proyecto. */
+    private void base(
+            String tipoBase,
+            String proyecto,
+            boolean archivada,
+            String tipo,
+            String descripcion,
+            String unidad,
+            String precio)
+            throws Exception {
         leer("""
-                WITH b AS (INSERT INTO base_insumos (nombre, tipo, archivada)
-                           VALUES ('Central de prueba', 'CENTRAL', FALSE) RETURNING id)
+                WITH b AS (INSERT INTO base_insumos (nombre, tipo, usuario_id, archivada)
+                           VALUES ('Base de prueba', ?, (SELECT usuario_id FROM proyecto WHERE public_id = ?::uuid),
+                                   ?::boolean) RETURNING id)
                 INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario)
                 SELECT id, ?, ?, ?, ?, ?::numeric FROM b RETURNING codigo
-                """, codigo, tipo, descripcion, unidad, precio);
+                """, tipoBase, proyecto, "" + archivada, codigo, tipo, descripcion, unidad, precio);
     }
 
     /** Como las guardaba el sistema antes del plan 053: solo el código, y sin declarar herramienta menor. */
