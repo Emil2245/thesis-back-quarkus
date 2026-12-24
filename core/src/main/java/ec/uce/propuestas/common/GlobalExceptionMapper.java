@@ -39,9 +39,17 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
                     .build();
         }
 
-        if (excedeColumnaNumerica(t)) {
+        // Un importe calculado no cabe en su columna. La transacción ya se revirtió.
+        if (tieneSqlState(t, "22003")) {
             return Response.status(400)
                     .entity(new ErrorPayload("validacion", LimitesNumericos.MENSAJE_IMPORTE))
+                    .build();
+        }
+
+        // PostgreSQL no guarda el carácter nulo en un texto.
+        if (tieneSqlState(t, "22021")) {
+            return Response.status(400)
+                    .entity(new ErrorPayload("validacion", "El texto tiene un carácter no permitido"))
                     .build();
         }
 
@@ -52,10 +60,9 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
                 .build();
     }
 
-    /** SQLSTATE 22003: un importe calculado no cabe en su columna. La transacción ya se revirtió. */
-    private static boolean excedeColumnaNumerica(Throwable t) {
+    private static boolean tieneSqlState(Throwable t, String estado) {
         for (Throwable causa = t; causa != null; causa = causa.getCause()) {
-            if (causa instanceof SQLException sql && "22003".equals(sql.getSQLState())) return true;
+            if (causa instanceof SQLException sql && estado.equals(sql.getSQLState())) return true;
         }
         return false;
     }

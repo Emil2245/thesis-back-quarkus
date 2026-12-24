@@ -136,6 +136,7 @@ class ProyectoEjemploResourceIT {
         copiar(ana, "   ").statusCode(201).body("nombreProyecto", equalTo(nombre));
         pedirCopia(admin, null, lico.proyecto()).then().statusCode(201).body("nombreProyecto", equalTo(nombre));
         copiar(john, "x".repeat(201)).statusCode(400);
+        copiar(john, "Mi\u0000obra").statusCode(400).body("codigo", equalTo("validacion"));
         pedirCopia(john, null, "no-es-uuid").then().statusCode(400);
         ObraApi.req(john).post(copias(lico.proyecto())).then().statusCode(400); // el cuerpo va siempre, aunque sea {}
     }
