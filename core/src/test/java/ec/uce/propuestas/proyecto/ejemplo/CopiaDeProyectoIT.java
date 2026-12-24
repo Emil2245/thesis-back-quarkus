@@ -137,15 +137,16 @@ class CopiaDeProyectoIT {
 
     /** Un insumo de la base personal del administrador no debe quedar enlazado desde el proyecto de otro. */
     @Test
-    void un_insumo_que_no_es_del_proyecto_se_vuelve_propio_con_su_precio() {
+    void un_insumo_que_no_es_del_proyecto_se_vuelve_propio_con_su_precio_y_su_fecha() {
         Version origen = base.version(ProyectosSembrados.LICO, 1);
         base.ejecutar("INSERT INTO base_insumos (nombre, tipo, usuario_id) VALUES ('Mis precios', 'PERSONAL', "
                 + origen.usuarioId() + ")");
         String codigo = base.leer("SELECT i.codigo FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
                         + "WHERE b.proyecto_id = " + origen.proyectoId() + " AND i.tipo = 'MATERIAL' ORDER BY i.id")
                 .getFirst();
-        base.ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
-                + "SELECT max(id), '" + codigo + "', 'MATERIAL', 'Otro material', 'kg', 7.654321 FROM base_insumos");
+        base.ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario, "
+                + "updated_at) SELECT max(id), '" + codigo + "', 'MATERIAL', 'Otro material', 'kg', 7.654321, "
+                + "'2025-03-04 12:00Z' FROM base_insumos");
         base.ejecutar("UPDATE apu_detalle SET insumo_id = (SELECT max(id) FROM insumo) WHERE id IN "
                 + "(SELECT d.id FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a ON a.id = s.apu_id "
                 + "WHERE a.presupuesto_id = " + origen.id() + " AND s.tipo = 'MATERIAL' ORDER BY d.id LIMIT 2)");
@@ -153,13 +154,13 @@ class CopiaDeProyectoIT {
         long copia = copiar(origen, null);
 
         assertEquals(
-                List.of("true|" + codigo + " (2)|7.654321|2"),
+                List.of("true|" + codigo + " (2)|7.654321|2025-03-04|2"),
                 base.leer("SELECT concat_ws('|', (b.proyecto_id = " + copia + ")::text, i.codigo, i.precio_unitario, "
-                        + "count(*)) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id "
+                        + "i.updated_at::date, count(*)) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id "
                         + "JOIN apu a ON a.id = s.apu_id JOIN presupuesto p ON p.id = a.presupuesto_id "
                         + "JOIN insumo i ON i.id = d.insumo_id JOIN base_insumos b ON b.id = i.base_id "
                         + "WHERE p.proyecto_id = " + copia + " AND i.descripcion = 'Otro material' "
-                        + "GROUP BY b.proyecto_id, i.codigo, i.precio_unitario"));
+                        + "GROUP BY b.proyecto_id, i.codigo, i.precio_unitario, i.updated_at"));
         assertFalse(base.contenidoDeProyecto(copia).stream().anyMatch(f -> f.contains("de su base: f")));
     }
 

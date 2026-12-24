@@ -1,7 +1,6 @@
 package ec.uce.propuestas.proyecto.ejemplo;
 
 import ec.uce.propuestas.common.TablaCopiada;
-import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.BaseInsumosService;
 import ec.uce.propuestas.insumo.service.CodigoDerivado;
@@ -94,13 +93,7 @@ class CopiaDeProyecto {
                             "'" + BaseInsumosService.NOMBRE_BASE_PROYECTO + "' || cast(:nuevo as text)"),
                     Set.of("id", "public_id", "usuario_id", "created_at", "updated_at"),
                     "base_insumos o where o.id = " + BASE_DEL_ORIGINAL),
-            // updated_at dice cuándo se revisó el precio, y copiarlo no lo revisa.
-            new TablaCopiada(
-                    "insumo",
-                    List.of("codigo", "tipo", "descripcion", "unidad", "precio_unitario", "updated_at"),
-                    Map.of("base_id", "bn.id"),
-                    Set.of("id", "public_id", "created_at"),
-                    "insumo o join base_insumos bn on bn.proyecto_id = :nuevo where o.base_id = " + BASE_DEL_ORIGINAL),
+            insumos("o.base_id = " + BASE_DEL_ORIGINAL),
             // El origen de cada versión se pone después, con ORIGENES.
             new TablaCopiada(
                     "presupuesto",
@@ -115,6 +108,9 @@ class CopiaDeProyecto {
                     Set.of(),
                     "recalculo_pendiente o where o.proyecto_id = :origen"));
 
+    private static final String INSUMO_AJENO =
+            insumos("o.id = :ajeno").asignando("codigo", ":codigo").sql() + " returning id";
+
     private static final String ORIGENES = "update presupuesto n set origen_id = pn.id "
             + "from presupuesto o join presupuesto po on po.id = o.origen_id "
             + "join presupuesto pn on pn.proyecto_id = :nuevo and pn.version = po.version "
@@ -127,6 +123,16 @@ class CopiaDeProyecto {
     /** Filas de APU del proyecto. */
     private static final String FILAS = "apu_detalle d join apu_seccion s on s.id = d.seccion_id "
             + "join apu a on a.id = s.apu_id join presupuesto p on p.id = a.presupuesto_id and p.proyecto_id = :nuevo";
+
+    /** updated_at dice cuándo se revisó el precio, y copiarlo no lo revisa. */
+    private static TablaCopiada insumos(String cuales) {
+        return new TablaCopiada(
+                "insumo",
+                List.of("codigo", "tipo", "descripcion", "unidad", "precio_unitario", "updated_at"),
+                Map.of("base_id", "bn.id"),
+                Set.of("id", "public_id", "created_at"),
+                "insumo o join base_insumos bn on bn.proyecto_id = :nuevo where " + cuales);
+    }
 
     @Inject
     ProyectoRepository proyectoRepository;
@@ -165,32 +171,28 @@ class CopiaDeProyecto {
 
     /**
      * Un proyecto antiguo puede usar insumos de la base personal de su dueño. En la copia se vuelven insumos
-     * propios, con el mismo precio, para que nadie más la pueda cambiar.
+     * propios, con el mismo precio y su fecha, para que nadie más la pueda cambiar.
      */
     private void traerInsumosAjenos(Session em, Long nuevo) {
-        List<Long> ajenos = em.createNativeQuery(
-                        "select distinct i.id from " + FILAS + " join insumo i on i.id = d.insumo_id "
+        List<Object[]> ajenos = em.createNativeQuery(
+                        "select distinct i.id, i.codigo from " + FILAS + " join insumo i on i.id = d.insumo_id "
                                 + "join base_insumos b on b.id = i.base_id "
                                 + "where b.proyecto_id is distinct from :nuevo order by i.id",
-                        Long.class)
+                        Object[].class)
                 .setParameter("nuevo", nuevo)
                 .getResultList();
         if (ajenos.isEmpty()) return;
         Long base = baseInsumosService.asegurarBaseProyecto(nuevo).id;
-        for (Long ajeno : ajenos) {
-            Insumo original = insumoRepository.findById(ajeno);
-            Insumo copia = new Insumo();
-            copia.baseId = base;
-            copia.codigo = codigoLibre(base, original.codigo);
-            copia.tipo = original.tipo;
-            copia.descripcion = original.descripcion;
-            copia.unidad = original.unidad;
-            copia.precioUnitario = original.precioUnitario;
-            insumoRepository.persistAndFlush(copia);
+        for (Object[] ajeno : ajenos) {
+            Long copia = em.createNativeQuery(INSUMO_AJENO, Long.class)
+                    .setParameter("nuevo", nuevo)
+                    .setParameter("ajeno", ajeno[0])
+                    .setParameter("codigo", codigoLibre(base, (String) ajeno[1]))
+                    .getSingleResult();
             em.createNativeQuery("update apu_detalle set insumo_id = :copia where insumo_id = :ajeno and id in "
                             + "(select d.id from " + FILAS + ")")
-                    .setParameter("copia", copia.id)
-                    .setParameter("ajeno", ajeno)
+                    .setParameter("copia", copia)
+                    .setParameter("ajeno", ajeno[0])
                     .setParameter("nuevo", nuevo)
                     .executeUpdate();
         }
