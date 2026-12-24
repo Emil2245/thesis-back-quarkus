@@ -28,6 +28,13 @@ scripts/cargar-ejemplos.sh <correo del administrador> <psql con su conexión…>
 - La cuenta viaja en el parámetro de sesión `ejemplos.cuenta`; cada semilla es un solo bloque `DO`, así que las
   pruebas ejecutan el mismo archivo por JDBC.
 - El Tulcán que V004 da a john se queda como está. No está marcado.
+- `semillas/99-comprobar.sql` va al final y dice cuántos se pueden copiar. Uno que su dueño desmarcó solo se avisa.
+  Si está en una cuenta que ya no es SUPER_ADMIN activa, o si otro proyecto sin marcar ocupa su código, falla (sale
+  con 3) y no carga nada.
+
+**Base de desarrollo con las V035 y V036 antiguas.** Flyway la rechaza porque la suma no coincide. Se arregla con
+`DELETE FROM flyway_schema_history WHERE version IN ('035', '036')` y migrando otra vez. Quedan los dos proyectos
+viejos de john, sin marcar.
 
 **Regenerarlos.** Hace falta si cambian el motor, una tabla copiada o la huella del presupuesto; lo avisa
 `ProyectosUpecSeedIT`. Con una base donde estén cargados y ya recalculados:
@@ -71,6 +78,7 @@ renumera, así que los importes son los del original.
 | Fechas de creación | son las de la copia; la de cada precio sí pasa, porque copiarlo no lo revisa |
 
 - El logo se copia: va dentro de la fila `proyecto`.
+- Las notas de cada versión también viajan en la copia: quien marca un ejemplo debe revisarlas antes.
 - Si el original usa un insumo que no es de su base (queda alguno de antes), en la copia se vuelve propio, con su
   precio.
 - El original se bloquea compartido, primero el proyecto y luego sus versiones por id (plan 053): dos copias van a

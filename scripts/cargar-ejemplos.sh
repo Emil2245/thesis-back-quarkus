@@ -10,10 +10,12 @@
 #
 # Con docker y kubectl hace falta -i: las semillas viajan por la entrada estándar. La clave, si se pide, va en
 # PGPASSWORD o ~/.pgpass, nunca como argumento. Todo ocurre en una transacción: si algo falla no queda nada.
+#
+# Al final dice cuántos ejemplos se pueden copiar. Si uno no se vería, explica por qué y sale con 3.
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,12p' "$0" >&2
+  sed -n '2,14p' "$0" >&2
   exit 2
 fi
 correo=$1
@@ -31,5 +33,5 @@ semillas=("$(dirname "$0")"/../semillas/*.sql)
   echo "BEGIN; SET LOCAL client_min_messages = notice; SET LOCAL ejemplos.cuenta = '$correo';"
   cat "${semillas[@]}"
   echo "COMMIT;"
-  echo '\echo Ejemplos listos.'
+  echo '\echo Carga terminada.'
 } | "$@" -qX -v ON_ERROR_STOP=1

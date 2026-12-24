@@ -112,6 +112,27 @@ public final class ProyectosSembrados {
         }
     }
 
+    /** Todo {@code semillas/} en una transacción, como el script. Devuelve los avisos. */
+    public List<String> cargarEjemplos(String correo) {
+        StringBuilder sql = new StringBuilder("SET ejemplos.cuenta = '" + correo + "';\n");
+        try (var archivos = Files.list(Path.of("semillas"));
+                Connection c = ds.getConnection();
+                Statement st = c.createStatement()) {
+            for (Path p :
+                    archivos.filter(p -> p.toString().endsWith(".sql")).sorted().toList()) {
+                sql.append(Files.readString(p));
+            }
+            st.execute(sql.toString());
+            List<String> avisos = new ArrayList<>();
+            for (var w = st.getWarnings(); w != null; w = w.getNextWarning()) avisos.add(w.getMessage());
+            return avisos;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
     public record Version(long proyectoId, UUID proyecto, long id, UUID publicId, long usuarioId) {}
 
     public Version version(String codigo, int version) {
