@@ -28,6 +28,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`054-velocidad-con-proyectos-grandes.md`](054-velocidad-con-proyectos-grandes.md) | **HECHO en rama local** (2026-12-23): con 818 APU, el desglose, las ediciones, el recálculo y la copia de versión pasan de hasta 29 s a menos de 0,6 s, con las mismas cifras. Reglas para no volver a consultar APU por APU. |
 | [`055-proyectos-de-ejemplo.md`](055-proyectos-de-ejemplo.md) | **HECHO en rama local** (2026-12-23): proyectos de un administrador que cualquier usuario puede copiar; sus datos salen de Flyway a `semillas/`. Aplicar una plantilla de 818 APU baja de más de 17 s a unos 3 s y la lista de plantillas ya no envía su contenido. |
 | [`056-compresion-y-borrado-restaurado.md`](056-compresion-y-borrado-restaurado.md) | **HECHO en rama local** (2026-12-23): en una base restaurada con `pg_dump` no se podía borrar una versión con rubros, porque las cascadas siguen el orden en que se crearon las claves. Además, el JSON de la API viaja comprimido, salvo tokens y descargas: con 818 APU, las vistas del cronograma pasan de 1 631 a 257 KB. |
+| [`057-retiro-de-proyectos-sembrados.md`](057-retiro-de-proyectos-sembrados.md) | **HECHO en rama local** (2026-12-24): V036 quita los dos proyectos de prueba de V004 que no se podían usar, solo si nadie los tocó. Las colecciones de Bruno `08` y `09` crean su propio proyecto. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -53,7 +54,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **057**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **058**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

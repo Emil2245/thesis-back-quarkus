@@ -254,8 +254,9 @@ class RepresentativeSeedsIT {
     }
 
     private void assertProjectsAndTitles() throws Exception {
-        assertEquals(Set.of("BORRADOR", "EN_PROCESO", "FINALIZADO"), querySet("SELECT estado FROM proyecto"));
-        assertEquals(3, queryLong("SELECT count(*) FROM proyecto WHERE titulo_et_1 = 'ESPECIFICACIONES TÉCNICAS'"));
+        // V036 retiró los otros dos proyectos de V004.
+        assertEquals(Set.of("FINALIZADO"), querySet("SELECT estado FROM proyecto"));
+        assertEquals(1, queryLong("SELECT count(*) FROM proyecto WHERE titulo_et_1 = 'ESPECIFICACIONES TÉCNICAS'"));
         assertEquals(
                 1,
                 queryLong(
@@ -296,9 +297,6 @@ class RepresentativeSeedsIT {
         assertTrue(queryLong(
                         "SELECT count(*) FROM apu a JOIN apu_seccion s ON s.apu_id = a.id GROUP BY a.id HAVING count(*) = 4 AND count(DISTINCT s.tipo) = 4")
                 >= 1);
-        assertTrue(queryLong(
-                        "SELECT count(*) FROM apu a JOIN apu_seccion s ON s.apu_id = a.id GROUP BY a.id HAVING count(*) = 1")
-                >= 1);
         assertTrue(queryLong("SELECT count(*) FROM insumo WHERE tipo = 'TRANSPORTE'") >= 1);
         assertEquals(
                 0,
@@ -318,8 +316,9 @@ class RepresentativeSeedsIT {
                 queryLong(
                         "SELECT count(*) FROM plantilla_apu WHERE public_id::text >= '0192f6c4-7c8a-7abc-8000-000000002010' AND public_id::text <= '0192f6c4-7c8a-7abc-8000-000000002020' AND snapshot_secciones::text ~ '(precio|costo|insumoId|apuId)'"));
         assertTrue(queryLong("SELECT count(*) FROM plantilla_proyecto") >= 1);
-        assertTrue(queryLong("SELECT count(*) FROM presupuesto_rubro") >= 1);
-        assertTrue(queryLong("SELECT count(*) FROM cronograma_actividad") >= 1);
+        // Tablas sin uso: su única fila era de un proyecto que V036 retiró.
+        assertEquals(0, queryLong("SELECT count(*) FROM presupuesto_rubro"));
+        assertEquals(0, queryLong("SELECT count(*) FROM cronograma_actividad"));
     }
 
     private Map<String, List<String>> publicIds() throws Exception {

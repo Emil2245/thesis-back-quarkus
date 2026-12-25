@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 /** Plan 021 — V021 rellena solo los mapas vacíos; no toca mapas parciales. */
 @QuarkusTest
 @TestProfile(NormalizeAdvanceMapsMigrationTest.AisladoProfile.class)
-class NormalizeAdvanceMapsMigrationTest {
+public class NormalizeAdvanceMapsMigrationTest {
     private static final String DESVIADAS = "SELECT count(*) FROM actividad a WHERE round(a.peso_ponderado, 4) <> "
             + "round(COALESCE((SELECT sum(value::numeric) FROM jsonb_each_text(a.avance_por_periodo)), 0), 4)";
 

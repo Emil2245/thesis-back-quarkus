@@ -29,7 +29,7 @@ class CentroMedicoTulcanSeedIT {
 
     @Test
     void v016_completes_provisional_source_gaps_without_changing_existing_data() throws Exception {
-        MigrationBaseline baseline = rebuildThroughV015ThenApplyLatest();
+        MigrationBaseline baseline = rebuildThroughV015ThenV035();
 
         assertEquals(298, queryLong("SELECT count(*) FROM apu a " + cmtApuScope()));
         assertEquals(
@@ -68,6 +68,12 @@ class CentroMedicoTulcanSeedIT {
                         + "AND pr.nombre_proyecto <> 'Cetro Médico Tulcán' "
                         + "AND NOT pp.ci_individual_habilitado"),
                 "no pre-existing non-CMT project with overrides may remain disabled");
+
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
         assertEquals(
                 298,
                 queryLong("SELECT count(*) FROM rubro r JOIN capitulo c ON c.id = r.capitulo_id "
@@ -151,7 +157,7 @@ class CentroMedicoTulcanSeedIT {
                 "non-HM details must reference the CMT project base");
     }
 
-    private MigrationBaseline rebuildThroughV015ThenApplyLatest() throws Exception {
+    private MigrationBaseline rebuildThroughV015ThenV035() throws Exception {
         Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
@@ -185,9 +191,11 @@ class CentroMedicoTulcanSeedIT {
                 + "JOIN apu a ON a.presupuesto_id = p.id "
                 + "WHERE a.porcentaje_indirecto IS NOT NULL "
                 + "AND pr.nombre_proyecto <> 'Cetro Médico Tulcán' ORDER BY pr.nombre_proyecto");
+        // V036 retira el único proyecto ajeno a CMT con CI por APU, que hace falta para revisar V017.
         Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
+                .target("35")
                 .load()
                 .migrate();
         return new MigrationBaseline(

@@ -5,6 +5,7 @@
 - **Source of truth:** `thesis-docs/plan/quality/04-poblamiento-bd.md`,
   `thesis-docs/plan/architecture/06-database-schema.md`,
   fixtures del motor en `core/src/test/resources/motor/fixtures/`.
+- **Retirados:** los escenarios A (Ana) y B (John) se borran en V036 si nadie los tocó ([`plans/057`](../plans/057-retiro-de-proyectos-sembrados.md)); queda solo el C, `CMT-2023`.
 - **Registro histórico:** las secciones «Context» a §7 conservan el plan y los conteos del
   2026-08-02, anteriores a las migraciones V005–V026 y a la separación en módulos
   (hoy `src/main/` es `core/src/main/`).

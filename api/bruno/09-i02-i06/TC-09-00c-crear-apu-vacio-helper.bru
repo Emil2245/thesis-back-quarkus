@@ -1,7 +1,7 @@
 meta {
   name: TC-09-00c — Crear APU helper desde plantilla SISTEMA (helper)
   type: http
-  seq: 3
+  seq: 5
 }
 
 post {
@@ -56,7 +56,7 @@ tests {
 
   test("MANO_OBRA con dos filas (MO-001, MO-002) resueltas", function() {
     // SISTEMA "Retiro de pisos..." persiste MO-001 + MO-002 en el snapshot;
-    // ambas existen en la base PROYECTO de Rehabilitación (seed V004).
+    // ambas están en la base PROYECTO porque TC-09-00b1 copió la CENTRAL.
     var seccionMo = res.body.secciones[1];
     expect(seccionMo.detalles.length).to.equal(2);
   });

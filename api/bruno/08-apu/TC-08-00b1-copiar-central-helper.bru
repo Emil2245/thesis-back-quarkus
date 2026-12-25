@@ -1,0 +1,36 @@
+meta {
+  name: TC-08-00b1 — Copiar la base CENTRAL al proyecto (helper)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/proyectos/{{proyectoId}}/insumos/copiar
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "fuenteTipo": "CENTRAL",
+    "baseId": "{{copiarBaseCentralId}}"
+  }
+}
+
+tests {
+  test("Status 200 OK", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("Insumos copiados", function() {
+    expect(res.body.copiados).to.be.at.least(1);
+  });
+}

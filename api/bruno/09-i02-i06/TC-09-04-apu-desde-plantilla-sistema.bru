@@ -1,7 +1,7 @@
 meta {
   name: TC-09-04 — APU desde plantilla SISTEMA happy-path (201 sin advertencias)
   type: http
-  seq: 10
+  seq: 12
 }
 
 post {
@@ -39,8 +39,8 @@ tests {
   });
 
   test("Sin advertencias — códigos resueltos en PROYECTO/CENTRAL", function() {
-    // La plantilla SISTEMA seed usa MO-001 / MO-002 que ya están en
-    // el seed V004 proyecto Rehabilitación (base PROYECTO). El
+    // La plantilla SISTEMA usa MO-001 / MO-002, que TC-09-00b1 ya
+    // copió a la base PROYECTO. El
     // ResolverInsumoProyectoService los reutiliza sin advertencias.
     expect(res.body.advertencias).to.satisfy(function(a) {
       return a === undefined || a === null
@@ -57,8 +57,8 @@ docs {
   Caso Plan 08 #3 (plantilla APU + fallback) — happy-path: la
   plantilla SISTEMA `0192f6c4-7c8a-7abc-8000-000000002001`
   ("Retiro de pisos de porcelanato/cerámica") carga insumos MO-001
-  y MO-002 que ya están en la base PROYECTO del proyecto seed
-  (Rehabilitación). El resolver reutiliza las filas existentes
+  y MO-002 que ya están en la base PROYECTO del proyecto de
+  TC-09-00b. El resolver reutiliza las filas existentes
   (D-07 dedup) y el endpoint devuelve 201 con `advertencias`
   ausente (forma estable por `@JsonInclude(NON_NULL)`). El código
   generado lleva sufijo aleatorio para evitar colisión con corridas

@@ -17,8 +17,8 @@ de los titulares sembrados por V004).
 | [`05-salud-checks`](05-salud-checks/) | I-01/I-02 | ops | legacy | smoke tests de `/q/health` |
 | [`06-proyecto`](06-proyecto/) | I-03 | `proyecto` | activa | Plan 009 + Plan 07 — flujo CRUD de proyectos |
 | [`07-insumo`](07-insumo/) | I-04 | `insumo` | activa | Plan 009 — CRUD + bases + CSV |
-| [`08-apu`](08-apu/) | I-05 | `apu` | activa | Plan 011 — CRUD + filas M/N/O/P + HM |
-| [`09-i02-i06`](09-i02-i06/) | I-06 + Plan 005 | `apu`/`insumo`/`plantilla`/`documento`/`presupuesto` | activa | Plan 08 + búsqueda FTS, lote de plantillas y owner-scope (41 requests; `TC-09-07c` DOCX por GET retirado en la etapa 05) |
+| [`08-apu`](08-apu/) | I-05 | `apu` | activa | Plan 011 — CRUD + filas M/N/O/P + HM; crea su propio proyecto (18 requests) |
+| [`09-i02-i06`](09-i02-i06/) | I-06 + Plan 005 | `apu`/`insumo`/`plantilla`/`documento`/`presupuesto` | activa | Plan 08 + búsqueda FTS, lote de plantillas y owner-scope (43 requests; `TC-09-07c` DOCX por GET retirado en la etapa 05) |
 | **`10-presupuesto`** | **I-07 + Plan 005** | **`presupuesto`** | **activa · 26/27 requests, 87/91 tests (2026-12-17); ver `TC-10-17` en «Limitaciones honestas»** | Esta carpeta: P-28/P-29/P-30/P-31/P-32 + APU manual completo |
 | [`11-cronograma`](11-cronograma/) | I-10 | `cronograma` | activa (Plan 031 — preflight P-37) | Esta carpeta: preflight + UUIDv7 + owner-to-404 (17 requests). Las descargas `TC-31-05/06/07` por GET de bytes se retiraron en la etapa 05; la descarga va por `POST …/exportaciones` + ticket y requiere Documentos + S3 |
 | [`12-admin`](12-admin/) | I-11 | panel Super-Admin | activa (Plan 040 — 16 requests) | Esta carpeta: P-38…P-42; ver la sección `12-admin/` más abajo. `TC-12-P42-01` exporta ET por `POST …/exportaciones` y requiere Documentos + S3 |

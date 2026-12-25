@@ -118,6 +118,8 @@ class AvanceSeedMigrationTest {
         Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
+                // V036 retira el proyecto UCE; su cronograma se comprueba antes.
+                .target("35")
                 .load()
                 .migrate();
         for (Long apu : apus) {
@@ -125,6 +127,11 @@ class AvanceSeedMigrationTest {
                     () -> recalculo.recalcular(new Alcance.Apu(apu)),
                     "linked APU recalculation must consolidate the actual legacy seed schedule");
         }
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
     }
 
     private static String seedFields(Statement s) throws Exception {

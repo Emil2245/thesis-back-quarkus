@@ -1,0 +1,32 @@
+meta {
+  name: TC-08-00b3 — Fijar el 18 % de indirectos del proyecto (helper)
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/proyectos/{{proyectoId}}/ci
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "porcentajeIndirecto": 0.18,
+    "ciIndividualHabilitado": false
+  }
+}
+
+tests {
+  test("Status 200 OK", function() {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -75,7 +75,7 @@ class TulcanRecalculoCompletoIT {
                 .load()
                 .migrate();
 
-        assertEquals(2, recalculoPendiente.procesar());
+        assertEquals(1, recalculoPendiente.procesar());
         assertEquals(0, recalculoPendiente.procesar(), "el recálculo se hace una sola vez");
         coincideConLoPublicado(1);
 
