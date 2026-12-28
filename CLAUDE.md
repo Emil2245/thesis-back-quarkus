@@ -52,7 +52,7 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
 ## Numeric precision — load-bearing for the thesis
 
 - `NUMERIC(14,6)` — monetary values (BigDecimal scale 6)
-- `NUMERIC(7,6)` — % de indirecto y de herramienta menor (0.127998 = 12.7998 %, V032);
+- `NUMERIC(7,6)` — % de indirecto y de herramienta menor (0.127998 = 12.7998 %);
   `PorcentajeConverter` los devuelve con 4 decimales si no necesitan más. `NUMERIC(5,4)`
   — los demás porcentajes (0.1800 = 18%)
 - `NUMERIC(12,6)` — quantities
@@ -65,8 +65,7 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
   costo directo, costo indirecto, precio unitario y renglón): nulo = sin redondear, o de
   2 a 5. `empates` decide un 5 exacto: `HALF_UP` (por defecto) o `HALF_EVEN`. Cada paso
   se redondea una vez y el siguiente usa el valor redondeado; lo demás sigue exacto y
-  solo baja a 6 decimales al guardar. Columnas `redondeo_*` de `parametros_proyecto`
-  (V032).
+  solo baja a 6 decimales al guardar. Columnas `redondeo_*` de `parametros_proyecto`.
 - **Regla por defecto** ([`plans/046`](plans/046-redondeo-oficial.md)): fila, herramienta
   menor, costo indirecto y precio a **2 decimales HALF_UP**; el resto sin redondear. Es la
   de Tulcán. Los perfiles con nombre están en `PerfilRedondeo`; el nombre se deduce y no
@@ -79,7 +78,7 @@ Two roles only: `USUARIO`, `SUPER_ADMIN`. No third role. No middleware roles.
   395 115.32 publicado. En `motor/` todo redondeo de un costo pasa por
   `ReglaRedondeo.redondear`; otro `.setScale(...)` solo vale para llevar a escala 6.
 - **% de herramienta menor:** el del proyecto, con override nullable por APU
-  (`apu.porcentaje_herramienta_menor`, V028).
+  (`apu.porcentaje_herramienta_menor`).
 - **Display config** se rige por la config global `app.display.precision`
   (default 2, env `DISPLAY_PRECISION`) y `app.display.precision-porcentaje`
   (default 4, env `DISPLAY_PRECISION_PORCENTAJE`); endpoint público
@@ -146,8 +145,8 @@ archivo para que cuadre.
 |---|---|---|
 | `recalculo` | 020, 053, 054 | Interfaz `recalcular(Alcance)` con `Alcance = Version \| Apu \| Insumo` (sealed). `Motor` se invoca **estáticamente, nunca por CDI**. `VersionSnapshotBuilder` queda en `recalculo/internal` (no es seam). Cada mutación de presupuesto cierra con `recalcular(new Alcance.Version(id))` tras `flush()`. Orden de los bloqueos: proyecto antes de leer, presupuestos por id y actividades ([`plans/053`](plans/053-edicion-simultanea-e-insumos-de-plantilla.md)). Lee en bloque y escribe solo lo que cambia: ninguna consulta dentro de un bucle de APU ([`plans/054`](plans/054-velocidad-con-proyectos-grandes.md)). |
 | `presupuesto` (`dto`, `resource`, `service`) | 021–025, 054 | `ProyectoService.crear` auto-crea `presupuesto(version=1, es_vigente=true)` en la misma transacción. Capítulos: numeración jerárquica en backend, renumeración atómica en dos pasadas (aparcar con prefijo `~<id>` + `flush()`, luego asignar) por `UNIQUE (presupuesto_id, item)`. Rubros: D-09, cantidad > 0; su `item` lo calcula solo `NumeracionRubros`, después de los subcapítulos directos ([`plans/049`](plans/049-numeracion-rubros-y-subcapitulos.md)). `totalGeneral` sale de `presupuesto.total` (incluye CI y rounding de frontera). Resumen P-30: `costoIndirecto` es línea propia y `Σ porComponente + costoIndirecto == totalGeneral`. Versionado: deep copy transaccional con UUIDv7 frescos, lock pesimista de la fila `proyecto`, índice único parcial `ux_presupuesto_vigente`; la vigente no se elimina (409 `version-vigente-protegida`). Al borrar una versión o un proyecto salen primero los capítulos: la cascada sola depende del orden en que se crearon las FK y falla en una base restaurada ([`plans/056`](plans/056-compresion-y-borrado-restaurado.md)). Validación P-32 sin entidad JPA `Actividad`/`Cronograma` (SQL nativo acotado). Una versión se copia por SQL en `CopiaDeVersion`: una columna nueva en una tabla copiada se declara ahí ([`plans/054`](plans/054-velocidad-con-proyectos-grandes.md)). |
-| `cronograma` | 026–031, 051 | Configuración, actividades/segmentos, vistas y curva S; todo recálculo escala desde el reparto de partida (V034) y solo `RepartoAvance` cambia el avance de una actividad; preflight P-37 antes de exportar. |
-| `usuario.auth` | 004 | `CuentasSembradas` reemplaza al arrancar las claves públicas de V004 (`SEED_*_PASSWORD`) o, en prod, desactiva la cuenta. Login y refresh de una cuenta inactiva → 403 `cuenta-desactivada`. |
+| `cronograma` | 026–031, 051 | Configuración, actividades/segmentos, vistas y curva S; todo recálculo escala desde el reparto de partida (`avance_partida`) y solo `RepartoAvance` cambia el avance de una actividad; preflight P-37 antes de exportar. |
+| `usuario.auth` | 004 | `CuentasSembradas` reemplaza las claves públicas de las cuentas de prueba (`SEED_*_PASSWORD`); en prod desactiva al SUPER_ADMIN que conserve la suya, al arrancar y al entrar (`plans/059`). Login y refresh de una cuenta inactiva → 403 `cuenta-desactivada`. |
 | `proyecto.ejemplo` | 055 | Un ejemplo es un proyecto marcado `disponible_para_copiar` cuyo dueño es un SUPER_ADMIN activo. `GET /proyectos-ejemplo` da solo una ficha y `POST /proyectos-ejemplo/{id}/copias` lo copia; cualquier otro caso es 404. **No** hay ruta para copiar un proyecto sin marcar, ni propio. `CopiaDeProyecto` copia por SQL y no recalcula: una columna o tabla nueva del proyecto se declara ahí ([`plans/055`](plans/055-proyectos-de-ejemplo.md)). |
 | `usuario.audit` | 033, 038, 039 | `LogActividadService.emitir` es `@Transactional(MANDATORY)`; el evento D-13 se emite **solo tras éxito** y dentro de la transacción de la operación; catálogo cerrado `EventoLogActividad`; sin PII, BIGINT ni secretos en `detalle`. `proyecto.duplicado` lo emite solo la copia de un ejemplo (plan 055); P-09 no existe. |
 | `usuario.admin`, `plantilla.admin`, `proyecto.admin`, bases centrales | 034–037 | Todo bajo `@RolesAllowed("SUPER_ADMIN")`. Invitación: token 72 h (`TokenService`) y contraseña temporal descartada tras hashear; borrar usuario con proyectos → 409 `usuario-con-proyectos-impedido`. `GET/PUT /proyectos/parametros-sistema` cambia solo proyectos nuevos (`parametros_proyecto` se materializa al crear). |
@@ -234,12 +233,16 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
   fails under `hibernate-orm.schema-management.strategy: validate`.
 - **Migrations**: `V{NNN}__{snake}.sql`. Never edit an applied migration;
   add a new one.
-  Llevan esquema, catálogos y correcciones de datos ya desplegados; nunca proyectos de ejemplo.
+  `V001` es el esquema y `V002` los datos mínimos de arranque. Una migración nunca crea cuentas,
+  proyectos, insumos ni plantillas: `MigracionesSinDatosIT` lo comprueba ([`plans/059`](plans/059-esquema-limpio-y-datos-aparte.md)).
+- **Datos aparte** ([`docs/04`](docs/04-SEED-ESCENARIOS.md)): las cuentas de prueba, con `scripts/cuentas-de-prueba.sh`;
+  la base central, las plantillas de APU y los ejemplos, con `scripts/cargar-ejemplos.sh`. En las pruebas,
+  `support/CuentasDePrueba` y `support/ProyectosSembrados`; no copies ese SQL en una clase.
 - **Proyectos de ejemplo**: Tulcán y dos de la UPEC, en `semillas/` (generadas por
   `scripts/genera_semilla_proyecto.py`). Las carga una vez `scripts/cargar-ejemplos.sh` en una cuenta
   SUPER_ADMIN; ni Flyway ni la imagen las llevan ([`plans/055`](plans/055-proyectos-de-ejemplo.md)). Guardan
   importes ya calculados: si cambia el motor, una tabla o la huella del presupuesto, `ProyectosUpecSeedIT` avisa y
-  se regeneran. El Tulcán de V004 y siguientes, de john, sigue aparte (`TulcanRecalculoCompletoIT`).
+  se regeneran.
 - **Secrets**: Core development keys are local under `core/.secrets/jwt/`; test
   fixtures are under `core/src/test/resources/jwt/`. Ignored legacy keys in
   `src/main/resources/META-INF/resources/` are not part of either module and
@@ -271,9 +274,8 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
 - **`PanacheEntity` extends fails schema `validate`.** Always
   `PanacheEntityBase` + `@GeneratedValue(IDENTITY)`.
 - **The IESS insumos CSV has no `codigo` column** and empty `unidad` on
-  MO/EQ rows. Current V003 seed generates synthetic codes and
-  substitutes `'h'` per schema CHECK. If real vendor codes matter,
-  source upstream and write a new migration.
+  MO/EQ rows. `semillas/00-catalogo-apu.sql` uses synthetic codes and
+  substitutes `'h'` per schema CHECK.
 - **The EMELNORTE APU fixture has empty `secciones` and null `codigo`**
   — GM-24 is `@Disabled` for this reason. Not a code fix.
 - **El libro redondea fila por fila** (2 decimales) y así lo hace la regla por defecto del motor (plan 046).

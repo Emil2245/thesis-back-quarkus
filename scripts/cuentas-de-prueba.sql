@@ -1,5 +1,5 @@
 -- Las tres cuentas de prueba (plan 059). Lo ejecuta scripts/cuentas-de-prueba.sh; una cuenta que ya existe no
--- se toca. Las claves públicas y su uso están en docs/04-SEED-ESCENARIOS.md §1.2; CuentasSembradas.java conoce
+-- se toca. Las claves públicas y su uso están en docs/04-SEED-ESCENARIOS.md §1; CuentasSembradas.java conoce
 -- estos hashes y, en producción, no deja entrar a un administrador que conserve el suyo.
 -- La clave propia del administrador, si la hay, llega en el parámetro de sesión cuentas.clave_admin.
 

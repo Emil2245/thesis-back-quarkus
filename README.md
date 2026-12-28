@@ -82,17 +82,21 @@ bash scripts/check-document-contract.sh
 bash scripts/test-check-document-contract.sh   # fixtures for the guard itself
 ```
 
-### Proyectos de ejemplo
+### Cuentas de prueba, catálogo y proyectos de ejemplo
 
-Una base nueva trae solo los proyectos de V004. Los tres ejemplos que cualquier usuario puede copiar se cargan
-aparte, una vez, en una cuenta SUPER_ADMIN y con las migraciones ya aplicadas:
+Una base nueva no trae cuentas, insumos, plantillas ni proyectos. Se cargan aparte, una vez, con las migraciones ya
+aplicadas (Core las aplica al arrancar):
 
 ```bash
+scripts/cuentas-de-prueba.sh docker exec -i <contenedor> psql -U <usuario> -d <base>
 scripts/cargar-ejemplos.sh admin@uce.edu.ec docker exec -i <contenedor> psql -U <usuario> -d <base>
 ```
 
-Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlo no duplica nada.
-Detalles en [`plans/055`](plans/055-proyectos-de-ejemplo.md).
+Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlos no duplica nada.
+Contraseñas y contenido en [`docs/04`](docs/04-SEED-ESCENARIOS.md).
+
+Una base creada con las migraciones V001–V036 no arranca: hay que crearla de nuevo
+([`plans/059`](plans/059-esquema-limpio-y-datos-aparte.md)).
 
 ## Internal document boundary
 
@@ -226,9 +230,9 @@ Environment variables (see `.env.example`):
   — JWT keys (dev: `core/.secrets/jwt/`, see above; prod: Kubernetes
   Secret montado en `/etc/propuestas/jwt/`)
 - `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD`, `SEED_ANA_PASSWORD` — replace the public
-  passwords of the accounts seeded by V004. In prod, an account that still has its public
-  password and gets no valid replacement is deactivated at startup; login and
-  `/auth/refresh` then answer 403 `cuenta-desactivada`
+  passwords of the accounts created by `scripts/cuentas-de-prueba.sh`. In prod, a SUPER_ADMIN that
+  still has a public password is deactivated at startup or on its first login, which then answers
+  403 `cuenta-desactivada`; John and Ana may keep theirs
 
 ## Contenedor y CI
 
@@ -256,7 +260,7 @@ Las variables de la exportación (`DOCUMENTOS_*`, `CORE_STORAGE_BUCKET`) están 
 | `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION` | Claves JWT (default `file:/etc/propuestas/jwt/*.pem`) |
 | `JWT_ISSUER` | Issuer de firma y verificacion |
 | `CORS_ORIGINS` | Origenes permitidos (lista separada por comas) |
-| `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas sembradas; sin ellas quedan desactivadas |
+| `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas de prueba; sin la primera, el administrador no entra con la pública |
 
 CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
 
@@ -283,7 +287,7 @@ documentos/src/main/resources/application.yml  # Port 8081
 documentos/src/test/            # Separate startup and contract tests
 documentos-contract/             # Typed projections shared by both applications
 plans/                           # Implementation plans
-semillas/                        # Example projects, loaded by scripts/cargar-ejemplos.sh; not in the image
+semillas/                        # Catalog and example projects, loaded by scripts/cargar-ejemplos.sh; not in the image
 ```
 
 ---

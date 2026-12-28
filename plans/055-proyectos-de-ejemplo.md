@@ -27,14 +27,9 @@ scripts/cargar-ejemplos.sh <correo del administrador> <psql con su conexión…>
 - Si la cuenta no existe, no es SUPER_ADMIN o está desactivada, falla y lo dice.
 - La cuenta viaja en el parámetro de sesión `ejemplos.cuenta`; cada semilla es un solo bloque `DO`, así que las
   pruebas ejecutan el mismo archivo por JDBC.
-- El Tulcán que V004 da a john se queda como está. No está marcado.
 - `semillas/99-comprobar.sql` va al final y dice cuántos se pueden copiar. Uno que su dueño desmarcó solo se avisa.
   Si está en una cuenta que ya no es SUPER_ADMIN activa, o si otro proyecto sin marcar ocupa su código, falla (sale
   con 3) y no carga nada.
-
-**Base de desarrollo con las V035 y V036 antiguas.** Flyway la rechaza porque la suma no coincide. Se arregla con
-`DELETE FROM flyway_schema_history WHERE version IN ('035', '036')` y migrando otra vez. Quedan los dos proyectos
-viejos de john, sin marcar.
 
 **Regenerarlos.** Hace falta si cambian el motor, una tabla copiada o la huella del presupuesto; lo avisa
 `ProyectosUpecSeedIT`. Con una base donde estén cargados y ya recalculados:
@@ -46,7 +41,7 @@ python3 scripts/genera_semilla_proyecto.py LICO-UPEC-2026-004 2 $C --psql "$Q" >
 python3 scripts/genera_semilla_proyecto.py RE-CEP-UPEC-2025-014 3 $C --psql "$Q" > semillas/03-re-cep-upec-2025-014.sql
 ```
 
-En `01-cmt-2023.sql` se corrigieron a mano el nombre y el segundo título que V004 trae mal («Cetro…» y
+En `01-cmt-2023.sql` se corrigieron a mano el nombre y el segundo título que la antigua V004 traía mal («Cetro…» y
 «ESTANCIA-ACADEMICA»). Una base ya cargada con estas semillas los conserva corregidos.
 
 Solo lee, y repite byte a byte la misma salida. Se detiene si el proyecto tiene firmantes; `--sin-firmantes` los

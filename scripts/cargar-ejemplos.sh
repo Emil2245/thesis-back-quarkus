@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Carga los proyectos de ejemplo de semillas/ en una cuenta SUPER_ADMIN, ya marcados como disponibles para
-# copiar (plan 055). Se ejecuta una vez, con las migraciones aplicadas. Repetirlo no duplica ni pisa nada.
+# Carga semillas/: el catálogo de APU (plan 059) y, en una cuenta SUPER_ADMIN, los proyectos de ejemplo ya
+# marcados como disponibles para copiar (plan 055). Se ejecuta una vez, con las migraciones aplicadas. Repetirlo
+# no duplica ni pisa nada.
 #
 #   scripts/cargar-ejemplos.sh <correo> <psql con su conexión…>
 #
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,14p' "$0" >&2
+  sed -n '2,15p' "$0" >&2
   exit 2
 fi
 correo=$1

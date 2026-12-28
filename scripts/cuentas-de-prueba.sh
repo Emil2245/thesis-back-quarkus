@@ -8,7 +8,7 @@
 #   scripts/cuentas-de-prueba.sh docker exec -i mi-postgres psql -U propuestas -d propuestas
 #   scripts/cuentas-de-prueba.sh kubectl exec -i deploy/postgres -- psql -U propuestas -d propuestas
 #
-# Con docker y kubectl hace falta -i. Las claves de prueba son públicas (docs/04-SEED-ESCENARIOS.md §1.2). Para
+# Con docker y kubectl hace falta -i. Las claves de prueba son públicas (docs/04-SEED-ESCENARIOS.md §1). Para
 # dar otra al administrador, póngala en la variable SEED_ADMIN_PASSWORD, la misma que lee Core: viaja por la
 # entrada estándar, nunca como argumento. En el perfil prod, Core no deja entrar al administrador con la pública.
 set -euo pipefail
