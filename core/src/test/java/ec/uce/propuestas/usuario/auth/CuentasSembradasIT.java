@@ -7,13 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ec.uce.propuestas.support.CuentasDePrueba;
 import ec.uce.propuestas.usuario.auth.dto.LoginRequest;
 import ec.uce.propuestas.usuario.auth.dto.RefreshRequest;
+import io.quarkus.arc.ClientProxy;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -31,13 +33,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Cuentas de V004: la clave pública se reemplaza o, en producción, la cuenta queda desactivada. */
+/** La clave pública se reemplaza; en producción, un administrador que la conserve queda desactivado (plan 059). */
 @QuarkusTest
 class CuentasSembradasIT {
 
-    private static final String ADMIN = "admin@uce.edu.ec";
-    private static final String JOHN = "john@uce.edu.ec";
-    private static final String ANA = "ana@gmail.com";
+    private static final String ADMIN = CuentasSembradas.ADMIN;
+    private static final String JOHN = CuentasSembradas.JOHN;
+    private static final String ANA = CuentasSembradas.ANA;
     private static final String PUBLICA_DEMO = "User123123";
     private static final String NUEVA = "ClaveNueva2026";
     private static final Optional<String> SIN = Optional.empty();
@@ -68,7 +70,7 @@ class CuentasSembradasIT {
         public void close() {}
     };
 
-    /** Deja las tres cuentas como V004 (otras clases truncan la tabla compartida). */
+    /** Deja las tres cuentas como las crea el script (la tabla es compartida con otras clases). */
     @BeforeEach
     void sembrar() throws SQLException {
         restaurar();
@@ -78,37 +80,70 @@ class CuentasSembradasIT {
     @AfterEach
     void limpiar() throws SQLException {
         logger.removeHandler(captura);
+        configurar(false, SIN, SIN, SIN);
         restaurar();
     }
 
     private void restaurar() throws SQLException {
-        ejecutar("INSERT INTO usuario (nombre, email, password_hash, rol, email_verificado, activo) VALUES"
-                + " ('John Doe', '" + JOHN + "', '" + CuentasSembradas.HASH_DEMO + "', 'USUARIO', TRUE, TRUE),"
-                + " ('Ana de Armas', '" + ANA + "', '" + CuentasSembradas.HASH_DEMO + "', 'USUARIO', TRUE, TRUE),"
-                + " ('Admin', '" + ADMIN + "', '" + CuentasSembradas.HASH_ADMIN + "', 'SUPER_ADMIN', TRUE, TRUE)"
-                + " ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, activo = TRUE");
+        ejecutar("TRUNCATE usuario CASCADE");
+        CuentasDePrueba.crear(ds);
+    }
+
+    /** Lo que Core tendría con ese perfil y esas variables, sin reiniciarlo. */
+    private void configurar(boolean prod, Optional<String> admin, Optional<String> john, Optional<String> ana) {
+        CuentasSembradas bean = ClientProxy.unwrap(cuentas);
+        bean.prod = prod;
+        bean.claveAdmin = admin;
+        bean.claveJohn = john;
+        bean.claveAna = ana;
+    }
+
+    private void arrancar(boolean prod, Optional<String> admin, Optional<String> john, Optional<String> ana) {
+        configurar(prod, admin, john, ana);
+        cuentas.alArrancar(new StartupEvent());
     }
 
     @Test
-    void los_hashes_publicos_son_los_de_V004() throws Exception {
-        try (var in = getClass().getResourceAsStream("/db/migration/V004__seed_escenarios.sql")) {
-            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(sql.contains("'" + ADMIN + "', '" + CuentasSembradas.HASH_ADMIN + "'"));
-            assertTrue(sql.contains("'" + JOHN + "', '" + CuentasSembradas.HASH_DEMO + "'"));
-            assertTrue(sql.contains("'" + ANA + "', '" + CuentasSembradas.HASH_DEMO + "'"));
-        }
-        assertTrue(passwords.verify("admin", CuentasSembradas.HASH_ADMIN));
-        assertTrue(passwords.verify(PUBLICA_DEMO, CuentasSembradas.HASH_DEMO));
+    void el_script_crea_las_cuentas_con_los_hashes_publicos() throws Exception {
+        assertEquals(CuentasSembradas.HASH_ADMIN, hash(ADMIN));
+        assertEquals(CuentasSembradas.HASH_DEMO, hash(JOHN));
+        assertEquals(CuentasSembradas.HASH_DEMO, hash(ANA));
+        assertEquals("SUPER_ADMIN", login(ADMIN, "admin").path("usuario.rol"));
+        assertEquals("USUARIO", login(JOHN, PUBLICA_DEMO).path("usuario.rol"));
+        assertEquals("USUARIO", login(ANA, PUBLICA_DEMO).path("usuario.rol"));
+    }
+
+    @Test
+    void repetir_el_script_no_cambia_una_cuenta_que_ya_existe() throws SQLException {
+        ejecutar("UPDATE usuario SET password_hash = 'otro', nombre = 'Otra', activo = FALSE, email = 'Ana@gmail.com'"
+                + " WHERE email = '" + ANA + "'");
+        CuentasDePrueba.crear(ds);
+        assertEquals("otro", hash("Ana@gmail.com"));
+        assertEquals("", hash(ANA));
+    }
+
+    /** La clave de SEED_ADMIN_PASSWORD la cifra PostgreSQL en el script; Core tiene que reconocer ese hash. */
+    @Test
+    void el_script_admite_otra_clave_para_el_administrador() throws SQLException {
+        ejecutar("DELETE FROM usuario WHERE email = '" + ADMIN + "'");
+        CuentasDePrueba.crear(ds, "Ob'ra ñ 2026");
+
+        arrancar(true, SIN, SIN, SIN);
+
+        assertEquals(200, login(ADMIN, "Ob'ra ñ 2026").statusCode());
+        assertEquals(401, login(ADMIN, "admin").statusCode());
+        assertEquals(List.of(), avisos);
     }
 
     @Test
     void con_variable_reemplaza_la_clave_activa_la_cuenta_y_corta_sesiones_previas() throws SQLException {
         for (boolean prod : new boolean[] {true, false}) {
+            configurar(false, SIN, SIN, SIN);
             restaurar();
             String refreshPrevio = login(ADMIN, "admin").path("refreshToken");
             ejecutar("UPDATE usuario SET activo = FALSE WHERE email = '" + ADMIN + "'");
 
-            cuentas.aplicar(prod, Optional.of(NUEVA), Optional.of(NUEVA), Optional.of(NUEVA));
+            arrancar(prod, Optional.of(NUEVA), Optional.of(NUEVA), Optional.of(NUEVA));
 
             assertEquals(401, login(ADMIN, "admin").statusCode());
             assertEquals(200, login(ADMIN, NUEVA).statusCode());
@@ -120,21 +155,48 @@ class CuentasSembradasIT {
     }
 
     @Test
-    void sin_variable_en_prod_desactiva_avisa_y_no_permite_login_ni_refresco() throws SQLException {
+    void sin_variable_en_prod_solo_se_desactiva_el_administrador() throws SQLException {
         String refresh = login(ADMIN, "admin").path("refreshToken");
 
-        cuentas.aplicar(true, SIN, SIN, SIN);
+        arrancar(true, SIN, SIN, SIN);
 
         Response rechazado = login(ADMIN, "admin");
         assertEquals(403, rechazado.statusCode());
         assertEquals("cuenta-desactivada", rechazado.path("codigo"));
-        assertEquals(403, login(JOHN, PUBLICA_DEMO).statusCode());
-        assertEquals(403, login(ANA, PUBLICA_DEMO).statusCode());
+        assertEquals(200, login(JOHN, PUBLICA_DEMO).statusCode());
+        assertEquals(200, login(ANA, PUBLICA_DEMO).statusCode());
         assertEquals(401, refresh(refresh).statusCode());
-        assertEquals(3, avisos.size(), avisos.toString());
+        assertEquals(1, avisos.size(), avisos.toString());
         assertAviso(0, ADMIN, "SEED_ADMIN_PASSWORD");
-        assertAviso(1, JOHN, "SEED_JOHN_PASSWORD");
-        assertAviso(2, ANA, "SEED_ANA_PASSWORD");
+    }
+
+    /** El script se ejecuta con Core ya en marcha: la regla se aplica al primer intento de entrar. */
+    @Test
+    void cuentas_creadas_despues_de_arrancar_en_prod() throws SQLException {
+        configurar(true, SIN, SIN, SIN);
+        Response rechazado = login("Admin@UCE.edu.ec", "admin");
+        assertEquals(403, rechazado.statusCode());
+        assertEquals("cuenta-desactivada", rechazado.path("codigo"));
+        assertEquals("f", leer("SELECT activo FROM usuario WHERE email = '" + ADMIN + "'"));
+        assertEquals(200, login(JOHN, PUBLICA_DEMO).statusCode());
+        assertEquals(200, login(ANA, PUBLICA_DEMO).statusCode());
+
+        restaurar();
+        configurar(true, Optional.of(NUEVA), SIN, SIN);
+        assertEquals(401, login(ADMIN, "admin").statusCode());
+        assertEquals(200, login(ADMIN, NUEVA).statusCode());
+    }
+
+    /** John pasa a administrador: su clave pública deja de valer, también para renovar la sesión que tenía. */
+    @Test
+    void un_usuario_de_prueba_ascendido_a_administrador_no_conserva_la_clave_publica_en_prod() throws SQLException {
+        configurar(true, SIN, SIN, SIN);
+        String refresh = login(JOHN, PUBLICA_DEMO).path("refreshToken");
+        ejecutar("UPDATE usuario SET rol = 'SUPER_ADMIN' WHERE email = '" + JOHN + "'");
+        assertEquals(401, refresh(refresh).statusCode());
+        assertEquals(403, login(JOHN, PUBLICA_DEMO).statusCode());
+        assertEquals(1, avisos.size(), avisos.toString());
+        assertAviso(0, JOHN, "SEED_JOHN_PASSWORD");
     }
 
     /** Una cuenta inactiva no renueva aunque su token de refresco no esté revocado. */
@@ -149,7 +211,7 @@ class CuentasSembradasIT {
 
     @Test
     void sin_variable_fuera_de_prod_el_arranque_no_cambia_nada() {
-        cuentas.alArrancar(new StartupEvent());
+        arrancar(false, SIN, SIN, SIN);
         assertEquals(200, login(ADMIN, "admin").statusCode());
         assertEquals(200, login(JOHN, PUBLICA_DEMO).statusCode());
         assertEquals(200, login(ANA, PUBLICA_DEMO).statusCode());
@@ -162,7 +224,7 @@ class CuentasSembradasIT {
         ejecutar("UPDATE usuario SET password_hash = '" + propio + "' WHERE email IN ('" + ADMIN + "', '" + JOHN
                 + "', '" + ANA + "')");
 
-        cuentas.aplicar(true, SIN, Optional.of(NUEVA), SIN);
+        arrancar(true, SIN, Optional.of(NUEVA), SIN);
 
         assertEquals(propio, hash(ADMIN));
         assertEquals(200, login(ADMIN, "ClavePropia1").statusCode());
@@ -172,59 +234,56 @@ class CuentasSembradasIT {
     }
 
     @Test
-    void clave_invalida_o_publica_desactiva_en_prod_y_solo_avisa_en_dev() throws SQLException {
-        cuentas.aplicar(false, Optional.of("corta1"), Optional.of(PUBLICA_DEMO), SIN);
+    void clave_invalida_o_publica_desactiva_al_administrador_en_prod_y_en_lo_demas_solo_avisa() throws SQLException {
+        arrancar(false, Optional.of("corta1"), Optional.of(PUBLICA_DEMO), SIN);
         assertEquals(200, login(ADMIN, "admin").statusCode());
         assertEquals(200, login(JOHN, PUBLICA_DEMO).statusCode());
-        assertEquals(2, avisos.size(), avisos.toString());
+        assertAviso(0, ADMIN, "SEED_ADMIN_PASSWORD");
+        assertAviso(1, JOHN, "SEED_JOHN_PASSWORD");
 
         avisos.clear();
-        cuentas.aplicar(true, Optional.of("corta1"), Optional.of(PUBLICA_DEMO), Optional.of(NUEVA));
+        arrancar(true, Optional.of(PUBLICA_DEMO), Optional.of(PUBLICA_DEMO), Optional.of(NUEVA));
         assertEquals(403, login(ADMIN, "admin").statusCode());
-        assertEquals(403, login(JOHN, PUBLICA_DEMO).statusCode());
+        assertEquals(200, login(JOHN, PUBLICA_DEMO).statusCode());
         assertEquals(200, login(ANA, NUEVA).statusCode());
-        assertEquals(2, avisos.size(), avisos.toString());
         assertAviso(0, ADMIN, "SEED_ADMIN_PASSWORD");
         assertAviso(1, JOHN, "SEED_JOHN_PASSWORD");
     }
 
     @Test
     void arranque_repetido_conserva_la_clave_y_recupera_una_cuenta_desactivada() throws SQLException {
-        cuentas.aplicar(true, SIN, SIN, SIN);
-        cuentas.aplicar(true, SIN, SIN, SIN);
+        arrancar(true, SIN, SIN, SIN);
+        arrancar(true, SIN, SIN, SIN);
         assertEquals(403, login(ADMIN, "admin").statusCode());
-        assertEquals(6, avisos.size(), avisos.toString());
+        assertEquals(1, avisos.size(), avisos.toString());
 
-        cuentas.aplicar(true, Optional.of(NUEVA), SIN, SIN);
+        arrancar(true, Optional.of(NUEVA), SIN, SIN);
         String guardado = hash(ADMIN);
         assertNotEquals(CuentasSembradas.HASH_ADMIN, guardado);
-        cuentas.aplicar(true, Optional.of("OtraClave2027"), SIN, SIN);
-        cuentas.aplicar(true, SIN, SIN, SIN);
+        arrancar(true, Optional.of("OtraClave2027"), SIN, SIN);
+        arrancar(true, SIN, SIN, SIN);
         assertEquals(guardado, hash(ADMIN));
         assertEquals(200, login(ADMIN, NUEVA).statusCode());
     }
 
     @Test
-    void dos_replicas_a_la_vez_dejan_una_sola_clave() throws Exception {
+    void dos_replicas_a_la_vez_no_fallan_y_reemplazan_la_clave() throws Exception {
+        configurar(true, Optional.of(NUEVA), SIN, SIN);
         var salida = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var primera = pool.submit(() -> {
-                salida.await();
-                cuentas.aplicar(true, Optional.of("ReplicaUna1"), SIN, SIN);
-                return null;
-            });
-            var segunda = pool.submit(() -> {
-                salida.await();
-                cuentas.aplicar(true, Optional.of("ReplicaDos2"), SIN, SIN);
-                return null;
-            });
+            List<Future<Boolean>> replicas = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                replicas.add(pool.submit(() -> {
+                    salida.await();
+                    return cuentas.revisarAlEntrar(ADMIN);
+                }));
+            }
             salida.countDown();
-            primera.get();
-            segunda.get();
+            int cambios = 0;
+            for (var replica : replicas) cambios += replica.get() ? 1 : 0;
+            assertEquals(1, cambios, "exactamente una réplica fija la clave");
         }
-        int una = login(ADMIN, "ReplicaUna1").statusCode();
-        int dos = login(ADMIN, "ReplicaDos2").statusCode();
-        assertEquals(601, una + dos, "exactamente una réplica fija la clave: " + una + " / " + dos);
+        assertEquals(200, login(ADMIN, NUEVA).statusCode());
     }
 
     private void assertAviso(int indice, String email, String variable) {
@@ -243,12 +302,16 @@ class CuentasSembradasIT {
         return given().contentType(JSON).body(new RefreshRequest(token)).post("/api/v1/auth/refresh");
     }
 
+    /** Vacío si no hay ninguna cuenta con ese correo. */
     private String hash(String email) throws SQLException {
+        return leer("SELECT password_hash FROM usuario WHERE email = '" + email + "'");
+    }
+
+    private String leer(String sql) throws SQLException {
         try (Connection con = ds.getConnection();
                 Statement st = con.createStatement();
-                var rs = st.executeQuery("SELECT password_hash FROM usuario WHERE email = '" + email + "'")) {
-            rs.next();
-            return rs.getString(1);
+                var rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getString(1) : "";
         }
     }
 

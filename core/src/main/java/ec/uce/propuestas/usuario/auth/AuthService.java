@@ -49,6 +49,9 @@ public class AuthService {
     @Inject
     LimiteIntentosService limiteIntentos;
 
+    @Inject
+    CuentasSembradas cuentasSembradas;
+
     @ConfigProperty(name = "app.privacidad.version", defaultValue = "2026-10")
     String politicaVersion;
 
@@ -161,6 +164,7 @@ public class AuthService {
     public TokenResponse login(LoginRequest req) {
         // Plan 045: un correo bloqueado responde 429 aunque la clave sea correcta, exista o no.
         limiteIntentos.verificarNoBloqueado(req.email());
+        cuentasSembradas.revisarAlEntrar(req.email());
         var optUser = usuarioRepo.findByEmail(req.email());
 
         if (optUser.isEmpty()) {
@@ -200,6 +204,9 @@ public class AuthService {
         Usuario u = optUser.get();
         if (!u.activo) {
             throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
+        }
+        if (cuentasSembradas.revisarAlEntrar(u.email)) {
+            throw error(401, "token-invalido-o-expirado", "Refresh token inválido o expirado");
         }
 
         // Rotate: revoke old, issue new
