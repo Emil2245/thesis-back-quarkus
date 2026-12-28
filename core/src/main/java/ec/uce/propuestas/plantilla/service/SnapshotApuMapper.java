@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Plan 04 (P-26) — Mapper bidireccional entre el snapshot JSONB de
@@ -22,7 +23,8 @@ import java.util.List;
  *   "secciones": [
  *     { "tipo": "EQUIPO", "lineas": [ { "esHerramientaMenor": true } ] },
  *     { "tipo": "MANO_OBRA",
- *       "lineas": [ { "insumoCodigo": "MO-001", "insumoDescripcion": "Peón", "insumoUnidad": "h",
+ *       "lineas": [ { "insumoCentralId": "0192f6c4-…", "insumoCodigo": "MO-001",
+ *                      "insumoDescripcion": "Peón", "insumoUnidad": "h",
  *                      "cantidad": "0.1", "rendimiento": "0.5" } ] },
  *     { "tipo": "MATERIAL", "lineas": [] },
  *     { "tipo": "TRANSPORTE", "lineas": [] }
@@ -34,8 +36,11 @@ import java.util.List;
  * plantillas anteriores no las traen. {@code "sinHerramientaMenor": true}, junto a {@code secciones}, dice
  * que el APU original no tenía esa fila; si falta, la plantilla no lo dice y al aplicarla se añade.
  *
+ * <p><b>Plan 062:</b> {@code insumoCentralId} es el {@code public_id} del insumo central ({@link ReferenciaInsumo}).
+ * Las de la biblioteca llevan además {@code "origen": {"proyecto", "proceso", "apu"}}, que solo se muestra.
+ *
  * <p><b>Snapshot price-free (Plan 04 §1, N04 §B.4):</b> el writer NUNCA
- * persiste precios efectivos, IDs de insumo ni referencias al APU origen.
+ * persiste precios efectivos, IDs internos de insumo ni referencias al APU origen.
  * Sólo conserva la referencia al insumo, cantidad, rendimiento, sección, orden y fila HM.
  * Al aplicar la plantilla, los precios efectivos siempre se recalculan
  * desde la base PROYECTO del proyecto destino (con fallback a CENTRAL /
@@ -69,7 +74,8 @@ public class SnapshotApuMapper {
             BigDecimal rendimiento,
             BigDecimal porcentajeHerramientaMenor,
             String insumoDescripcion,
-            String insumoUnidad)
+            String insumoUnidad,
+            UUID insumoCentralId)
             implements FilaDePlantilla {
 
         public SnapshotFila(
@@ -78,7 +84,7 @@ public class SnapshotApuMapper {
                 String insumoCodigo,
                 BigDecimal cantidad,
                 BigDecimal rendimiento) {
-            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null);
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null, null);
         }
 
         static SnapshotFila deInsumo(
@@ -91,12 +97,13 @@ public class SnapshotApuMapper {
                     rendimiento,
                     null,
                     insumo.descripcion(),
-                    insumo.unidad());
+                    insumo.unidad(),
+                    insumo.centralId());
         }
 
         @Override
         public ReferenciaInsumo insumo() {
-            return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
+            return new ReferenciaInsumo(insumoCentralId, insumoCodigo, insumoDescripcion, insumoUnidad);
         }
 
         /** La sección la dice el bloque; el JSON de la fila no la repite. */
@@ -109,12 +116,13 @@ public class SnapshotApuMapper {
                     rendimiento,
                     porcentajeHerramientaMenor,
                     insumoDescripcion,
-                    insumoUnidad);
+                    insumoUnidad,
+                    insumoCentralId);
         }
 
         /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto destino. */
         static SnapshotFila herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
-            return new SnapshotFila(seccionTipo, true, null, null, null, porcentaje, null, null);
+            return new SnapshotFila(seccionTipo, true, null, null, null, porcentaje, null, null, null);
         }
     }
 

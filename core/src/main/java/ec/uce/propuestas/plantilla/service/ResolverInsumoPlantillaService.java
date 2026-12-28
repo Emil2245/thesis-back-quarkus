@@ -25,16 +25,21 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Plan 04 (P-26, N04 §B.4) y plan 053 — busca el insumo que nombra una plantilla. Vale solo el mismo insumo
  * ({@link IdentidadInsumo}: tipo, descripción y unidad), en este orden:
  * <ol>
- *   <li>en el proyecto destino, el que se copió del insumo central que nombra la plantilla, aunque el texto del
- *       central se corrigiera después (plan 060);</li>
+ *   <li>en el proyecto destino, el que se copió del insumo central que nombra la plantilla, por su identificador
+ *       (plan 062) o por su texto, aunque el del central se corrigiera después (plan 060);</li>
  *   <li>en el proyecto destino (D-07): por código, por un código derivado de la misma raíz
  *       ({@link CodigoDerivado}) y, si hay exactamente uno, con cualquier código;</li>
+ *   <li>ese insumo central, si su base no está archivada;</li>
  *   <li>en las bases CENTRAL no archivadas y después en las PERSONAL del dueño: por código y, si ninguno
  *       vale, por un código derivado. Gana el insumo más antiguo, que se copia al proyecto con
  *       {@link ResolverInsumoProyectoService}.</li>
@@ -43,8 +48,8 @@ import java.util.stream.Collectors;
  * <p>Una plantilla antigua no trae descripción ni unidad; para ella basta el código y el tipo, como antes.
  *
  * <p>Si nada coincide, la fila queda pendiente: sin insumo, con precio 0, y con la descripción y la unidad
- * de la plantilla. Se advierte de cada fila pendiente y también de la que usa un código derivado porque el
- * suyo es de otro insumo del proyecto.
+ * de la plantilla. Se advierte de cada fila pendiente, de la que usa un código derivado porque el suyo es de
+ * otro insumo del proyecto y de la que usa un insumo que el proyecto ya tenía a otro precio (plan 062).
  */
 @ApplicationScoped
 public class ResolverInsumoPlantillaService {
@@ -58,12 +63,31 @@ public class ResolverInsumoPlantillaService {
     @Inject
     ProyectoRepository proyectoRepository;
 
-    /** El insumo PROYECTO a usar, si alguno vale, y la advertencia, si hay algo que avisar. */
-    public record Resultado(Optional<Insumo> insumoProyecto, AdvertenciaPlantillaResponse advertencia) {
+    /** El insumo PROYECTO a usar, si alguno vale, y lo que haya que avisar. */
+    public record Resultado(Optional<Insumo> insumoProyecto, List<AdvertenciaPlantillaResponse> advertencias) {
 
         static Resultado pendiente(AdvertenciaPlantillaResponse advertencia) {
-            return new Resultado(Optional.empty(), advertencia);
+            return new Resultado(Optional.empty(), List.of(advertencia));
         }
+    }
+
+    /**
+     * Cómo nombrar en una plantilla el insumo de cada una de estas filas. Lee de una vez los insumos y sus
+     * centrales.
+     */
+    @Transactional
+    public Function<ApuDetalle, ReferenciaInsumo> referencias(Collection<ApuDetalle> filas) {
+        Map<Long, Insumo> insumos = porId(filas.stream().map(d -> d.insumoId));
+        Map<Long, Insumo> centrales = porId(insumos.values().stream().map(i -> i.insumoCentralId));
+        return fila -> {
+            Insumo insumo = insumos.get(fila.insumoId);
+            return ReferenciaInsumo.de(fila, insumo, insumo == null ? null : centrales.get(insumo.insumoCentralId));
+        };
+    }
+
+    private Map<Long, Insumo> porId(Stream<Long> ids) {
+        return insumoRepository.listarPorIds(ids.filter(Objects::nonNull).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(i -> i.id, i -> i));
     }
 
     /**
@@ -87,13 +111,19 @@ public class ResolverInsumoPlantillaService {
                 .map(i -> i.insumoCentralId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Set<Long> basesCentrales = deOtrasBases.isEmpty()
+        Set<UUID> nombrados = referencias.stream()
+                .map(ReferenciaInsumo::centralId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<Insumo> centrales = copiados.isEmpty() && nombrados.isEmpty()
+                ? List.of()
+                : insumoRepository.list("id in ?1 or publicId in ?2", copiados, nombrados);
+        Set<Long> basesCentrales = deOtrasBases.isEmpty() && nombrados.isEmpty()
                 ? Set.of()
                 : baseInsumosRepository.listarCentralesActivas().stream()
                         .map(b -> b.id)
                         .collect(Collectors.toSet());
-        return new InsumosDelProyecto(
-                proyecto, propios, deOtrasBases, basesCentrales, insumoRepository.listarPorIds(copiados));
+        return new InsumosDelProyecto(proyecto, propios, deOtrasBases, basesCentrales, centrales);
     }
 
     /**
@@ -161,7 +191,7 @@ public class ResolverInsumoPlantillaService {
 
         ReferenciaInsumo referencia = origen.insumo();
         Resultado resultado = resolver(referencia, seccion, insumos);
-        if (resultado.advertencia() != null) advertencias.add(resultado.advertencia());
+        advertencias.addAll(resultado.advertencias());
         Insumo insumo = resultado.insumoProyecto().orElse(null);
         String unidad;
         if (insumo != null) {
@@ -195,41 +225,57 @@ public class ResolverInsumoPlantillaService {
         }
         TipoInsumo tipo = TipoInsumo.valueOf(seccion.name());
         Optional<IdentidadInsumo> identidad = referencia.identidad(tipo);
+        Optional<Insumo> central = delProyecto
+                .central(referencia.centralId())
+                .filter(c ->
+                        identidad.filter(buscada -> buscada.mismoTipoYUnidad(c)).isPresent());
+        // El texto de la plantilla y el que tiene ahora su central, que pudo corregirse después.
+        List<IdentidadInsumo> textos = Stream.concat(identidad.stream(), central.map(IdentidadInsumo::de).stream())
+                .distinct()
+                .toList();
+        Predicate<Insumo> esElMismo =
+                i -> identidad.isEmpty() ? i.tipo == tipo : textos.contains(IdentidadInsumo.de(i));
         Optional<Insumo> conEseCodigo = delProyecto.conCodigo(codigo);
 
         Optional<Insumo> usado = identidad.isEmpty()
-                ? conEseCodigo.filter(i -> i.tipo == tipo)
-                : delProyecto
-                        .copiadoDelCentral(codigo, identidad.get())
-                        .or(() -> conEseCodigo.filter(identidad.get()::esDe))
+                ? conEseCodigo.filter(esElMismo)
+                : central.flatMap(c -> delProyecto.copiadoDe(c, codigo))
+                        .or(() -> delProyecto.copiadoDelCentral(codigo, identidad.get()))
+                        .or(() -> conEseCodigo.filter(esElMismo))
                         .or(() -> delProyecto
                                 .conMismaRaiz(codigo)
-                                .filter(identidad.get()::esDe)
+                                .filter(esElMismo)
                                 .findFirst())
-                        .or(() -> delProyecto.unicoDeAntes(identidad.get()));
+                        .or(() -> textos.stream()
+                                .flatMap(t -> delProyecto.unicoDeAntes(t).stream())
+                                .findFirst());
 
+        List<Insumo> enOtrasBases = delProyecto
+                .conMismaRaizEnOtrasBases(codigo)
+                .filter(i -> i.codigo.equals(codigo))
+                .toList();
+        // El que se copia si el proyecto no lo tiene; si lo tiene, dice si está a otro precio.
+        Optional<Insumo> deFuera = central.filter(delProyecto::disponible)
+                .or(() -> enOtrasBases.stream().filter(esElMismo).findFirst())
+                .or(() -> identidad.isEmpty()
+                        ? Optional.empty()
+                        : delProyecto
+                                .conMismaRaizEnOtrasBases(codigo)
+                                .filter(esElMismo)
+                                .findFirst());
         boolean estaba = usado.isPresent();
-        List<Insumo> enOtrasBases = estaba
-                ? List.of()
-                : delProyecto
-                        .conMismaRaizEnOtrasBases(codigo)
-                        .filter(i -> i.codigo.equals(codigo))
-                        .toList();
-        if (!estaba) {
-            usado = enOtrasBases.stream()
-                    .filter(i -> identidad.map(buscada -> buscada.esDe(i)).orElse(i.tipo == tipo))
-                    .findFirst()
-                    .or(() -> identidad.flatMap(buscada -> delProyecto
-                            .conMismaRaizEnOtrasBases(codigo)
-                            .filter(buscada::esDe)
-                            .findFirst()))
-                    .map(delProyecto::traer);
-        }
+        if (!estaba) usado = deFuera.map(delProyecto::traer);
 
         if (usado.isPresent()) {
-            boolean derivado = !usado.get().codigo.equals(codigo)
-                    && (!estaba || CodigoDerivado.raiz(usado.get().codigo).equals(CodigoDerivado.raiz(codigo)));
-            return new Resultado(usado, derivado ? avisoDeCodigoDerivado(codigo, usado.get(), conEseCodigo) : null);
+            Insumo elegido = usado.get();
+            List<AdvertenciaPlantillaResponse> avisos = new ArrayList<>();
+            boolean derivado = !elegido.codigo.equals(codigo)
+                    && (!estaba || CodigoDerivado.raiz(elegido.codigo).equals(CodigoDerivado.raiz(codigo)));
+            if (derivado) avisoDeCodigoDerivado(codigo, elegido, conEseCodigo).ifPresent(avisos::add);
+            // Sin descripción no se sabe si el de fuera es el mismo insumo.
+            deFuera.filter(i -> identidad.isPresent() && i.precioUnitario.compareTo(elegido.precioUnitario) != 0)
+                    .ifPresent(i -> avisos.add(AdvertenciaPlantillaResponse.otroPrecio(codigo, elegido, i)));
+            return new Resultado(usado, avisos);
         }
         Optional<Insumo> otro = conEseCodigo.or(() -> enOtrasBases.stream().findFirst());
         return Resultado.pendiente(
@@ -240,13 +286,12 @@ public class ResolverInsumoPlantillaService {
 
     /**
      * El proyecto tiene ese código en otro insumo del mismo tipo, quizá el mismo renombrado: el usuario debe
-     * saber que no se usó el suyo. {@code null} si no es el caso.
+     * saber que no se usó el suyo.
      */
-    private static AdvertenciaPlantillaResponse avisoDeCodigoDerivado(
+    private static Optional<AdvertenciaPlantillaResponse> avisoDeCodigoDerivado(
             String codigo, Insumo usado, Optional<Insumo> conEseCodigo) {
         return conEseCodigo
                 .filter(i -> i.tipo == usado.tipo)
-                .map(i -> AdvertenciaPlantillaResponse.codigoDerivado(codigo, i, usado))
-                .orElse(null);
+                .map(i -> AdvertenciaPlantillaResponse.codigoDerivado(codigo, i, usado));
     }
 }

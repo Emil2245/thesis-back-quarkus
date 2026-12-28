@@ -15,23 +15,41 @@ import java.math.BigDecimal;
  * código de máquina del catálogo; {@code mensaje} es una guía accionable
  * para el usuario (Plan 04 §9 — "completar el precio o agregar el insumo").
  *
- * <p>Tres motivos. Con dos la fila queda sin precio: el insumo no existe en ninguna base visible, o su código
- * existe pero es de otro. Con el tercero sí tiene precio: el código era de otro insumo del proyecto y se usó
- * el de la plantilla con un código derivado.
+ * <p>Cuatro motivos. Con dos la fila queda sin precio: el insumo no existe en ninguna base visible, o su código
+ * existe pero es de otro. Con los otros sí tiene precio: el código era de otro insumo del proyecto y se usó
+ * el de la plantilla con un código derivado; o el proyecto ya tenía el insumo a otro precio, y se mantiene el
+ * suyo (plan 062). Solo este último trae los campos que siguen a {@code mensaje}.
  *
  * <p>{@link JsonInclude#NON_NULL} omite campos nulos para que las advertencias
  * tengan una forma estable en todas las rutas donde aparecen (lista, detalle,
  * creación desde plantilla).
+ *
+ * @param codigoProyecto   código del insumo en el proyecto; puede no ser el de la plantilla
+ * @param precioProyecto   el que se usa
+ * @param precioReferencia el de la base de la que se habría copiado
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record AdvertenciaPlantillaResponse(String insumoCodigo, String motivo, String mensaje) {
+public record AdvertenciaPlantillaResponse(
+        String insumoCodigo,
+        String motivo,
+        String mensaje,
+        String insumoDescripcion,
+        String insumoUnidad,
+        String codigoProyecto,
+        BigDecimal precioProyecto,
+        BigDecimal precioReferencia) {
 
     public static final String MOTIVO_NO_EXISTE = "no-existe-en-base-proyecto";
     public static final String MOTIVO_OTRO_INSUMO = "codigo-de-otro-insumo";
     public static final String MOTIVO_CODIGO_DERIVADO = "insumo-con-codigo-derivado";
+    public static final String MOTIVO_OTRO_PRECIO = "insumo-con-otro-precio";
 
     public static final String MENSAJE_NO_EXISTE =
             "Completar el precio o agregar el insumo correspondiente en la base del proyecto";
+
+    private AdvertenciaPlantillaResponse(String insumoCodigo, String motivo, String mensaje) {
+        this(insumoCodigo, motivo, mensaje, null, null, null, null, null);
+    }
 
     public static AdvertenciaPlantillaResponse noExiste(String insumoCodigo) {
         return new AdvertenciaPlantillaResponse(insumoCodigo, MOTIVO_NO_EXISTE, MENSAJE_NO_EXISTE);
@@ -49,15 +67,43 @@ public record AdvertenciaPlantillaResponse(String insumoCodigo, String motivo, S
      * @param usado       el de la plantilla, con el código que recibió
      */
     public static AdvertenciaPlantillaResponse codigoDerivado(String codigo, Insumo delProyecto, Insumo usado) {
-        BigDecimal precio = usado.precioUnitario.stripTrailingZeros();
         String mensaje = "En el proyecto ese código es de «%s» (%s). Se usó «%s» (%s), a %s, con el código %s"
                 .formatted(
                         delProyecto.descripcion,
                         delProyecto.unidad,
                         usado.descripcion,
                         usado.unidad,
-                        precio.setScale(Math.max(2, precio.scale())).toPlainString(),
+                        importe(usado.precioUnitario),
                         usado.codigo);
         return new AdvertenciaPlantillaResponse(codigo, MOTIVO_CODIGO_DERIVADO, mensaje);
+    }
+
+    /**
+     * @param codigo el de la plantilla
+     * @param usado  el insumo del proyecto
+     * @param deFuera el mismo insumo en la base de la que se habría copiado
+     */
+    public static AdvertenciaPlantillaResponse otroPrecio(String codigo, Insumo usado, Insumo deFuera) {
+        String mensaje = "«%s» (%s) ya estaba en el proyecto a %s y se mantiene. En la base de insumos cuesta %s"
+                .formatted(
+                        usado.descripcion,
+                        usado.unidad,
+                        importe(usado.precioUnitario),
+                        importe(deFuera.precioUnitario));
+        return new AdvertenciaPlantillaResponse(
+                codigo,
+                MOTIVO_OTRO_PRECIO,
+                mensaje,
+                usado.descripcion,
+                usado.unidad,
+                usado.codigo,
+                usado.precioUnitario,
+                deFuera.precioUnitario);
+    }
+
+    /** Dos decimales, o más si los tiene. */
+    private static String importe(BigDecimal precio) {
+        BigDecimal exacto = precio.stripTrailingZeros();
+        return exacto.setScale(Math.max(2, exacto.scale())).toPlainString();
     }
 }

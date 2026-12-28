@@ -8,7 +8,6 @@ import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.dto.Page;
-import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.dto.PlantillaApuCrearRequest;
@@ -23,12 +22,14 @@ import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -67,9 +68,6 @@ public class PlantillaApuService {
 
     @Inject
     ApuDetalleRepository detalleRepository;
-
-    @Inject
-    InsumoRepository insumoRepository;
 
     @Inject
     SnapshotApuMapper snapshotApuMapper;
@@ -234,25 +232,24 @@ public class PlantillaApuService {
     private List<SnapshotApuMapper.SnapshotBloque> construirSnapshotDesdeApu(Apu apu) {
         List<ApuSeccion> secciones = seccionRepository.listarDeApu(apu.id);
         secciones.sort(Comparator.comparingInt(s -> s.tipo.ordinal()));
+        Map<Long, List<ApuDetalle>> detallesDe = new HashMap<>();
+        for (ApuSeccion s : secciones) detallesDe.put(s.id, detalleRepository.listarDeSeccion(s.id));
+        Function<ApuDetalle, ReferenciaInsumo> referencias = resolverInsumoPlantilla.referencias(
+                detallesDe.values().stream().flatMap(List::stream).toList());
         List<SnapshotApuMapper.SnapshotBloque> out = new ArrayList<>();
         for (ApuSeccion s : secciones) {
-            List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(s.id);
             List<SnapshotApuMapper.SnapshotFila> filas = new ArrayList<>();
-            for (ApuDetalle d : detalles) {
+            for (ApuDetalle d : detallesDe.get(s.id)) {
                 filas.add(
                         d.esHerramientaMenor
                                 ? SnapshotApuMapper.SnapshotFila.herramientaMenor(
                                         s.tipo.name(), apu.porcentajeHerramientaMenor)
                                 : SnapshotApuMapper.SnapshotFila.deInsumo(
-                                        s.tipo.name(), referenciaDe(d), d.cantidad, d.rendimiento));
+                                        s.tipo.name(), referencias.apply(d), d.cantidad, d.rendimiento));
             }
             out.add(new SnapshotApuMapper.SnapshotBloque(s.tipo.name(), filas));
         }
         return out;
-    }
-
-    private ReferenciaInsumo referenciaDe(ApuDetalle d) {
-        return ReferenciaInsumo.de(d, d.insumoId == null ? null : insumoRepository.findById(d.insumoId));
     }
 
     // =========================================================================

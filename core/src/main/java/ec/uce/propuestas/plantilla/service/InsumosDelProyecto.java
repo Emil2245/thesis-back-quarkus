@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -34,10 +35,18 @@ public final class InsumosDelProyecto {
     private Map<String, List<Insumo>> porCentral;
 
     /**
-     * @param bases  ids de las bases CENTRAL activas
-     * @param porId  los insumos centrales de los que se copió alguno del proyecto
+     * @param bases       ids de las bases CENTRAL activas
+     * @param porId       los insumos centrales que nombran las plantillas o de los que se copió alguno del proyecto
+     * @param porPublicId los mismos
      */
-    private record Centrales(Set<Long> bases, Map<Long, Insumo> porId) {
+    private record Centrales(Set<Long> bases, Map<Long, Insumo> porId, Map<UUID, Insumo> porPublicId) {
+
+        Centrales(Set<Long> bases, List<Insumo> insumos) {
+            this(
+                    bases,
+                    insumos.stream().collect(Collectors.toMap(c -> c.id, c -> c)),
+                    insumos.stream().collect(Collectors.toMap(c -> c.publicId, c -> c)));
+        }
 
         /** El insumo central que es o del que se copió; nulo si no viene de ninguno. */
         Long idDe(Insumo origen) {
@@ -48,19 +57,16 @@ public final class InsumosDelProyecto {
     /**
      * @param deOtrasBases      los de las bases CENTRAL y PERSONAL visibles, en el orden en que se buscan
      * @param basesCentrales    ids de las bases CENTRAL activas
-     * @param centralesCopiados los insumos centrales de los que se copió alguno del proyecto
+     * @param centrales         los insumos centrales que nombran las plantillas o de los que se copió alguno del
+     *                          proyecto, también los de una base archivada
      */
     InsumosDelProyecto(
             Proyecto proyecto,
             List<Insumo> insumos,
             List<Insumo> deOtrasBases,
             Set<Long> basesCentrales,
-            List<Insumo> centralesCopiados) {
-        this(
-                proyecto,
-                insumos,
-                agrupar(deOtrasBases),
-                new Centrales(basesCentrales, centralesCopiados.stream().collect(Collectors.toMap(c -> c.id, c -> c))));
+            List<Insumo> centrales) {
+        this(proyecto, insumos, agrupar(deOtrasBases), new Centrales(basesCentrales, centrales));
     }
 
     private InsumosDelProyecto(
@@ -115,19 +121,42 @@ public final class InsumosDelProyecto {
         return Stream.concat(deAntes.stream(), copiados.stream());
     }
 
+    /** El insumo central que nombra una plantilla. Vacío si no nombra ninguno o si ya no existe. */
+    Optional<Insumo> central(UUID publicId) {
+        return Optional.ofNullable(publicId).map(centrales.porPublicId()::get);
+    }
+
+    /** Si se puede traer; los de una base central archivada, no. */
+    boolean disponible(Insumo central) {
+        return centrales.bases().contains(central.baseId);
+    }
+
+    /** El insumo que ya estaba y se copió de este central, si sigue siendo del mismo tipo y unidad. */
+    Optional<Insumo> copiadoDe(Insumo central, String codigo) {
+        IdentidadInsumo buscado = IdentidadInsumo.de(central);
+        return porCentral().getOrDefault(CodigoDerivado.raiz(central.codigo), List.of()).stream()
+                .filter(i -> central.id.equals(i.insumoCentralId) && buscado.mismoTipoYUnidad(i))
+                .min(Comparator.comparing(i -> !i.codigo.equals(codigo)));
+    }
+
     /**
-     * El insumo que ya estaba y se copió del central que nombra la plantilla. Se reconoce aunque el texto del
+     * Lo mismo para una plantilla que nombra al central por su texto. Se reconoce aunque el texto del
      * central se corrigiera después; no, si uno de los dos cambió de tipo o de unidad (plan 060).
      */
     Optional<Insumo> copiadoDelCentral(String codigo, IdentidadInsumo buscado) {
+        return porCentral().getOrDefault(CodigoDerivado.raiz(codigo), List.of()).stream()
+                .filter(i -> buscado.esDe(centralDe(i)) && buscado.mismoTipoYUnidad(i))
+                .min(Comparator.comparing(i -> !i.codigo.equals(codigo)));
+    }
+
+    /** Los que ya estaban, por la raíz del código de su central. */
+    private Map<String, List<Insumo>> porCentral() {
         if (porCentral == null) {
             porCentral = deAntes.stream()
                     .filter(i -> centrales.porId().containsKey(i.insumoCentralId))
                     .collect(Collectors.groupingBy(i -> CodigoDerivado.raiz(centralDe(i).codigo)));
         }
-        return porCentral.getOrDefault(CodigoDerivado.raiz(codigo), List.of()).stream()
-                .filter(i -> buscado.esDe(centralDe(i)) && buscado.mismoTipoYUnidad(i))
-                .min(Comparator.comparing(i -> !i.codigo.equals(codigo)));
+        return porCentral;
     }
 
     private Insumo centralDe(Insumo insumo) {

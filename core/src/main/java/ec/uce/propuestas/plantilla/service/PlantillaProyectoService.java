@@ -7,8 +7,6 @@ import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
 import ec.uce.propuestas.common.ItemJerarquico;
 import ec.uce.propuestas.common.ProblemaException;
-import ec.uce.propuestas.insumo.entity.Insumo;
-import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.BaseInsumosService;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.dto.PlantillaProyectoResponse;
@@ -44,10 +42,10 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -114,9 +112,6 @@ public class PlantillaProyectoService {
 
     @Inject
     ApuDetalleRepository apuDetalleRepository;
-
-    @Inject
-    InsumoRepository insumoRepository;
 
     @Inject
     AltaEnBloque altaEnBloque;
@@ -424,13 +419,8 @@ public class PlantillaProyectoService {
                         .listarPorSecciones(secciones.stream().map(s -> s.id).toList())
                         .stream()
                         .collect(Collectors.groupingBy(d -> d.seccionId));
-        Set<Long> insumoIds = detalles.values().stream()
-                .flatMap(List::stream)
-                .map(d -> d.insumoId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, Insumo> insumos =
-                insumoRepository.listarPorIds(insumoIds).stream().collect(Collectors.toMap(i -> i.id, i -> i));
+        Function<ApuDetalle, ReferenciaInsumo> referencias = resolverInsumoPlantilla.referencias(
+                detalles.values().stream().flatMap(List::stream).toList());
         Map<Long, List<SnapshotProyectoMapper.SnapshotFilaApu>> out = new HashMap<>();
         for (ApuSeccion s : secciones) {
             List<SnapshotProyectoMapper.SnapshotFilaApu> filas = out.computeIfAbsent(s.apuId, id -> new ArrayList<>());
@@ -440,10 +430,7 @@ public class PlantillaProyectoService {
                                 ? SnapshotProyectoMapper.SnapshotFilaApu.herramientaMenor(
                                         s.tipo.name(), apus.get(s.apuId).porcentajeHerramientaMenor)
                                 : SnapshotProyectoMapper.SnapshotFilaApu.deInsumo(
-                                        s.tipo.name(),
-                                        ReferenciaInsumo.de(d, d.insumoId == null ? null : insumos.get(d.insumoId)),
-                                        d.cantidad,
-                                        d.rendimiento));
+                                        s.tipo.name(), referencias.apply(d), d.cantidad, d.rendimiento));
             }
         }
         return out;

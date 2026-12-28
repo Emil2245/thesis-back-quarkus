@@ -49,6 +49,31 @@ class SnapshotApuMapperTest {
         assertTrue(json.contains("\"insumoCodigo\""));
     }
 
+    /** Plan 062: el central se nombra por su identificador; uno mal escrito no impide leer la plantilla. */
+    @Test
+    void el_insumo_central_se_conserva_y_uno_mal_escrito_no_cuenta() {
+        String linea = "{\"secciones\":[{\"tipo\":\"MANO_OBRA\",\"lineas\":[{\"insumoCentralId\":\"%s\","
+                + "\"insumoCodigo\":\"MO-001\",\"insumoDescripcion\":\"Peón\",\"insumoUnidad\":\"h\"}]}]}";
+        String id = "0192f6c4-7c8a-7abc-8101-020000000001";
+
+        String otraVez = mapper.escribir(mapper.leer(linea.formatted(id)));
+        assertEquals(
+                id,
+                mapper.leer(otraVez)
+                        .getFirst()
+                        .lineas()
+                        .getFirst()
+                        .insumoCentralId()
+                        .toString());
+
+        SnapshotApuMapper.SnapshotFila sinCentral = mapper.leer(linea.formatted("no-es-un-uuid"))
+                .getFirst()
+                .lineas()
+                .getFirst();
+        assertNull(sinCentral.insumoCentralId());
+        assertEquals("Peón", sinCentral.insumoDescripcion());
+    }
+
     @Test
     void writer_nunca_persiste_override_aunque_sea_explicito() {
         // Antes (decisión errónea N04 §8): el writer emitía precioOverride cuando

@@ -109,8 +109,8 @@ class InsumoEnlazadoIT {
                         SeccionTipo.valueOf(centrales.get(i).tipo.name()),
                         delProyecto);
                 usados.add(
-                        r.advertencia() != null
-                                ? r.advertencia().motivo()
+                        !r.advertencias().isEmpty()
+                                ? r.advertencias().getFirst().motivo()
                                 : "" + r.insumoProyecto().orElseThrow().id);
             }
             return usados;
@@ -170,7 +170,7 @@ class InsumoEnlazadoIT {
         apus.crear(
                 presupuesto,
                 new ApuCrearRequest(
-                        null, "Desde plantilla", "u", UUID.fromString("0192f6c4-7c8a-7abc-8000-000000002001")),
+                        null, "Desde plantilla", "u", UUID.fromString("0192f6c4-7c8a-7abc-8201-126bdbfbc6af")),
                 john);
         assertEquals(List.of("2|2|" + FECHA_DE_TULCAN), enlacesYFechas(conPlantilla));
 

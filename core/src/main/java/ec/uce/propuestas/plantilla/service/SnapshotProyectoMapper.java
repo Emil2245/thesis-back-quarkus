@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Plan 06 (P-46, N04 §A8) — Mapper bidireccional entre el snapshot JSONB de
@@ -152,7 +153,8 @@ public class SnapshotProyectoMapper {
             BigDecimal rendimiento,
             BigDecimal porcentajeHerramientaMenor,
             String insumoDescripcion,
-            String insumoUnidad)
+            String insumoUnidad,
+            UUID insumoCentralId)
             implements FilaDePlantilla {
 
         public SnapshotFilaApu(
@@ -161,7 +163,7 @@ public class SnapshotProyectoMapper {
                 String insumoCodigo,
                 BigDecimal cantidad,
                 BigDecimal rendimiento) {
-            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null);
+            this(seccionTipo, esHerramientaMenor, insumoCodigo, cantidad, rendimiento, null, null, null, null);
         }
 
         static SnapshotFilaApu deInsumo(
@@ -174,17 +176,18 @@ public class SnapshotProyectoMapper {
                     rendimiento,
                     null,
                     insumo.descripcion(),
-                    insumo.unidad());
+                    insumo.unidad(),
+                    insumo.centralId());
         }
 
         @Override
         public ReferenciaInsumo insumo() {
-            return new ReferenciaInsumo(insumoCodigo, insumoDescripcion, insumoUnidad);
+            return new ReferenciaInsumo(insumoCentralId, insumoCodigo, insumoDescripcion, insumoUnidad);
         }
 
         /** Fila HM; {@code porcentaje} nulo = el APU hereda el del proyecto. */
         static SnapshotFilaApu herramientaMenor(String seccionTipo, BigDecimal porcentaje) {
-            return new SnapshotFilaApu(seccionTipo, true, null, null, null, porcentaje, null, null);
+            return new SnapshotFilaApu(seccionTipo, true, null, null, null, porcentaje, null, null, null);
         }
     }
 
