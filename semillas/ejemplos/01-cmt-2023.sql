@@ -8,6 +8,7 @@ DO $semilla$
 DECLARE
   _correo TEXT := current_setting('ejemplos.cuenta');
   _cuenta usuario%ROWTYPE;
+  _ajenos TEXT;
 BEGIN
 
 -- El bloqueo hace esperar a otra carga simultánea, que después encuentra el ejemplo y no lo repite.
@@ -675,6 +676,15 @@ FROM (VALUES
 ) v(n, codigo, tipo, descripcion, unidad, precio)
 JOIN base_insumos b ON b.public_id = pg_temp.semilla_id(2, 1)
 ORDER BY v.n;
+
+-- Un número publicado no cambia de insumo: si no, el enlace uniría dos distintos sin que se notara.
+SELECT string_agg(i.codigo || ' con ' || c.codigo, ', ' ORDER BY i.id) INTO _ajenos
+FROM insumo i
+JOIN insumo c ON c.id = i.insumo_central_id AND c.codigo <> i.codigo
+WHERE i.base_id = (SELECT id FROM base_insumos WHERE public_id = pg_temp.semilla_id(2, 1));
+IF _ajenos IS NOT NULL THEN
+  RAISE EXCEPTION '%: los números de insumo no son los de su base central; enlazaría %', 'CMT-2023', _ajenos;
+END IF;
 
 CREATE TEMP TABLE semilla_presupuesto (
   version INT, vigente BOOLEAN, origen INT, notas TEXT, ci NUMERIC, total NUMERIC,

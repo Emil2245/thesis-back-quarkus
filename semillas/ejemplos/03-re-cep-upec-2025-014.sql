@@ -8,6 +8,7 @@ DO $semilla$
 DECLARE
   _correo TEXT := current_setting('ejemplos.cuenta');
   _cuenta usuario%ROWTYPE;
+  _ajenos TEXT;
 BEGIN
 
 -- El bloqueo hace esperar a otra carga simultánea, que después encuentra el ejemplo y no lo repite.
@@ -316,7 +317,7 @@ FROM (VALUES
 (263,'MAT-0191','MATERIAL','Cerradura electromagnética','u',90),
 (264,'MAT-0192','MATERIAL','Pulsador no touch','u',78),
 (265,'MO-0031','MANO_OBRA','Ingeniero electronico','h',4.77),
-(266,'MO-0032','MANO_OBRA','Supervisor eléctrico general / Supervisor sanitario general (Estr.Oc B3)','h',4.76),
+(266,'MO-0032','MANO_OBRA','Supervisor eléctrico general / Supervisor sanitario general (Estr.Oc B3)','h',4.76),
 (267,'MAT-0193','MATERIAL','Cable utp categoria 6a','u',0.75),
 (268,'MAT-0194','MATERIAL','Camara tipo domo interiores','u',103.4),
 (269,'MAT-0195','MATERIAL','Camara tipo tubo o bala exteriores','u',221),
@@ -665,6 +666,15 @@ FROM (VALUES
 ) v(n, codigo, tipo, descripcion, unidad, precio)
 JOIN base_insumos b ON b.public_id = pg_temp.semilla_id(2, 1)
 ORDER BY v.n;
+
+-- Un número publicado no cambia de insumo: si no, el enlace uniría dos distintos sin que se notara.
+SELECT string_agg(i.codigo || ' con ' || c.codigo, ', ' ORDER BY i.id) INTO _ajenos
+FROM insumo i
+JOIN insumo c ON c.id = i.insumo_central_id AND c.codigo <> i.codigo
+WHERE i.base_id = (SELECT id FROM base_insumos WHERE public_id = pg_temp.semilla_id(2, 1));
+IF _ajenos IS NOT NULL THEN
+  RAISE EXCEPTION '%: los números de insumo no son los de su base central; enlazaría %', 'RE-CEP-UPEC-2025-014', _ajenos;
+END IF;
 
 CREATE TEMP TABLE semilla_presupuesto (
   version INT, vigente BOOLEAN, origen INT, notas TEXT, ci NUMERIC, total NUMERIC,

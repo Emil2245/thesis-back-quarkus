@@ -9,8 +9,8 @@
         {"esHerramientaMenor": true}
       ]},
       {"tipo": "MANO_OBRA", "lineas": [
-        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.5, "precioOverride": null},
-        {"insumoCodigo": "MO-002", "cantidad": 0.1, "rendimiento": 0.5, "precioOverride": null}
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.5},
+        {"insumoCodigo": "MO-002", "cantidad": 0.1, "rendimiento": 0.5}
       ]},
       {"tipo": "MATERIAL", "lineas": []},
       {"tipo": "TRANSPORTE", "lineas": []}

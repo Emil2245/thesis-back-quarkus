@@ -291,7 +291,7 @@ FROM (VALUES
 (263,'MAT-0191','MATERIAL','Cerradura electromagnética','u',90),
 (264,'MAT-0192','MATERIAL','Pulsador no touch','u',78),
 (265,'MO-0031','MANO_OBRA','Ingeniero electronico','h',4.77),
-(266,'MO-0032','MANO_OBRA','Supervisor eléctrico general / Supervisor sanitario general (Estr.Oc B3)','h',4.76),
+(266,'MO-0032','MANO_OBRA','Supervisor eléctrico general / Supervisor sanitario general (Estr.Oc B3)','h',4.76),
 (267,'MAT-0193','MATERIAL','Cable utp categoria 6a','u',0.75),
 (268,'MAT-0194','MATERIAL','Camara tipo domo interiores','u',103.4),
 (269,'MAT-0195','MATERIAL','Camara tipo tubo o bala exteriores','u',221),

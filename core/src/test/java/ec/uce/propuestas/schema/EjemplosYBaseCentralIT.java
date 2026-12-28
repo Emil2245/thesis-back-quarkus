@@ -6,16 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.recalculo.RecalculoService;
+import ec.uce.propuestas.support.CopiaDelGenerador;
 import ec.uce.propuestas.support.CuentasDePrueba;
 import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Plan 060: cada insumo de un ejemplo queda enlazado con el de la base central de su documento. */
 @QuarkusTest
@@ -89,6 +92,30 @@ class EjemplosYBaseCentralIT {
                 base.leer("SELECT i.codigo " + ENLACES
                         + "WHERE NOT EXISTS (SELECT 1 FROM apu_detalle x WHERE x.insumo_id = i.id)"),
                 "insumos que no usa ninguna fila");
+    }
+
+    /** Con el catálogo ya cargado, intercambiar dos números uniría el peón del ejemplo con el maestro de la base. */
+    @Test
+    void si_dos_insumos_intercambian_su_numero_el_ejemplo_no_se_carga(@TempDir Path carpeta) throws Exception {
+        ProyectosSembrados base = ProyectosSembrados.vacia(ds);
+        CuentasDePrueba.crear(ds);
+        base.cargarCatalogo();
+        CopiaDelGenerador copia = CopiaDelGenerador.en(carpeta);
+        copia.cambiar("datos/01-cmt-2023/insumos.csv", "\n1,MO-001,", "\n0,MO-001,");
+        copia.cambiar("datos/01-cmt-2023/insumos.csv", "\n2,MO-002,", "\n1,MO-002,");
+        copia.cambiar("datos/01-cmt-2023/insumos.csv", "\n0,MO-001,", "\n2,MO-001,");
+        assertEquals("", copia.generar());
+
+        String error = assertThrows(
+                        IllegalStateException.class,
+                        () -> base.cargarEjemplos(copia.semillas(), ProyectosSembrados.ADMIN))
+                .getMessage();
+
+        assertTrue(
+                error.contains("CMT-2023: los números de insumo no son los de su base central; "
+                        + "enlazaría MO-002 con MO-001, MO-001 con MO-002"),
+                error);
+        assertEquals(List.of("0"), base.leer("SELECT count(*) FROM proyecto"));
     }
 
     /** Se estropean los precios del ejemplo y se traen los de la base central: así se sabe que el total sale de ella. */

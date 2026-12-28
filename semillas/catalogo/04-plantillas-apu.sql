@@ -13,7 +13,7 @@ INSERT INTO plantilla_apu (public_id, nombre, tipo, descripcion_rubro, unidad, s
 SELECT v.public_id, v.nombre, 'SISTEMA', v.descripcion_rubro, v.unidad, v.secciones
 FROM (VALUES
   ('0192f6c4-7c8a-7abc-8000-000000002001'::uuid, 'Retiro de pisos de porcelanato/cerámica (Sistema)', 'Retiro de pisos de porcelanato/cerámica', 'm2',
-   '{"secciones":[{"tipo":"EQUIPO","lineas":[{"esHerramientaMenor":true}]},{"tipo":"MANO_OBRA","lineas":[{"insumoCodigo":"MO-001","cantidad":0.1,"rendimiento":0.5,"precioOverride":null},{"insumoCodigo":"MO-002","cantidad":0.1,"rendimiento":0.5,"precioOverride":null}]},{"tipo":"MATERIAL","lineas":[]},{"tipo":"TRANSPORTE","lineas":[]}]}'::jsonb),
+   '{"secciones":[{"tipo":"EQUIPO","lineas":[{"esHerramientaMenor":true}]},{"tipo":"MANO_OBRA","lineas":[{"insumoCodigo":"MO-001","cantidad":0.1,"rendimiento":0.5},{"insumoCodigo":"MO-002","cantidad":0.1,"rendimiento":0.5}]},{"tipo":"MATERIAL","lineas":[]},{"tipo":"TRANSPORTE","lineas":[]}]}'::jsonb),
   ('0192f6c4-7c8a-7abc-8000-000000002010'::uuid, 'Replanteo y nivelación de terreno', 'Replanteo y nivelación de terreno para obras civiles', 'm2',
    '{"secciones":[{"tipo":"EQUIPO","lineas":[{"esHerramientaMenor":true}]},{"tipo":"MANO_OBRA","lineas":[{"insumoCodigo":"MO-001","cantidad":0.1,"rendimiento":0.1},{"insumoCodigo":"MO-002","cantidad":1,"rendimiento":0.1}]},{"tipo":"MATERIAL","lineas":[]},{"tipo":"TRANSPORTE","lineas":[]}]}'::jsonb),
   ('0192f6c4-7c8a-7abc-8000-000000002011'::uuid, 'Contrapiso de hormigón simple', 'Contrapiso de hormigón para edificaciones públicas', 'm2',

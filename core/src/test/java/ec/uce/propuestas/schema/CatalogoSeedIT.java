@@ -48,8 +48,10 @@ class CatalogoSeedIT {
                         + "ORDER BY min(i.id)"));
         assertEquals(
                 List.of(),
-                base.leer("SELECT codigo FROM insumo GROUP BY base_id, codigo HAVING count(*) > 1"),
-                "códigos repetidos dentro de una base");
+                base.leer(
+                        "SELECT string_agg(codigo, ' y ') FROM insumo "
+                                + "GROUP BY base_id, tipo, lower(descripcion), lower(unidad), precio_unitario HAVING count(*) > 1"),
+                "el mismo insumo, con el mismo precio y dos códigos, dentro de una base");
         assertEquals(
                 List.of("0|0|0"),
                 base.leer("SELECT concat_ws('|', (SELECT count(*) FROM usuario), (SELECT count(*) FROM proyecto), "

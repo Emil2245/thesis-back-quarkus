@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import sys
+import unicodedata
 from decimal import Decimal
 from pathlib import Path
 
@@ -52,11 +53,39 @@ TEXTO = set(
     titulo_et_1 titulo_et_2 moneda mensaje_footer modo_codigo_rubro redondeo_empates notas unidad_tiempo huella tipo
     unidad item avance avance_partida codigo_rubro insumo""".split()
 )
+BOOLEANO = set(
+    """mostrar_secciones_vacias sufijos_seccion_activos mostrar_subtotales_seccion mostrar_subtotales_pie
+    mostrar_nombre_proyecto_header enumerar_apus ci_individual_habilitado vigente con_partida""".split()
+)
+ENTERO = set("n version origen padre orden periodos capitulo apu seccion anio plazo_ejecucion primera_seccion".split())
+CON_SALTOS = {"notas", "mensaje_footer"}
+OPCIONAL = {
+    "proyecto": "descripcion fecha_inicio subdireccion_institucional titulo_et_1 titulo_et_2".split(),
+    "parametros": """mensaje_footer redondeo_costo_hora redondeo_costo_fila redondeo_subtotales redondeo_costo_directo
+        redondeo_costo_indirecto redondeo_renglon""".split(),
+    "presupuestos": "origen notas ci total_revisado huella".split(),
+    "insumos": [],
+    "capitulos": ["padre"],
+    "apus": "ci hm peso_partida avance_partida codigo_rubro".split(),
+    "filas": "insumo cantidad costo_hora rendimiento descripcion propio".split(),
+}
+# Números de insumos que ya no están en insumos.csv. Solo hace falta si se retiró alguno.
+RETIRADOS = ["n", "codigo"]
+CORRECCIONES = "tabla clave campo valor_actual valor_correcto fuente".split()
+# Dónde está una fila, para decirlo si algo falla. No es una columna de los datos.
+EN = object()
 
 
 def exigir(condicion, mensaje):
     if not condicion:
         sys.exit(f"No se pueden generar las semillas: {mensaje}")
+
+
+def exigir_texto(v, donde):
+    """Lo que no puede llevar ningún texto: iría a la base sin que nadie lo viera, o partiría el SQL."""
+    exigir(v == v.strip(), f"{donde}: «{v}» empieza o termina con espacios")
+    exigir(unicodedata.is_normalized("NFC", v), f"{donde}: «{v}» lleva una tilde como carácter aparte; escríbalo en NFC")
+    exigir("$semilla$" not in v and "$catalogo$" not in v, f"{donde}: «{v}» contiene la marca que delimita el SQL")
 
 
 # --- extraer: de la base a CSV ---------------------------------------------------------------------
@@ -80,9 +109,22 @@ def celda(v):
 def escribir_csv(carpeta, tabla, filas):
     salida = io.StringIO()
     escritor = csv.writer(salida, lineterminator="\n")
-    escritor.writerow(TABLAS[tabla])
+    escritor.writerow(RETIRADOS if tabla == "retirados" else TABLAS[tabla])
     escritor.writerows([celda(v) for v in fila] for fila in filas)
     (carpeta / f"{tabla}.csv").write_text(salida.getvalue(), encoding="utf-8", newline="")
+
+
+def numerar_insumos(codigos, anteriores, retirados):
+    """El número de cada código, y los retirados. Un número publicado no cambia de insumo ni se reutiliza."""
+    conocidos = {**retirados, **anteriores}
+    siguiente = max(conocidos.values(), default=0) + 1
+    numeros = {}
+    for codigo in codigos:
+        if codigo not in conocidos:
+            conocidos[codigo] = siguiente
+            siguiente += 1
+        numeros[codigo] = conocidos[codigo]
+    return numeros, {c: n for c, n in conocidos.items() if c not in numeros}
 
 
 def numerar(filas):
@@ -203,16 +245,23 @@ def extraer(args):
          c["orden"], c["total"]]
         for c in capitulos
     ]  # fmt: skip
-    filas_insumo = [
-        [n, i["codigo"], i["tipo"], i["descripcion"], i["unidad"], i["precio_unitario"]] for n, i in enumerate(insumos, 1)
-    ]
-
     carpeta = DATOS / args.carpeta
+    anteriores, retirados = (
+        {x["codigo"]: int(x["n"]) for x in leer_csv(carpeta / f"{tabla}.csv", columnas)} if (carpeta / f"{tabla}.csv").exists() else {}
+        for tabla, columnas in (("insumos", TABLAS["insumos"]), ("retirados", RETIRADOS))
+    )
+    numeros, retirados = numerar_insumos([i["codigo"] for i in insumos], anteriores, retirados)
+    filas_insumo = sorted(
+        [numeros[i["codigo"]], i["codigo"], i["tipo"], i["descripcion"], i["unidad"], i["precio_unitario"]] for i in insumos
+    )
+
     carpeta.mkdir(parents=True, exist_ok=True)
     escribir_csv(carpeta, "proyecto", [[*(proyecto[c] for c in PROYECTO), primera]])
     escribir_csv(carpeta, "parametros", [[parametros[c] for c in PARAMETROS]])
     escribir_csv(carpeta, "presupuestos", filas_presupuesto)
     escribir_csv(carpeta, "insumos", filas_insumo)
+    if retirados:
+        escribir_csv(carpeta, "retirados", sorted([n, c] for c, n in retirados.items()))
     escribir_csv(carpeta, "capitulos", filas_capitulo)
     escribir_csv(carpeta, "apus", filas_apu)
     escribir_csv(carpeta, "filas", filas_detalle)
@@ -238,44 +287,215 @@ def valores(tabla, filas, numeradas=False):
     )
 
 
-def leer_csv(ruta, columnas=None):
-    with ruta.open(encoding="utf-8", newline="") as archivo:
-        lector = csv.DictReader(archivo, strict=True)
-        filas = list(lector)
-    exigir(columnas is None or lector.fieldnames == columnas, f"{ruta.name}: columnas {lector.fieldnames}")
-    exigir(all(None not in f and None not in f.values() for f in filas), f"{ruta.name}: filas con celdas de más o de menos")
+def leer_csv(ruta, columnas, opcionales=()):
+    """Las filas de un CSV, con cada celda comprobada por separado."""
+    nombre = f"{ruta.parent.name}/{ruta.name}"
+    filas, inicio = [], 2
+    try:
+        with ruta.open(encoding="utf-8", newline="") as archivo:
+            lector = csv.DictReader(archivo, strict=True)
+            exigir(lector.fieldnames == columnas, f"{nombre}: las columnas son {lector.fieldnames} y deben ser {columnas}")
+            for f in lector:
+                donde = f"{nombre}, fila {inicio}"
+                inicio = lector.line_num + 1
+                exigir(
+                    None not in f and None not in f.values(),
+                    f"{donde}: tiene celdas de más o de menos; quizá una coma sin comillas o una comilla sin cerrar",
+                )
+                for c, v in f.items():
+                    exigir_celda(c, v, c in opcionales, f"{donde}, columna {c}")
+                f[EN] = donde
+                filas.append(f)
+    except csv.Error as e:
+        exigir(False, f"{nombre}, desde la fila {inicio}: el CSV no se puede leer; quizá una comilla sin cerrar ({e})")
+    except UnicodeDecodeError:
+        exigir(False, f"{nombre}: no está en UTF-8")
     return filas
+
+
+def exigir_celda(columna, v, opcional, donde):
+    if v == "":
+        exigir(opcional, f"{donde}: está vacía")
+    elif columna in TEXTO or columna in CORRECCIONES:
+        exigir_texto(v, donde)
+        exigir(columna in CON_SALTOS or not re.search(r"[\r\n]", v), f"{donde}: hay un salto de línea; quizá una comilla sin cerrar")
+    elif columna in BOOLEANO:
+        exigir(v in ("TRUE", "FALSE"), f"{donde}: «{v}» no es TRUE ni FALSE")
+    elif columna in ENTERO:
+        exigir(re.fullmatch(r"\d+", v), f"{donde}: «{v}» no es un número entero")
+    else:
+        exigir(re.fullmatch(r"-?\d+(\.\d+)?", v), f"{donde}: «{v}» no es un número; los decimales van con punto")
+
+
+def unicas(filas, *columnas):
+    """Las filas por el valor de esas columnas, que no se puede repetir."""
+    vistas = {}
+    for f in filas:
+        clave = tuple(f[c] for c in columnas)
+        exigir(clave not in vistas, f"{f[EN]}: repite {', '.join(columnas)} {', '.join(clave)}, que ya está en {vistas.get(clave, f)[EN]}")
+        vistas[clave] = f
+    return {c[0] if len(columnas) == 1 else c: f for c, f in vistas.items()}
+
+
+def exigir_insumo(i):
+    exigir(i["tipo"] in SECCIONES, f"{i[EN]}: el tipo «{i['tipo']}» no es {', '.join(SECCIONES)}")
+    exigir(len(i["codigo"]) <= 50, f"{i[EN]}: el código pasa de 50 caracteres")
+    exigir(len(i["unidad"]) <= 10, f"{i[EN]}: la unidad «{i['unidad']}» pasa de 10 caracteres")
+    exigir(i["tipo"] in SECCIONES[2:] or i["unidad"] == "h", f"{i[EN]}: la unidad de {i['tipo']} es h, no «{i['unidad']}»")
+    precio = Decimal(i["precio"])
+    exigir(precio > 0, f"{i[EN]}: el precio {i['precio']} no es mayor que 0")
+    exigir(precio == round(precio, 6), f"{i[EN]}: el precio {i['precio']} tiene más de 6 decimales")
 
 
 def leer_fuente(f):
     """Los datos de un documento, comprobados."""
-    d = {tabla: leer_csv(DATOS / f["carpeta"] / f"{tabla}.csv", columnas) for tabla, columnas in TABLAS.items()}
-    quien = d["proyecto"][0]["codigo"]
-    insumos = {i["codigo"]: i for i in d["insumos"]}
-    exigir(len(insumos) == len(d["insumos"]), f"{quien}: hay códigos de insumo repetidos")
-    exigir(len({i["n"] for i in d["insumos"]}) == len(insumos), f"{quien}: hay números de insumo repetidos")
-    usados = {x["insumo"] for x in d["filas"]} - {""}
-    exigir(usados == set(insumos), f"{quien}: insumos sin fila o sin definir: {sorted(usados ^ set(insumos))}")
-    exigir(set(f["fuera_de_la_base"]) <= set(insumos), f"{quien}: se excluye un insumo que no existe")
+    carpeta = DATOS / f["carpeta"]
+    d = {tabla: leer_csv(carpeta / f"{tabla}.csv", columnas, OPCIONAL[tabla]) for tabla, columnas in TABLAS.items()}
+    for tabla in ("proyecto", "parametros"):
+        exigir(len(d[tabla]) == 1, f"{carpeta.name}/{tabla}.csv: debe tener una sola fila")
+
+    insumos = unicas(d["insumos"], "codigo")
+    numeros = {int(n) for n in unicas(d["insumos"], "n")}
+    ruta = carpeta / "retirados.csv"
+    retirados = leer_csv(ruta, RETIRADOS) if ruta.exists() else []
+    for x in retirados:
+        exigir(int(x["n"]) not in numeros and x["codigo"] not in insumos, f"{x[EN]}: ese número o ese código sigue en insumos.csv")
+    numeros |= {int(n) for n in unicas(retirados, "n")}
+    huecos = sorted(set(range(1, max(numeros) + 1)) - numeros)
+    exigir(not huecos, f"{carpeta.name}/insumos.csv: faltan los números {huecos}; si se retiró un insumo, anótelo en retirados.csv")
+    for i in d["insumos"]:
+        exigir_insumo(i)
+
+    versiones = unicas(d["presupuestos"], "version")
+    for p in d["presupuestos"]:
+        exigir(p["origen"] in {"", *versiones}, f"{p[EN]}: no existe la versión de origen {p['origen']}")
+    capitulos = unicas(d["capitulos"], "n")
+    for c in d["capitulos"]:
+        exigir(c["version"] in versiones, f"{c[EN]}: no existe la versión {c['version']}")
+        exigir(
+            c["padre"] == "" or capitulos.get(c["padre"], {}).get("version") == c["version"],
+            f"{c[EN]}: no existe el capítulo padre {c['padre']} en la versión {c['version']}",
+        )
+    apus = unicas(d["apus"], "n")
+    unicas(d["apus"], "version", "codigo")
+    for a in d["apus"]:
+        exigir(a["version"] in versiones, f"{a[EN]}: no existe la versión {a['version']}")
+        exigir(
+            capitulos.get(a["capitulo"], {}).get("version") == a["version"],
+            f"{a[EN]}: no existe el capítulo {a['capitulo']} en la versión {a['version']}",
+        )
+
+    unicas(d["filas"], "apu", "seccion", "orden")
     for x in d["filas"]:
-        i = insumos.get(x["insumo"], {})
-        exigir(x["propio"] == "" or x["propio"] != i["precio"], f"{quien}, APU {x['apu']}: precio fijado igual al del insumo")
+        exigir(x["apu"] in apus, f"{x[EN]}: no existe el APU {x['apu']}")
+        exigir(x["seccion"] in ("1", "2", "3", "4"), f"{x[EN]}: la sección {x['seccion']} no es 1, 2, 3 ni 4")
+        if x["insumo"] == "":
+            exigir(x["propio"] == "", f"{x[EN]}: la herramienta menor no lleva precio; si es un insumo, falta su código")
+            exigir(x["descripcion"] != "", f"{x[EN]}: la herramienta menor no tiene descripción")
+            continue
+        exigir(x["insumo"] in insumos, f"{x[EN]}: no existe el insumo {x['insumo']}")
+        i = insumos[x["insumo"]]
+        exigir(i["tipo"] == SECCIONES[int(x["seccion"]) - 1], f"{x[EN]}: el insumo {i['codigo']} es {i['tipo']} y está en otra sección")
+        exigir(x["cantidad"] != "", f"{x[EN]}: falta la cantidad")
+        exigir(x["propio"] == "" or Decimal(x["propio"]) > 0, f"{x[EN]}: el precio {x['propio']} no es mayor que 0")
+        exigir(x["propio"] == "" or Decimal(x["propio"]) != Decimal(i["precio"]), f"{x[EN]}: fija el mismo precio que ya tiene el insumo")
+    usados = {x["insumo"] for x in d["filas"]}
+    for i in d["insumos"]:
+        exigir(i["codigo"] in usados, f"{i[EN]}: ninguna fila usa el insumo {i['codigo']}")
+    con_filas = {x["apu"] for x in d["filas"]}
+    for a in d["apus"]:
+        exigir(a["n"] in con_filas, f"{a[EN]}: el APU {a['codigo']} no tiene filas")
+    for codigo in f["fuera_de_la_base"]:
+        exigir(codigo in insumos, f"fuentes.json, {f['proceso']}: se excluye el insumo {codigo}, que no existe")
     return d
+
+
+def leer_correcciones(datos):
+    """Correcciones de escritura de las bases centrales y de la biblioteca, nunca de los ejemplos."""
+    ruta = DATOS / "ortografia.csv"
+    correcciones = leer_csv(ruta, CORRECCIONES) if ruta.exists() else []
+    unicas(correcciones, "tabla", "clave", "campo")
+    for c in correcciones:
+        exigir(c["tabla"] in ("insumo", "apu"), f"{c[EN]}: la tabla «{c['tabla']}» no es insumo ni apu")
+        exigir(c["campo"] in ("descripcion", "unidad"), f"{c[EN]}: no se corrige «{c['campo']}»")
+        proceso, _, codigo = c["clave"].partition(": ")
+        exigir(proceso in datos, f"{c[EN]}: no existe el proceso «{proceso}»; la clave es «proceso: código»")
+        f, d = datos[proceso]
+        filas = [x for x in d[c["tabla"] + "s"] if x["codigo"] == codigo]
+        exigir(filas, f"{c[EN]}: {proceso} no tiene el {c['tabla']} «{codigo}»")
+        exigir(c["tabla"] == "apu" or codigo not in f["fuera_de_la_base"], f"{c[EN]}: el insumo {codigo} no está en la base central")
+        exigir(
+            all(x[c["campo"]] == c["valor_actual"] for x in filas),
+            f"{c[EN]}: el valor actual es «{filas[0][c['campo']]}», no «{c['valor_actual']}»",
+        )
+        exigir(c["valor_correcto"] != c["valor_actual"], f"{c[EN]}: no corrige nada")
+    return correcciones
 
 
 def insumos_centrales(f, d, correcciones):
     """Los del ejemplo, sin los excluidos y con la escritura corregida, si hay correcciones."""
     insumos = [dict(i) for i in d["insumos"] if i["codigo"] not in f["fuera_de_la_base"]]
-    por_codigo = {i["codigo"]: i for i in insumos}
+    por_clave = {f"{f['proceso']}: {i['codigo']}": i for i in insumos}
     for c in correcciones:
-        proceso, codigo = c["clave"].split(": ", 1)
-        if c["tabla"] != "insumo" or proceso != f["proceso"]:
-            continue
-        i = por_codigo.get(codigo, {})
-        exigir(c["campo"] in ("descripcion", "unidad"), f"{c['clave']}: no se corrige «{c['campo']}»")
-        exigir(i.get(c["campo"]) == c["valor_actual"], f"{c['clave']}: la corrección no corresponde al dato")
-        i[c["campo"]] = c["valor_correcto"]
+        if c["tabla"] == "insumo" and c["clave"] in por_clave:
+            por_clave[c["clave"]][c["campo"]] = c["valor_correcto"]
+            exigir_insumo(por_clave[c["clave"]])
     return insumos
+
+
+def leer_plantillas(datos, centrales):
+    """Las plantillas de APU, comprobadas: solo claves conocidas y cada insumo, con su tipo, en alguna base central."""
+    plantillas = json.loads((DATOS / "plantillas-apu.json").read_text(encoding="utf-8"))
+    con_codigo = {(i["tipo"], i["codigo"]) for i in centrales}
+    con_texto = {(i["tipo"], i["codigo"], i["descripcion"], i["unidad"]) for i in centrales}
+    numeros = set()
+
+    def claves(donde, objeto, obligatorias, opcionales=""):
+        faltan, sobran = set(obligatorias.split()) - set(objeto), set(objeto) - set(f"{obligatorias} {opcionales}".split())
+        exigir(not faltan, f"{donde}: falta {', '.join(sorted(faltan))}")
+        exigir(not sobran, f"{donde}: clave desconocida {', '.join(sorted(sobran))}")
+        for k, v in objeto.items():
+            if isinstance(v, str):
+                exigir(v != "", f"{donde}: {k} está vacío")
+                exigir_texto(v, f"{donde}, {k}")
+
+    for p in plantillas:
+        donde = f"plantillas-apu.json, plantilla {p.get('n')}"
+        claves(donde, p, "n nombre descripcion_rubro unidad secciones", "sinHerramientaMenor origen")
+        exigir(isinstance(p["n"], int) and p["n"] not in numeros, f"{donde}: el número no es entero o está repetido")
+        numeros.add(p["n"])
+        exigir(p.get("sinHerramientaMenor", True) is True, f"{donde}: sinHerramientaMenor solo puede ser true")
+        if "origen" in p:
+            claves(f"{donde}, origen", p["origen"], "proceso apu")
+            proceso, apu = p["origen"]["proceso"], p["origen"]["apu"]
+            exigir(
+                proceso in datos and any(a["codigo"] == apu for a in datos[proceso][1]["apus"]),
+                f"{donde}: no existe el APU de origen {apu} de {proceso}",
+            )
+        tipos = [s.get("tipo") for s in p["secciones"]]
+        exigir(set(tipos) <= set(SECCIONES) and len(set(tipos)) == len(tipos), f"{donde}: secciones repetidas o desconocidas {tipos}")
+        menores = 0
+        for s in p["secciones"]:
+            claves(f"{donde}, {s['tipo']}", s, "tipo lineas")
+            for k, linea in enumerate(s["lineas"], 1):
+                aqui = f"{donde}, {s['tipo']}, línea {k}"
+                if "esHerramientaMenor" in linea:
+                    claves(aqui, linea, "esHerramientaMenor", "porcentajeHerramientaMenor")
+                    exigir(linea["esHerramientaMenor"] is True and s["tipo"] == "EQUIPO", f"{aqui}: herramienta menor mal puesta")
+                    menores += 1
+                    continue
+                claves(aqui, linea, "insumoCodigo cantidad", "insumoDescripcion insumoUnidad rendimiento")
+                for c in ("cantidad", "rendimiento"):
+                    exigir(re.fullmatch(r"\d+(\.\d+)?", str(linea.get(c, 1))), f"{aqui}: {c} «{linea.get(c)}» no es un número")
+                texto = [linea.get("insumoDescripcion"), linea.get("insumoUnidad")]
+                exigir((texto[0] is None) == (texto[1] is None), f"{aqui}: la descripción y la unidad del insumo van juntas")
+                clave = (s["tipo"], linea["insumoCodigo"])
+                exigir(
+                    clave in con_codigo if texto[0] is None else (*clave, *texto) in con_texto,
+                    f"{aqui}: ninguna base central tiene el insumo {' | '.join(x for x in (*clave, *texto) if x)}",
+                )
+        exigir(menores <= ("sinHerramientaMenor" not in p), f"{donde}: sobra una herramienta menor")
+    return plantillas
 
 
 def sql_base_central(f, insumos):
@@ -339,7 +559,9 @@ def sql_plantillas(plantillas):
     filas = ",\n".join(
         f"  ('0192f6c4-7c8a-7abc-8000-{p['n']:012d}'::uuid, {lit('descripcion', p['nombre'])},"
         f" {lit('descripcion', p['descripcion_rubro'])}, {lit('unidad', p['unidad'])},\n   "
-        + lit("descripcion", json.dumps({"secciones": p["secciones"]}, ensure_ascii=False, separators=(",", ":")))
+        + lit("descripcion", json.dumps(
+            {k: p[k] for k in ("sinHerramientaMenor", "origen", "secciones") if k in p},
+            ensure_ascii=False, separators=(",", ":")))
         + "::jsonb)"
         for p in plantillas
     )
@@ -385,6 +607,7 @@ DO $semilla$
 DECLARE
   _correo TEXT := current_setting('ejemplos.cuenta');
   _cuenta usuario%ROWTYPE;
+  _ajenos TEXT;
 BEGIN
 
 -- El bloqueo hace esperar a otra carga simultánea, que después encuentra el ejemplo y no lo repite.
@@ -431,6 +654,15 @@ FROM (VALUES
 ) v(n, codigo, tipo, descripcion, unidad, precio)
 JOIN base_insumos b ON b.public_id = pg_temp.semilla_id(2, 1)
 ORDER BY v.n;
+
+-- Un número publicado no cambia de insumo: si no, el enlace uniría dos distintos sin que se notara.
+SELECT string_agg(i.codigo || ' con ' || c.codigo, ', ' ORDER BY i.id) INTO _ajenos
+FROM insumo i
+JOIN insumo c ON c.id = i.insumo_central_id AND c.codigo <> i.codigo
+WHERE i.base_id = (SELECT id FROM base_insumos WHERE public_id = pg_temp.semilla_id(2, 1));
+IF _ajenos IS NOT NULL THEN
+  RAISE EXCEPTION '%: los números de insumo no son los de su base central; enlazaría %', {codigo}, _ajenos;
+END IF;
 
 CREATE TEMP TABLE semilla_presupuesto (
   version INT, vigente BOOLEAN, origen INT, notas TEXT, ci NUMERIC, total NUMERIC,
@@ -548,16 +780,17 @@ END $semilla$;
 
 def generar(args):
     fuentes = json.loads((DATOS / "fuentes.json").read_text(encoding="utf-8"))
-    # Correcciones de escritura para las bases centrales, nunca para los ejemplos. Sin el archivo no se corrige nada.
-    ruta = DATOS / "ortografia.csv"
-    correcciones = leer_csv(ruta) if ruta.exists() else []
-    salida = {}
-    for f in fuentes:
-        d = leer_fuente(f)
-        salida[f"catalogo/{f['carpeta']}.sql"] = sql_base_central(f, insumos_centrales(f, d, correcciones))
+    for campo in ("numero", "carpeta", "proceso"):
+        exigir(len({f[campo] for f in fuentes}) == len(fuentes), f"fuentes.json: hay un valor repetido en {campo}")
+    datos = {f["proceso"]: (f, leer_fuente(f)) for f in fuentes}
+    correcciones = leer_correcciones(datos)
+    salida, centrales = {}, []
+    for f, d in datos.values():
+        propios = insumos_centrales(f, d, correcciones)
+        centrales += propios
+        salida[f"catalogo/{f['carpeta']}.sql"] = sql_base_central(f, propios)
         salida[f"ejemplos/{f['carpeta']}.sql"] = sql_ejemplo(f, d)
-    plantillas = json.loads((DATOS / "plantillas-apu.json").read_text(encoding="utf-8"))
-    salida["catalogo/04-plantillas-apu.sql"] = sql_plantillas(plantillas)
+    salida["catalogo/04-plantillas-apu.sql"] = sql_plantillas(leer_plantillas(datos, centrales))
 
     distintos = [r for r, sql in salida.items() if not (SEMILLAS / r).exists() or (SEMILLAS / r).read_bytes() != sql.encode()]
     if args.comprobar:
@@ -568,17 +801,22 @@ def generar(args):
     print(f"{len(salida)} archivos, " + ("al día" if args.comprobar else f"{len(distintos)} cambiados"))
 
 
-a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ordenes = a.add_subparsers(dest="orden", required=True)
-g = ordenes.add_parser("generar", help="escribe los SQL a partir de semillas/datos/")
-g.add_argument("--comprobar", action="store_true", help="solo dice si los SQL están al día")
-g.set_defaults(ejecutar=generar)
-e = ordenes.add_parser("extraer", help="saca a CSV un proyecto de una base local")
-e.add_argument("carpeta", help="carpeta de semillas/datos/ que se escribe")
-e.add_argument("codigo", help="código del proyecto en la base")
-e.add_argument("--psql", required=True, help="orden de psql con su conexión")
-e.add_argument("--cuenta", default="", help="correo del dueño, si varios proyectos tienen ese código")
-e.add_argument("--sin-firmantes", action="store_true", help="omite los firmantes; sin esto se detiene si hay")
-e.set_defaults(ejecutar=extraer)
-args = a.parse_args()
-args.ejecutar(args)
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ordenes = a.add_subparsers(dest="orden", required=True)
+    g = ordenes.add_parser("generar", help="escribe los SQL a partir de semillas/datos/")
+    g.add_argument("--comprobar", action="store_true", help="solo dice si los SQL están al día")
+    g.set_defaults(ejecutar=generar)
+    e = ordenes.add_parser("extraer", help="saca a CSV un proyecto de una base local")
+    e.add_argument("carpeta", help="carpeta de semillas/datos/ que se escribe")
+    e.add_argument("codigo", help="código del proyecto en la base")
+    e.add_argument("--psql", required=True, help="orden de psql con su conexión")
+    e.add_argument("--cuenta", default="", help="correo del dueño, si varios proyectos tienen ese código")
+    e.add_argument("--sin-firmantes", action="store_true", help="omite los firmantes; sin esto se detiene si hay")
+    e.set_defaults(ejecutar=extraer)
+    args = a.parse_args()
+    args.ejecutar(args)
+
+
+if __name__ == "__main__":
+    main()
