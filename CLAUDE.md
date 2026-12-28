@@ -236,10 +236,16 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
   `V001` es el esquema y `V002` los datos mínimos de arranque. Una migración nunca crea cuentas,
   proyectos, insumos ni plantillas: `MigracionesSinDatosIT` lo comprueba ([`plans/059`](plans/059-esquema-limpio-y-datos-aparte.md)).
 - **Datos aparte** ([`docs/04`](docs/04-SEED-ESCENARIOS.md)): las cuentas de prueba, con `scripts/cuentas-de-prueba.sh`;
-  la base central, las plantillas de APU y los ejemplos, con `scripts/cargar-ejemplos.sh`. En las pruebas,
+  las tres bases centrales y las plantillas de APU, con `scripts/cargar-catalogo.sh`; los ejemplos, después, con
+  `scripts/cargar-ejemplos.sh`. En las pruebas,
   `support/CuentasDePrueba` y `support/ProyectosSembrados`; no copies ese SQL en una clase.
-- **Proyectos de ejemplo**: Tulcán y dos de la UPEC, en `semillas/` (generadas por
-  `scripts/genera_semilla_proyecto.py`). Las carga una vez `scripts/cargar-ejemplos.sh` en una cuenta
+- **`semillas/catalogo/` y `semillas/ejemplos/` se generan** ([`plans/060`](plans/060-bases-centrales-y-ejemplos-enlazados.md)):
+  se cambian los datos de `semillas/datos/` y se ejecuta `python3 scripts/genera_semillas.py generar`, nunca el SQL
+  a mano (salvo `99-comprobar.sql`). `SemillasAlDiaTest` lo comprueba. El número `n` de un insumo ya publicado no se cambia ni
+  se reutiliza: de él sale el identificador que lo enlaza con su base central.
+- **`insumo.insumo_central_id`** solo lo llevan los insumos de los ejemplos y solo lo escriben las semillas. Un
+  disparador rechaza uno que no sea de una base CENTRAL. La copia de un proyecto no lo hereda.
+- **Proyectos de ejemplo**: Tulcán y dos de la UPEC. Los carga una vez `scripts/cargar-ejemplos.sh` en una cuenta
   SUPER_ADMIN; ni Flyway ni la imagen las llevan ([`plans/055`](plans/055-proyectos-de-ejemplo.md)). Guardan
   importes ya calculados: si cambia el motor, una tabla o la huella del presupuesto, `ProyectosUpecSeedIT` avisa y
   se regeneran.
@@ -274,7 +280,7 @@ comandos de verificación con salida esperada y salidas de escape («si X, STOP 
 - **`PanacheEntity` extends fails schema `validate`.** Always
   `PanacheEntityBase` + `@GeneratedValue(IDENTITY)`.
 - **The IESS insumos CSV has no `codigo` column** and empty `unidad` on
-  MO/EQ rows. `semillas/00-catalogo-apu.sql` uses synthetic codes and
+  MO/EQ rows. `semillas/datos/01-cmt-2023/insumos.csv` uses synthetic codes and
   substitutes `'h'` per schema CHECK.
 - **The EMELNORTE APU fixture has empty `secciones` and null `codigo`**
   — GM-24 is `@Disabled` for this reason. Not a code fix.

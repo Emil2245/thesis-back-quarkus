@@ -37,7 +37,7 @@ de las cuentas de `scripts/cuentas-de-prueba.sh`).
    La primera vez, crear las cuentas y cargar el catálogo, que las colecciones `07` a `12` usan:
    ```bash
    scripts/cuentas-de-prueba.sh psql -h localhost -U <usuario> -d <base>
-   scripts/cargar-ejemplos.sh admin@uce.edu.ec psql -h localhost -U <usuario> -d <base>
+   scripts/cargar-catalogo.sh psql -h localhost -U <usuario> -d <base>
    ```
 2. Desde la raíz del repositorio, ejecutar la colección con el environment `dev`
    (`environments/dev.bru`):
@@ -84,7 +84,7 @@ colección paralela, los casos del Plan 005:
 - `TC-09-19` / `TC-09-21`: owner-to-404 del lote y del detalle PERSONAL.
 
 Los casos derivan UUIDv7 de respuestas previas o usan únicamente el UUIDv7
-SISTEMA de `semillas/00-catalogo-apu.sql`; los lotes operan sobre el presupuesto nuevo capturado por
+SISTEMA de `semillas/catalogo/04-plantillas-apu.sql`; los lotes operan sobre el presupuesto nuevo capturado por
 `TC-09-11c`; no exponen BIGINT internos ni sustituyen los endpoints legados
 de listado/detalle.
 

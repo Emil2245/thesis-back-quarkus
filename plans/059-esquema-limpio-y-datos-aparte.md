@@ -14,7 +14,7 @@ datos. Toda base nueva nacía con cuentas de clave pública y con un proyecto de
 ## Cambios
 
 - **Migraciones.** `V001__esquema.sql` crea todo el esquema y `V002__referencia.sql`, los datos sin los que Core no
-  funciona: 11 unidades, la fila de `parametros_sistema` y 4 valores de referencia. Las tablas se crean en el mismo orden
+  funciona: 11 unidades (29 desde el 060), la fila de `parametros_sistema` y 4 valores de referencia. Las tablas se crean en el mismo orden
   que antes, porque PostgreSQL ejecuta las cascadas en el orden en que se crearon las claves
   ([`056`](056-compresion-y-borrado-restaurado.md)).
 - **Regla.** Una migración nunca crea cuentas, proyectos, insumos ni plantillas. `MigracionesSinDatosIT` falla si alguna
@@ -28,8 +28,8 @@ datos. Toda base nueva nacía con cuentas de clave pública y con un proyecto de
   entran. `AuthService` prueba las dos contraseñas públicas contra el hash de la cuenta, después de validar la clave. Así
   da igual su correo y cómo llegó a tenerla: cambio de contraseña, recuperación, invitación o ascenso. No escribe nada; la
   primera versión desactivaba y reactivaba cuentas, y podía deshacer una baja.
-- **Catálogo.** La base central de 93 insumos y las 12 plantillas de APU están en `semillas/00-catalogo-apu.sql`.
-  `scripts/cargar-ejemplos.sh` lo carga antes que los proyectos.
+- **Catálogo.** La base central de 93 insumos y las 12 plantillas de APU pasan a `semillas/`. El
+  [`060`](060-bases-centrales-y-ejemplos-enlazados.md) cambia esa base por tres y le da su propio script.
 
 Qué carga cada archivo: [`docs/04-SEED-ESCENARIOS.md`](../docs/04-SEED-ESCENARIOS.md).
 
@@ -60,7 +60,7 @@ Reescritas:
 
 - `SchemaBaselineIT` revisaba solo la V001 antigua; ahora, el esquema entero.
 - `V009SchemaIT` pasa a `CronogramaSchemaIT`, sin las dos pruebas del paso de V008 a V009.
-- `CentroMedicoTulcanSeedIT` y `TulcanRecalculoCompletoIT` revisan `semillas/01-cmt-2023.sql`.
+- `CentroMedicoTulcanSeedIT` y `TulcanRecalculoCompletoIT` revisan la semilla de Tulcán.
 - `CuentasSembradasIT` prueba el script, el reemplazo al arrancar y las vías por las que un administrador podría acabar con
   una contraseña pública.
 

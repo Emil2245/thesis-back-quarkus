@@ -8,20 +8,24 @@
 
 | Datos | Dónde están | Cómo se cargan |
 |---|---|---|
-| 11 unidades, parámetros del sistema y 4 valores de referencia | `V002__referencia.sql` | Flyway, al arrancar Core |
+| 29 unidades, parámetros del sistema y 4 valores de referencia | `V002__referencia.sql` | Flyway, al arrancar Core |
 | Tres cuentas de prueba | `scripts/cuentas-de-prueba.sql` | `scripts/cuentas-de-prueba.sh` |
-| Base central y plantillas de APU | `semillas/00-catalogo-apu.sql` | `scripts/cargar-ejemplos.sh` |
-| Tres proyectos de ejemplo | `semillas/01-…`, `02-…` y `03-…` | `scripts/cargar-ejemplos.sh` |
+| Tres bases centrales y 12 plantillas de APU | `semillas/catalogo/` | `scripts/cargar-catalogo.sh` |
+| Tres proyectos de ejemplo | `semillas/ejemplos/` | `scripts/cargar-ejemplos.sh`, después del catálogo |
 
 En una base nueva, con Core ya arrancado una vez para que existan las tablas:
 
 ```bash
 scripts/cuentas-de-prueba.sh psql -h localhost -U <usuario> -d <base>
+scripts/cargar-catalogo.sh psql -h localhost -U <usuario> -d <base>
 scripts/cargar-ejemplos.sh admin@uce.edu.ec psql -h localhost -U <usuario> -d <base>
 ```
 
-Los dos aceptan cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`) y se pueden repetir: no
+Los tres aceptan cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`) y se pueden repetir: no
 duplican nada ni pisan lo que alguien haya cambiado.
+
+Los SQL de `semillas/` se generan con `python3 scripts/genera_semillas.py generar` a partir de `semillas/datos/`. No se
+editan a mano ([`plans/060`](../plans/060-bases-centrales-y-ejemplos-enlazados.md)).
 
 ## 1. Cuentas de prueba
 
@@ -49,11 +53,22 @@ alguien se registró antes con ese correo.
 Las contraseñas están en `CuentasSembradas.java` y sus hashes, bcrypt `$2a$10$`, en `scripts/cuentas-de-prueba.sql`. Si se
 cambian, hay que cambiar los dos; `CuentasSembradasIT` falla si no corresponden.
 
-## 2. Catálogo de APU
+## 2. Catálogo
 
-`semillas/00-catalogo-apu.sql` trae la base central «Base IESS Cetro Médico Tulcán» (93 insumos: 11 de equipo, 16 de mano
-de obra y 66 materiales) y 12 plantillas de APU del sistema, sin precios. No son de ninguna cuenta. Si en la base queda
-algo de este catálogo, no se vuelve a cargar: un administrador pudo cambiarlo.
+Una base central por documento publicado. Los precios llevan la fecha de publicación del proceso.
+
+| Base central | Insumos | Fecha del precio |
+|---|---|---|
+| Centro Médico Tulcán (COTO-CSB-TU-2025-001, IESS) | 621 | 2025-05-15 |
+| Cubiertas UPEC (LICO-UPEC-2026-004) | 25 | 2026-10-20 |
+| Estancia académica UPEC (RE-CEP-UPEC-2025-014) | 607 | 2025-11-25 |
+
+No se unen en una sola: 17 insumos aparecen en más de una con precios distintos, y los totales publicados cambiarían.
+
+Las 12 plantillas de APU del sistema no llevan precios; encuentran sus insumos en la base de Tulcán.
+
+Nada de esto es de una cuenta. Una base que ya está no se toca, y lo que un administrador borró desde la aplicación no se
+repone: se sabe por la bitácora (`log_actividad`).
 
 ## 3. Proyectos de ejemplo
 
@@ -64,11 +79,12 @@ regenerarlos en [`plans/055`](../plans/055-proyectos-de-ejemplo.md); origen de l
 | Tabla | `CMT-2023` | `LICO-UPEC-2026-004` | `RE-CEP-UPEC-2025-014` |
 |---|---|---|---|
 | `presupuesto` | v1: 395115.3155 | v1 referencia, vigente: 603591.86; v2 oferta adjudicada: 567376.32 | v1: 3299999.905614 |
-| `insumo` | 645 | 26 | 611 |
+| `insumo` / enlazados con su base central | 621 / 621 | 26 / 25 | 611 / 607 |
 | `capitulo` | 33 | 1 por versión | 130 |
 | `apu`, `rubro` y `actividad` | 298 de cada una | 11 de cada una por versión | 818 de cada una |
 | `apu_seccion` / `apu_detalle` | 1192 / 2636 | 44 / 65 por versión | 3272 / 5672 |
 | `cronograma` | 6 meses, revisado | 4 meses por versión, revisado | 12 meses, revisado |
 | Regla de redondeo | fila, indirecto y precio a 2, `HALF_UP` | fila a 2, precio a 5, renglón a 2, `HALF_UP` | fila a 4; costo directo, indirecto y precio a 2; `HALF_EVEN` |
 
-No llevan `firmante` ni `log_actividad`.
+No llevan `firmante` ni `log_actividad`. Sin enlace quedan los cinco que no son insumos publicados: una herramienta menor
+escrita como equipo (`EQ-0005`) y cuatro montos deducidos para cuadrar una ficha (`MAT-0329`, `0483`, `0484` y `0485`).

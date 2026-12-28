@@ -89,10 +89,12 @@ aplicadas (Core las aplica al arrancar):
 
 ```bash
 scripts/cuentas-de-prueba.sh docker exec -i <contenedor> psql -U <usuario> -d <base>
+scripts/cargar-catalogo.sh docker exec -i <contenedor> psql -U <usuario> -d <base>
 scripts/cargar-ejemplos.sh admin@uce.edu.ec docker exec -i <contenedor> psql -U <usuario> -d <base>
 ```
 
-Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlos no duplica nada.
+Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlos no duplica nada. El
+catálogo (tres bases centrales y las plantillas de APU) sirve sin los ejemplos; los ejemplos necesitan el catálogo.
 Contraseñas y contenido en [`docs/04`](docs/04-SEED-ESCENARIOS.md).
 
 Una base creada con las migraciones V001–V036 no arranca: hay que crearla de nuevo
@@ -286,7 +288,7 @@ documentos/src/main/resources/application.yml  # Port 8081
 documentos/src/test/            # Separate startup and contract tests
 documentos-contract/             # Typed projections shared by both applications
 plans/                           # Implementation plans
-semillas/                        # Catalog and example projects, loaded by scripts/cargar-ejemplos.sh; not in the image
+semillas/                        # Catalog and example projects (scripts/cargar-*.sh), generated from semillas/datos/; not in the image
 ```
 
 ---

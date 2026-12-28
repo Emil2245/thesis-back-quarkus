@@ -9,7 +9,10 @@
 Un proyecto no es esquema: como migración quedaría fijo para siempre, se cargaría en cada base de prueba y no se
 podría omitir. V035 y V036 solo existían en esta rama, así que se retiran.
 
-| Archivo de `semillas/` | Proyecto | Total |
+Desde el [060](060-bases-centrales-y-ejemplos-enlazados.md) están en `semillas/ejemplos/`, se generan de
+`semillas/datos/` y necesitan antes el catálogo.
+
+| Archivo de `semillas/ejemplos/` | Proyecto | Total |
 |---|---|---|
 | `01-cmt-2023.sql` | Tulcán, 298 APU, sin sus tres firmantes | 395115.3155 |
 | `02-lico-upec-2026-004.sql` | Cubiertas UPEC, dos versiones de 11 APU | 603591.86 y 567376.32 |
@@ -27,7 +30,7 @@ scripts/cargar-ejemplos.sh <correo del administrador> <psql con su conexión…>
 - Si la cuenta no existe, no es SUPER_ADMIN o está desactivada, falla y lo dice.
 - La cuenta viaja en el parámetro de sesión `ejemplos.cuenta`; cada semilla es un solo bloque `DO`, así que las
   pruebas ejecutan el mismo archivo por JDBC.
-- `semillas/99-comprobar.sql` va al final y dice cuántos se pueden copiar. Uno que su dueño desmarcó solo se avisa.
+- `99-comprobar.sql` va al final y dice cuántos se pueden copiar. Uno que su dueño desmarcó solo se avisa.
   Si está en una cuenta que ya no es SUPER_ADMIN activa, o si otro proyecto sin marcar ocupa su código, falla (sale
   con 3) y no carga nada.
 
@@ -36,12 +39,13 @@ scripts/cargar-ejemplos.sh <correo del administrador> <psql con su conexión…>
 
 ```bash
 Q="docker exec -i <contenedor> psql -U <usuario> -d <base>"; C="--cuenta admin@uce.edu.ec"
-python3 scripts/genera_semilla_proyecto.py CMT-2023 1 $C --psql "$Q" > semillas/01-cmt-2023.sql
-python3 scripts/genera_semilla_proyecto.py LICO-UPEC-2026-004 2 $C --psql "$Q" > semillas/02-lico-upec-2026-004.sql
-python3 scripts/genera_semilla_proyecto.py RE-CEP-UPEC-2025-014 3 $C --psql "$Q" > semillas/03-re-cep-upec-2025-014.sql
+python3 scripts/genera_semillas.py extraer 01-cmt-2023 CMT-2023 $C --psql "$Q"
+python3 scripts/genera_semillas.py extraer 02-lico-upec-2026-004 LICO-UPEC-2026-004 $C --psql "$Q"
+python3 scripts/genera_semillas.py extraer 03-re-cep-upec-2025-014 RE-CEP-UPEC-2025-014 $C --psql "$Q"
+python3 scripts/genera_semillas.py generar
 ```
 
-En `01-cmt-2023.sql` se corrigieron a mano el nombre y el segundo título que la antigua V004 traía mal («Cetro…» y
+En el proyecto de Tulcán se corrigieron a mano el nombre y el segundo título que la antigua V004 traía mal («Cetro…» y
 «ESTANCIA-ACADEMICA»). Una base ya cargada con estas semillas los conserva corregidos.
 
 Solo lee, y repite byte a byte la misma salida. Se detiene si el proyecto tiene firmantes; `--sin-firmantes` los
