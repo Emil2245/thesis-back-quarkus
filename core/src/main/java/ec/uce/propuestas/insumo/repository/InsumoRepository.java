@@ -80,16 +80,6 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
                 .collect(Collectors.toSet());
     }
 
-    /** Los insumos centrales de los que se copiaron los del proyecto, aunque su base esté archivada. */
-    public List<Insumo> listarCentralesDeProyecto(Long proyectoId) {
-        return find(
-                        "id in (select i.insumoCentralId from Insumo i, BaseInsumos b where b.id = i.baseId "
-                                + "and b.proyectoId = ?1 and b.tipo = ?2)",
-                        proyectoId,
-                        TipoBase.PROYECTO)
-                .list();
-    }
-
     /** Los insumos de la base propia del proyecto, del más antiguo al más nuevo. */
     public List<Insumo> listarDeProyecto(Long proyectoId) {
         return find(

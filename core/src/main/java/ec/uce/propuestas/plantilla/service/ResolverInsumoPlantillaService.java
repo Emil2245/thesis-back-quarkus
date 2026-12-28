@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -79,14 +80,20 @@ public class ResolverInsumoPlantillaService {
                 .filter(c -> c != null && !c.isBlank())
                 .map(CodigoDerivado::raiz)
                 .collect(Collectors.toSet());
-        return new InsumosDelProyecto(
-                proyecto,
-                insumoRepository.listarDeProyecto(proyectoId),
-                insumoRepository.listarPorRaizDeCodigo(raices, proyecto.usuarioId),
-                baseInsumosRepository.listarCentralesActivas().stream()
+        List<Insumo> propios = insumoRepository.listarDeProyecto(proyectoId);
+        List<Insumo> deOtrasBases = insumoRepository.listarPorRaizDeCodigo(raices, proyecto.usuarioId);
+        // También los de una base central archivada: el enlace basta para reconocer lo que se copió de ella.
+        Set<Long> copiados = propios.stream()
+                .map(i -> i.insumoCentralId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> basesCentrales = deOtrasBases.isEmpty()
+                ? Set.of()
+                : baseInsumosRepository.listarCentralesActivas().stream()
                         .map(b -> b.id)
-                        .collect(Collectors.toSet()),
-                insumoRepository.listarCentralesDeProyecto(proyectoId));
+                        .collect(Collectors.toSet());
+        return new InsumosDelProyecto(
+                proyecto, propios, deOtrasBases, basesCentrales, insumoRepository.listarPorIds(copiados));
     }
 
     /**
