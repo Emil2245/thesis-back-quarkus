@@ -33,7 +33,7 @@ class MigracionesSinDatosIT {
             if (!filas.equals("0")) conFilas.put(tabla, filas);
         }
 
-        assertEquals(Map.of("unidad_catalogo", "11", "parametros_sistema", "1", "valor_referencia", "4"), conFilas);
+        assertEquals(Map.of("unidad_catalogo", "29", "parametros_sistema", "1", "valor_referencia", "4"), conFilas);
         // Rangos por defecto que admite el asistente para herramienta menor e indirectos.
         assertEquals(
                 List.of("1|0.2000|1.0000"),
