@@ -40,6 +40,13 @@ public class Insumo extends PanacheEntityBase {
     @Column(name = "precio_unitario", nullable = false, precision = 14, scale = 6)
     public BigDecimal precioUnitario;
 
+    /**
+     * Insumo de una base CENTRAL del que sale este, solo en los proyectos de ejemplo (plan 060). Lo escriben las
+     * semillas y la base lo vacía si se borra el central; por eso aquí es de solo lectura.
+     */
+    @Column(name = "insumo_central_id", insertable = false, updatable = false)
+    public Long insumoCentralId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     public Instant createdAt;
 

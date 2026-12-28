@@ -208,6 +208,8 @@ CREATE TABLE insumo (
   precio_unitario NUMERIC(14,6) NOT NULL CHECK (precio_unitario > 0),
   created_at      TIMESTAMPTZ   NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  -- Solo en los proyectos de ejemplo: el insumo de una base CENTRAL del que sale (plan 060).
+  insumo_central_id BIGINT      REFERENCES insumo(id) ON DELETE SET NULL,
   UNIQUE (base_id, codigo),
   -- Equipo y mano de obra entran con su tarifa por hora ya calculada.
   CHECK (tipo NOT IN ('EQUIPO','MANO_OBRA') OR unidad = 'h')
@@ -510,6 +512,8 @@ CREATE INDEX ix_apu_seccion_apu            ON apu_seccion(apu_id);
 CREATE INDEX ix_apu_detalle_seccion        ON apu_detalle(seccion_id);
 CREATE INDEX ix_apu_detalle_insumo         ON apu_detalle(insumo_id);
 CREATE INDEX ix_insumo_base                ON insumo(base_id);
+-- Sin él, borrar una base central recorrería toda la tabla por cada insumo.
+CREATE INDEX ix_insumo_central             ON insumo(insumo_central_id) WHERE insumo_central_id IS NOT NULL;
 CREATE INDEX ix_base_insumos_proyecto      ON base_insumos(proyecto_id);
 CREATE INDEX ix_base_insumos_usuario       ON base_insumos(usuario_id);
 CREATE INDEX ix_firmante_proyecto          ON firmante(proyecto_id);
@@ -558,3 +562,24 @@ $$;
 CREATE TRIGGER trg_log_actividad_public_id_immutable
   BEFORE UPDATE OF public_id ON log_actividad
   FOR EACH ROW EXECUTE FUNCTION fn_assert_public_id_immutable();
+
+-- =====================================================================================================
+-- Un insumo solo se enlaza con el de una base CENTRAL. Va aquí y no en un servicio porque el enlace lo
+-- escriben las semillas, que son SQL; un CHECK no puede mirar otra tabla (plan 060)
+-- =====================================================================================================
+CREATE FUNCTION fn_assert_insumo_central()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM insumo i JOIN base_insumos b ON b.id = i.base_id
+      WHERE i.id = NEW.insumo_central_id AND b.tipo = 'CENTRAL') THEN
+    RAISE EXCEPTION 'insumo_central_id debe ser un insumo de una base CENTRAL' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_insumo_central
+  BEFORE INSERT OR UPDATE OF insumo_central_id ON insumo
+  FOR EACH ROW WHEN (NEW.insumo_central_id IS NOT NULL) EXECUTE FUNCTION fn_assert_insumo_central();

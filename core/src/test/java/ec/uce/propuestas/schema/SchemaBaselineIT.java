@@ -94,9 +94,10 @@ class SchemaBaselineIT {
                         + "plantilla_proyecto:snapshot_estructura:jsonb,descuento_global_snapshot:porcentaje_aplicado:numeric,"
                         + "descuento_global_snapshot:valores_originales:jsonb,presupuesto_descuento_global:porcentaje_actual:numeric,"
                         + "presupuesto_rubro:presupuesto_id:bigint,presupuesto_rubro:apu_id:bigint,cronograma_actividad:presupuesto_id:bigint,cronograma_actividad:rubro_id:bigint");
-        assertForeignKeys("base_insumos:usuario_id:usuario,proyecto:plantilla_proyecto_origen_id:plantilla_proyecto,"
-                + "presupuesto_rubro:presupuesto_id:presupuesto,presupuesto_rubro:apu_id:apu,"
-                + "cronograma_actividad:presupuesto_id:presupuesto,cronograma_actividad:rubro_id:rubro");
+        assertForeignKeys(
+                "base_insumos:usuario_id:usuario,insumo:insumo_central_id:insumo,proyecto:plantilla_proyecto_origen_id:plantilla_proyecto,"
+                        + "presupuesto_rubro:presupuesto_id:presupuesto,presupuesto_rubro:apu_id:apu,"
+                        + "cronograma_actividad:presupuesto_id:presupuesto,cronograma_actividad:rubro_id:rubro");
     }
 
     @Test
