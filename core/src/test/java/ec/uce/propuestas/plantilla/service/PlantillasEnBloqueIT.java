@@ -89,7 +89,7 @@ class PlantillasEnBloqueIT {
                         + "LEFT JOIN rubro r ON r.capitulo_id = c.id LEFT JOIN apu a ON a.id = r.apu_id "
                         + "WHERE c.presupuesto_id = :v ORDER BY c.id, r.id",
                 "SELECT concat_ws('|', a.codigo, s.tipo, s.orden, s.subtotal, d.orden, i.codigo, i.precio_unitario, "
-                        + "to_jsonb(d) - '{id,public_id,seccion_id,insumo_id}'::text[]) FROM apu a "
+                        + "to_jsonb(d) - '{id,public_id,seccion_id,insumo_id,descripcion,unidad}'::text[]) FROM apu a "
                         + "JOIN apu_seccion s ON s.apu_id = a.id LEFT JOIN apu_detalle d ON d.seccion_id = s.id "
                         + "LEFT JOIN insumo i ON i.id = d.insumo_id WHERE a.presupuesto_id = :v "
                         + "ORDER BY a.id, s.orden, d.orden")) {
@@ -97,6 +97,14 @@ class PlantillasEnBloqueIT {
             assertTrue(original.size() >= 818, "" + original.size());
             assertEquals(original, base.leer(sql.replace(":v", Long.toString(version))));
         }
+        // El texto es el de su insumo central, ya corregido, y no el del ejemplo (plan 062).
+        assertEquals(
+                List.of("true|0"),
+                base.leer(
+                        "SELECT concat_ws('|', (count(*) > 0)::text, count(*) FILTER (WHERE (d.descripcion, d.unidad) "
+                                + "IS DISTINCT FROM (c.descripcion, c.unidad))) FROM apu a JOIN apu_seccion s ON s.apu_id = a.id "
+                                + "JOIN apu_detalle d ON d.seccion_id = s.id JOIN insumo i ON i.id = d.insumo_id "
+                                + "JOIN insumo c ON c.id = i.insumo_central_id WHERE a.presupuesto_id = " + version));
         assertEquals(
                 List.of("611"),
                 base.leer("SELECT count(*) FROM insumo i JOIN base_insumos b ON b.id = i.base_id JOIN proyecto y "
@@ -126,7 +134,7 @@ class PlantillasEnBloqueIT {
         assertEquals(
                 List.of(),
                 base.leer(
-                        "SELECT n.codigo FROM apu n JOIN plantilla_apu t ON t.nombre = n.descripcion "
+                        "SELECT n.codigo FROM apu n JOIN plantilla_apu t ON t.nombre = n.descripcion AND t.tipo = 'PERSONAL' "
                                 + "JOIN apu o ON o.presupuesto_id = n.presupuesto_id AND o.codigo = split_part(t.nombre, ' ', 2) "
                                 + "LEFT JOIN rubro r ON r.apu_id = n.id WHERE n.presupuesto_id = " + recep.id()
                                 + " AND (n.costo_total <> o.costo_total OR r.precio_total IS DISTINCT FROM n.precio_unitario)"));
