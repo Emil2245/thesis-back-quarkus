@@ -246,6 +246,10 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
 - **`insumo.insumo_central_id`** dice de qué insumo central se copió uno de un proyecto. Se conserva al copiar un
   proyecto o una base, y las plantillas buscan primero por él, si el tipo y la unidad no cambiaron. No trae cambios del
   central. Se quita si el usuario lo convierte en otro insumo. Un disparador exige que apunte a una base CENTRAL.
+- **Biblioteca de APU** ([`plans/062`](plans/062-biblioteca-de-apu.md)): las 694 plantillas del sistema salen de los APU de
+  `semillas/datos/`. Cada línea lleva `insumoCentralId`, el `public_id` del insumo central. `ortografia.csv` corrige las
+  bases centrales y la biblioteca, nunca los ejemplos. Si el proyecto ya tiene el insumo a otro precio, se mantiene el
+  suyo y se avisa (`insumo-con-otro-precio`).
 - **`insumo.updated_at`** es la fecha del precio: se conserva al copiar y solo cambia si cambia el precio. No le pongas
   `@PreUpdate`.
 - **Proyectos de ejemplo**: Tulcán y dos de la UPEC. Los carga una vez `scripts/cargar-ejemplos.sh` en una cuenta

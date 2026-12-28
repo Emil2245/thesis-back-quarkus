@@ -1,7 +1,7 @@
 # Plan 060: bases centrales por documento y ejemplos enlazados
 
-- **Fecha:** 2026-12-28. **Estado:** primera parte hecha en la rama local `feat/datos-y-copias`. Falta la biblioteca de
-  APU y las correcciones de escritura, que esperan una decisión de Kevin.
+- **Fecha:** 2026-12-28. **Estado:** hecho en la rama local `feat/datos-y-copias`. Sigue en el
+  [`062`](062-biblioteca-de-apu.md): la biblioteca de APU y las correcciones de escritura.
 - **Origen:** fase 3 del plan `roadmap/05-datos-del-sistema-y-copias.md` de `thesis-docs`.
 - **Fuera de alcance:** el motor, sus valores esperados y las tolerancias; tomar el precio vigente al copiar un ejemplo
   (fase 4); los despliegues (fase 6).
@@ -16,7 +16,7 @@ además el precio escrito en cada fila de APU, así que cambiar el del insumo no
 **Bases centrales.** Una por documento publicado: Tulcán, 621 insumos; cubiertas de la UPEC, 25; estancia de la UPEC, 607.
 Sustituyen a la de 93, que está entera dentro de la de Tulcán. La fecha de cada precio es la de publicación del proceso.
 No se unen porque 17 insumos aparecen en más de un documento con precios distintos, y los totales publicados cambiarían.
-La de Tulcán se carga primero: es la más antigua y en ella buscan sus insumos las 12 plantillas de APU.
+La de Tulcán se carga primero: es la más antigua, y en la más antigua se busca primero un insumo por su texto.
 
 **Enlace.** `insumo.insumo_central_id` apunta del insumo de un proyecto al de la base central del que se copió. Lo llevan
 los ejemplos y también lo que se trae después: al copiar un proyecto o una base, al elegir un insumo y al aplicar una
@@ -86,17 +86,9 @@ dato publicado no se cambia.
   - `generar` no admite huecos sin anotar;
   - al cargar un ejemplo, cada enlace debe unir dos insumos con el mismo código. Si no, la carga falla y dice cuáles.
 
-## Lo que espera la segunda parte
+## Segunda parte
 
-- **`semillas/datos/ortografia.csv`:** si existe, `generar` lo aplica a las bases centrales y nunca a los ejemplos.
-  Columnas: `tabla,clave,campo,valor_actual,valor_correcto,fuente`. Se detiene si el proceso, la tabla, el campo
-  o el código no existen, o si el valor actual no es el que hay. Las filas `apu` son para la biblioteca: hoy se comprueban y
-  no se aplican. La fila de `MO-0032` del archivo preparado hay que pasarla a NFC.
-- **Biblioteca de APU:** `sql_plantillas` recibe una lista de plantillas con el formato de `plantillas-apu.json`. Cada
-  una puede llevar `sinHerramientaMenor` y `origen` (`proceso` y `apu`), que quedan en `snapshot_secciones`; una clave
-  desconocida o un insumo que no esté en ninguna base central detienen el generador. Falta
-  construir esa lista con los APU de los ejemplos y decidir si se quitan las 12 actuales. Se carga plantilla por
-  plantilla, así que ampliar la lista añade solo las nuevas a una base que ya tenga el catálogo.
+La biblioteca de APU y las correcciones de escritura están en el plan [`062`](062-biblioteca-de-apu.md).
 
 ## Criterios de terminado
 
@@ -108,10 +100,9 @@ python3 scripts/genera_semillas.py generar --comprobar   # 7 archivos, al día
 | Comprobación | Esperado | Prueba |
 |---|---|---|
 | Totales, guardados y recalculados con los precios de la base central | 395115.3155, 603591.86, 567376.32 y 3299999.905614 | `EjemplosYBaseCentralIT`, `ProyectosUpecSeedIT` |
-| Insumos enlazados | 621 de 621, 25 de 26 y 607 de 611, iguales a su central | `EjemplosYBaseCentralIT` |
+| Insumos enlazados | 621 de 621, 25 de 26 y 607 de 611, con el código, el tipo y el precio de su central | `EjemplosYBaseCentralIT` |
 | Precios de fila fijados | 0 | `EjemplosYBaseCentralIT` |
 | El mismo insumo con dos códigos y el mismo precio, dentro de una base | 0 | `CatalogoSeedIT` |
-| Las 53 líneas de las 12 plantillas | Su insumo, en la base de Tulcán | `CatalogoSeedIT` |
 | Repetir la carga tras los cambios de un administrador | Nada cambia | `CatalogoSeedIT` |
 | Catálogo sin cuentas ni ejemplos | Se carga | `CatalogoSeedIT` |
 | La copia de un ejemplo | Igual, también en los enlaces | `CopiaDeProyectoIT` |

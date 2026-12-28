@@ -10,7 +10,7 @@
 |---|---|---|
 | 29 unidades, parámetros del sistema y 4 valores de referencia | `V002__referencia.sql` | Flyway, al arrancar Core |
 | Tres cuentas de prueba | `scripts/cuentas-de-prueba.sql` | `scripts/cuentas-de-prueba.sh` |
-| Tres bases centrales y 12 plantillas de APU | `semillas/catalogo/` | `scripts/cargar-catalogo.sh` |
+| Tres bases centrales y 694 plantillas de APU | `semillas/catalogo/` | `scripts/cargar-catalogo.sh` |
 | Tres proyectos de ejemplo | `semillas/ejemplos/` | `scripts/cargar-ejemplos.sh`, después del catálogo |
 
 En una base nueva, con Core ya arrancado una vez para que existan las tablas:
@@ -65,7 +65,12 @@ Una base central por documento publicado. Los precios llevan la fecha de publica
 
 No se unen en una sola: 17 insumos aparecen en más de una con precios distintos, y los totales publicados cambiarían.
 
-Las 12 plantillas de APU del sistema no llevan precios; encuentran sus insumos en la base de Tulcán.
+Las 694 plantillas de APU son los APU distintos de esos documentos: 292, 11 y 391. No llevan precios: cada línea nombra su
+insumo central. Quedan fuera 26 de la estancia, con su motivo en `semillas/datos/fuentes.json`
+([`plans/062`](../plans/062-biblioteca-de-apu.md)).
+
+La escritura de las bases centrales y de las plantillas está corregida (`semillas/datos/ortografia.csv`); la de los
+ejemplos es la del documento publicado.
 
 Nada de esto es de una cuenta. Una base que ya está no se toca, y lo que un administrador borró desde la aplicación no se
 repone: se sabe por la bitácora (`log_actividad`).

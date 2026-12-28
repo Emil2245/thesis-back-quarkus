@@ -74,6 +74,8 @@ códigos y dos precios, la plantilla sigue usando los dos.
 | `codigo-de-otro-insumo` | El código existe, pero es de otro insumo; el mensaje nombra los dos | No |
 | `insumo-con-codigo-derivado` | El proyecto tiene ese código y tipo en otro insumo, y se usó el de la plantilla con un código derivado; el mensaje dice cuál, a qué precio y con qué código | Sí |
 
+Un cuarto motivo, `insumo-con-otro-precio`, está en el [`062`](062-biblioteca-de-apu.md).
+
 Hay un aviso por insumo, no uno por fila. El tercero sale cada vez que se aplica la plantilla, también cuando la
 copia ya estaba: es lo que ocurre si el usuario renombró su insumo y el catálogo aún tiene el original.
 

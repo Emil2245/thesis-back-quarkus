@@ -31,7 +31,8 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`057-retiro-de-proyectos-sembrados.md`](057-retiro-de-proyectos-sembrados.md) | **HECHO en rama local** (2026-12-24): V036 quita los dos proyectos de prueba de V004 que no se podían usar, solo si nadie los tocó. Las colecciones de Bruno `08` y `09` crean su propio proyecto. |
 | [`058-obtener-un-insumo.md`](058-obtener-un-insumo.md) | **HECHO en rama local** (2026-12-26): `GET /proyectos/{id}/insumos/{insumoId}`, para editar un insumo desde el APU que lo usa. |
 | [`059-esquema-limpio-y-datos-aparte.md`](059-esquema-limpio-y-datos-aparte.md) | **HECHO en rama local** (2026-12-28): V001–V036 pasan a V001 (esquema) y V002 (datos de arranque). Cuentas, catálogo y proyectos se cargan con `scripts/`. Qué prueba sustituye a cada una de las retiradas. |
-| [`060-bases-centrales-y-ejemplos-enlazados.md`](060-bases-centrales-y-ejemplos-enlazados.md) | **Primera parte HECHA en rama local** (2026-12-28): una base central por documento (621, 25 y 607 insumos), ejemplos enlazados con la suya y sin precios fijados, catálogo y ejemplos por separado, y los SQL generados desde `semillas/datos/`. Falta la biblioteca de APU. |
+| [`060-bases-centrales-y-ejemplos-enlazados.md`](060-bases-centrales-y-ejemplos-enlazados.md) | **Primera parte HECHA en rama local** (2026-12-28): una base central por documento (621, 25 y 607 insumos), ejemplos enlazados con la suya y sin precios fijados, catálogo y ejemplos por separado, y los SQL generados desde `semillas/datos/`. La biblioteca de APU, en el 062. |
+| [`062-biblioteca-de-apu.md`](062-biblioteca-de-apu.md) | **HECHO en rama local** (2026-12-28): 694 plantillas del sistema sacadas de los tres documentos, con la escritura corregida; cada línea nombra su insumo central; aviso si el proyecto ya lo tiene a otro precio. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -57,7 +58,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **061**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **063**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.
