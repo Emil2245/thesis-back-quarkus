@@ -153,9 +153,10 @@ ec/uce/propuestas/insumo/
 
 - fuente = base CENTRAL (por `baseId`) o PROYECTO (por `proyectoId`).
 - obtiene base destino del proyecto; copia insumos **independiente**
-  (`createdAt/updatedAt = now`).
-- conflict (D-07): si `codigo` existe en destino → conserva existente, omite
-  y reporta en `omitidos[]` (nunca pisa).
+  (`updatedAt` es la fecha del precio y se conserva, plan 060).
+- conflicto (D-07, plan 061): si el insumo ya está en el destino (mismo enlace o
+  misma identidad), se conserva, se omite y va en `omitidos[]`; nunca se pisa. Si
+  el `codigo` es de otro insumo distinto, entra con uno derivado, `EQ-0001 (2)`.
 
 Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 "copia al usar" es obligatoria y transparente para el caller de APU.

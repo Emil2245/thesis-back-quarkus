@@ -63,13 +63,31 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
     }
 
     public List<Insumo> listarDeBase(Long baseId) {
-        return find("baseId = :baseId", Parameters.with("baseId", baseId)).list();
+        return find("baseId = :baseId order by id", Parameters.with("baseId", baseId))
+                .list();
     }
 
     /** Los de una base que se copiaron de ese insumo central, del más antiguo al más nuevo. */
     public List<Insumo> listarPorCentral(Long baseId, Long centralId) {
         return find("baseId = ?1 and insumoCentralId = ?2 order by id", baseId, centralId)
                 .list();
+    }
+
+    /**
+     * Los insumos del proyecto con el central del que se copiaron: {@code [Insumo, Insumo]}. El segundo es nulo si
+     * no está enlazado o si la base de ese central está archivada. Es una sola consulta, así que todos los
+     * precios son del mismo momento.
+     */
+    public List<Object[]> listarDeProyectoConSuCentral(Long proyectoId) {
+        return getEntityManager()
+                .createQuery(
+                        "select i, c from Insumo i left join Insumo c on c.id = i.insumoCentralId "
+                                + "and c.baseId in (select b.id from BaseInsumos b where not b.archivada) "
+                                + "where i.baseId in (select b.id from BaseInsumos b where b.proyectoId = ?1) "
+                                + "order by i.id",
+                        Object[].class)
+                .setParameter(1, proyectoId)
+                .getResultList();
     }
 
     /** De esos insumos centrales, los que la base ya tiene copiados. */
