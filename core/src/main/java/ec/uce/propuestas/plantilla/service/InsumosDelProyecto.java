@@ -6,10 +6,12 @@ import ec.uce.propuestas.insumo.service.IdentidadInsumo;
 import ec.uce.propuestas.insumo.service.ResolverInsumoProyectoService;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -27,18 +29,46 @@ public final class InsumosDelProyecto {
     private final List<Insumo> copiados = new ArrayList<>();
     private final Map<String, List<Insumo>> porRaiz;
     private final Map<String, List<Insumo>> deOtrasBases;
+    private final Centrales centrales;
     private Map<IdentidadInsumo, List<Insumo>> porIdentidad;
 
-    /** @param deOtrasBases los de las bases CENTRAL y PERSONAL visibles, en el orden en que se buscan */
-    InsumosDelProyecto(Proyecto proyecto, List<Insumo> insumos, List<Insumo> deOtrasBases) {
-        this(proyecto, insumos, agrupar(deOtrasBases));
+    /**
+     * @param bases  ids de las bases CENTRAL activas
+     * @param porId  los insumos centrales de los que se copió alguno del proyecto
+     */
+    private record Centrales(Set<Long> bases, Map<Long, Insumo> porId) {
+
+        /** El insumo central que es o del que se copió; nulo si no viene de ninguno. */
+        Long idDe(Insumo origen) {
+            return bases.contains(origen.baseId) ? origen.id : origen.insumoCentralId;
+        }
     }
 
-    private InsumosDelProyecto(Proyecto proyecto, List<Insumo> insumos, Map<String, List<Insumo>> deOtrasBases) {
+    /**
+     * @param deOtrasBases      los de las bases CENTRAL y PERSONAL visibles, en el orden en que se buscan
+     * @param basesCentrales    ids de las bases CENTRAL activas
+     * @param centralesCopiados los insumos centrales de los que se copió alguno del proyecto
+     */
+    InsumosDelProyecto(
+            Proyecto proyecto,
+            List<Insumo> insumos,
+            List<Insumo> deOtrasBases,
+            Set<Long> basesCentrales,
+            List<Insumo> centralesCopiados) {
+        this(
+                proyecto,
+                insumos,
+                agrupar(deOtrasBases),
+                new Centrales(basesCentrales, centralesCopiados.stream().collect(Collectors.toMap(c -> c.id, c -> c))));
+    }
+
+    private InsumosDelProyecto(
+            Proyecto proyecto, List<Insumo> insumos, Map<String, List<Insumo>> deOtrasBases, Centrales centrales) {
         this.proyecto = proyecto;
         this.deAntes = insumos;
         this.porRaiz = agrupar(insumos);
         this.deOtrasBases = deOtrasBases;
+        this.centrales = centrales;
     }
 
     private static Map<String, List<Insumo>> agrupar(List<Insumo> insumos) {
@@ -50,7 +80,7 @@ public final class InsumosDelProyecto {
     /** Para la plantilla siguiente del mismo lote: lo que copió esta ya está en el proyecto. */
     public InsumosDelProyecto paraLaSiguiente() {
         return new InsumosDelProyecto(
-                proyecto, Stream.concat(deAntes.stream(), copiados.stream()).toList(), deOtrasBases);
+                proyecto, Stream.concat(deAntes.stream(), copiados.stream()).toList(), deOtrasBases, centrales);
     }
 
     Proyecto proyecto() {
@@ -59,20 +89,47 @@ public final class InsumosDelProyecto {
 
     /** Los copiados que faltan por guardar, también los de las plantillas anteriores del lote. */
     List<Insumo> sinGuardar() {
-        return Stream.concat(deAntes.stream(), copiados.stream())
-                .filter(i -> i.id == null)
-                .toList();
+        return todos().filter(i -> i.id == null).toList();
     }
 
     /** Trae al proyecto un insumo de otra base. Queda sin guardar si el proyecto no lo tenía. */
     Insumo traer(Insumo origen) {
-        Insumo usado = ResolverInsumoProyectoService.mismoOCopia(origen, this::conCodigo);
+        Insumo usado = ResolverInsumoProyectoService.mismoOCopia(
+                origen, centrales.idDe(origen), enlazadosCon(centrales.idDe(origen)), this::conCodigo);
         if (conCodigo(usado.codigo).isEmpty()) {
             copiados.add(usado);
             porRaiz.computeIfAbsent(CodigoDerivado.raiz(usado.codigo), r -> new ArrayList<>())
                     .add(usado);
         }
         return usado;
+    }
+
+    private List<Insumo> enlazadosCon(Long central) {
+        return central == null
+                ? List.of()
+                : todos().filter(i -> central.equals(i.insumoCentralId)).toList();
+    }
+
+    private Stream<Insumo> todos() {
+        return Stream.concat(deAntes.stream(), copiados.stream());
+    }
+
+    /**
+     * El insumo que ya estaba y se copió del central que nombra la plantilla. Se reconoce aunque el texto del
+     * central se corrigiera después; no, si uno de los dos cambió de tipo o de unidad (plan 060).
+     */
+    Optional<Insumo> copiadoDelCentral(String codigo, IdentidadInsumo buscado) {
+        if (centrales.porId().isEmpty()) return Optional.empty();
+        String raiz = CodigoDerivado.raiz(codigo);
+        return deAntes.stream()
+                .filter(i -> i.insumoCentralId != null && buscado.mismoTipoYUnidad(i))
+                .filter(i -> {
+                    Insumo central = centrales.porId().get(i.insumoCentralId);
+                    return central != null
+                            && CodigoDerivado.raiz(central.codigo).equals(raiz)
+                            && buscado.esDe(central);
+                })
+                .min(Comparator.comparing(i -> !i.codigo.equals(codigo)));
     }
 
     Optional<Insumo> conCodigo(String codigo) {

@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -63,6 +64,30 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
 
     public List<Insumo> listarDeBase(Long baseId) {
         return find("baseId = :baseId", Parameters.with("baseId", baseId)).list();
+    }
+
+    /** Los de una base que se copiaron de ese insumo central, del más antiguo al más nuevo. */
+    public List<Insumo> listarPorCentral(Long baseId, Long centralId) {
+        return find("baseId = ?1 and insumoCentralId = ?2 order by id", baseId, centralId)
+                .list();
+    }
+
+    /** De esos insumos centrales, los que la base ya tiene copiados. */
+    public Set<Long> centralesCopiados(Long baseId, Collection<Long> centrales) {
+        if (centrales.isEmpty()) return Set.of();
+        return find("baseId = ?1 and insumoCentralId in ?2", baseId, centrales).stream()
+                .map(i -> i.insumoCentralId)
+                .collect(Collectors.toSet());
+    }
+
+    /** Los insumos centrales de los que se copiaron los del proyecto, aunque su base esté archivada. */
+    public List<Insumo> listarCentralesDeProyecto(Long proyectoId) {
+        return find(
+                        "id in (select i.insumoCentralId from Insumo i, BaseInsumos b where b.id = i.baseId "
+                                + "and b.proyectoId = ?1 and b.tipo = ?2)",
+                        proyectoId,
+                        TipoBase.PROYECTO)
+                .list();
     }
 
     /** Los insumos de la base propia del proyecto, del más antiguo al más nuevo. */

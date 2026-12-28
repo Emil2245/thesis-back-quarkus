@@ -80,7 +80,7 @@ public final class ProyectosSembrados {
             FROM parametros_proyecto q WHERE q.proyecto_id = :y
             UNION ALL
             SELECT concat_ws(' | ', 'insumo', b.archivada,
-                             to_jsonb(i) - '{id,public_id,base_id,created_at,insumo_central_id}'::text[])
+                             to_jsonb(i) - '{id,public_id,base_id,created_at}'::text[])
             FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = :y
             UNION ALL
             SELECT concat_ws(' | ', 'pendiente de recalcular', count(*)) FROM recalculo_pendiente WHERE proyecto_id = :y
@@ -123,7 +123,7 @@ public final class ProyectosSembrados {
 
     /** Lo mismo que {@code scripts/cargar-catalogo.sh}. Devuelve los avisos. */
     public List<String> cargarCatalogo() {
-        return cargarCarpeta("catalogo", "");
+        return cargarCarpeta(Path.of("semillas/catalogo"), "");
     }
 
     /** Lo mismo que {@code scripts/cargar-ejemplos.sh}, con un solo ejemplo. */
@@ -141,13 +141,18 @@ public final class ProyectosSembrados {
 
     /** Lo mismo que {@code scripts/cargar-ejemplos.sh}. Devuelve los avisos. */
     public List<String> cargarEjemplos(String correo) {
-        return cargarCarpeta("ejemplos", "SET ejemplos.cuenta = '" + correo + "';\n");
+        return cargarEjemplos(Path.of("semillas"), correo);
+    }
+
+    /** Los ejemplos de otra copia de {@code semillas/}. */
+    public List<String> cargarEjemplos(Path semillas, String correo) {
+        return cargarCarpeta(semillas.resolve("ejemplos"), "SET ejemplos.cuenta = '" + correo + "';\n");
     }
 
     /** Todos los archivos de una carpeta de {@code semillas/}, en una transacción. */
-    private List<String> cargarCarpeta(String carpeta, String antes) {
+    private List<String> cargarCarpeta(Path carpeta, String antes) {
         StringBuilder sql = new StringBuilder(antes);
-        try (var archivos = Files.list(Path.of("semillas", carpeta));
+        try (var archivos = Files.list(carpeta);
                 Connection c = ds.getConnection();
                 Statement st = c.createStatement()) {
             for (Path p :

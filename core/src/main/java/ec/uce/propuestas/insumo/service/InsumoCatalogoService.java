@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Selector multi-fuente de insumos (P-16/P-21): une la base CENTRAL con la base
@@ -62,14 +63,24 @@ public class InsumoCatalogoService {
             baseTipo.put(b.id, b.tipo);
         });
 
-        List<String> codigosCentrales = pageItems.stream()
+        // Los centrales que el proyecto puede tener ya: por su enlace o por su código.
+        List<Insumo> centrales = pageItems.stream()
                 .filter(i -> baseTipo.get(i.baseId) == TipoBase.CENTRAL)
-                .map(i -> i.codigo)
                 .toList();
-        Map<String, Insumo> delProyecto = proyectoId == null || codigosCentrales.isEmpty()
-                ? Map.of()
-                : insumoRepository.buscarPorCodigos(
-                        baseInsumosService.asegurarBaseProyecto(proyectoId).id, codigosCentrales);
+        Long baseProyecto = proyectoId == null || centrales.isEmpty()
+                ? null
+                : baseInsumosService.asegurarBaseProyecto(proyectoId).id;
+        Set<Long> copiados = baseProyecto == null
+                ? Set.of()
+                : insumoRepository.centralesCopiados(
+                        baseProyecto, centrales.stream().map(i -> i.id).toList());
+        Set<String> codigos = baseProyecto == null
+                ? Set.of()
+                : insumoRepository
+                        .buscarPorCodigos(
+                                baseProyecto,
+                                centrales.stream().map(i -> i.codigo).toList())
+                        .keySet();
 
         List<InsumoBusquedaResponse> items = pageItems.stream()
                 .map(i -> {
@@ -85,7 +96,9 @@ public class InsumoCatalogoService {
                             desactualizado(i, corte),
                             esCentral ? "CENTRAL" : "PROYECTO",
                             baseNombre.get(i.baseId),
-                            esCentral ? enProyecto(i, delProyecto.get(i.codigo)) : null);
+                            esCentral && (copiados.contains(i.id) || codigos.contains(i.codigo))
+                                    ? enProyecto(i, baseProyecto)
+                                    : null);
                 })
                 .toList();
 
@@ -93,10 +106,9 @@ public class InsumoCatalogoService {
     }
 
     /** Solo cuenta el mismo insumo: con ese código el proyecto puede tener otro (plan 053). */
-    private InsumoBusquedaResponse.EnProyecto enProyecto(Insumo central, Insumo conEseCodigo) {
-        if (conEseCodigo == null) return null;
+    private InsumoBusquedaResponse.EnProyecto enProyecto(Insumo central, Long baseProyecto) {
         return resolverInsumoProyecto
-                .yaEnProyecto(central, conEseCodigo.baseId)
+                .yaEnProyecto(central, baseProyecto)
                 .map(i -> new InsumoBusquedaResponse.EnProyecto(i.precioUnitario, i.unidad))
                 .orElse(null);
     }

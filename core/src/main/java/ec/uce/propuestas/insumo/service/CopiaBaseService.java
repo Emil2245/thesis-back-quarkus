@@ -6,6 +6,7 @@ import ec.uce.propuestas.insumo.dto.CopiaBaseResultadoResponse;
 import ec.uce.propuestas.insumo.dto.CopiarBaseRequest;
 import ec.uce.propuestas.insumo.entity.BaseInsumos;
 import ec.uce.propuestas.insumo.entity.Insumo;
+import ec.uce.propuestas.insumo.entity.TipoBase;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
@@ -130,13 +131,9 @@ public class CopiaBaseService {
                 omitidos.add(ins.codigo);
                 continue;
             }
-            Insumo nuevo = new Insumo();
+            Insumo nuevo = ResolverInsumoProyectoService.copia(
+                    ins, ins.codigo, origenBase.tipo == TipoBase.CENTRAL ? ins.id : ins.insumoCentralId);
             nuevo.baseId = destinoBase.id;
-            nuevo.codigo = ins.codigo;
-            nuevo.tipo = ins.tipo;
-            nuevo.descripcion = ins.descripcion;
-            nuevo.unidad = ins.unidad;
-            nuevo.precioUnitario = ins.precioUnitario;
             insumoRepository.persist(nuevo);
             copiados++;
         }

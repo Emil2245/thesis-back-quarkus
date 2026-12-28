@@ -25,6 +25,12 @@ public record IdentidadInsumo(TipoInsumo tipo, String descripcion, String unidad
         return equals(de(insumo));
     }
 
+    /** Lo que debe seguir igual en un insumo del proyecto para reconocerlo por su enlace, aunque cambie el texto. */
+    public boolean mismoTipoYUnidad(Insumo insumo) {
+        IdentidadInsumo otro = de(insumo);
+        return tipo == otro.tipo && unidad.equals(otro.unidad);
+    }
+
     private static String normalizar(String texto) {
         return Normalizer.normalize(texto, Normalizer.Form.NFD)
                 .replaceAll("(?<![nN])\\p{M}+", "")

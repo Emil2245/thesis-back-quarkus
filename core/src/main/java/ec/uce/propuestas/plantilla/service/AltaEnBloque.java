@@ -33,7 +33,14 @@ public class AltaEnBloque {
     public record RubroNuevo(
             String capitulo, String apu, String item, String codigo, String descripcion, String unidad) {}
 
-    private record InsumoNuevo(String codigo, String tipo, String descripcion, String unidad, BigDecimal precio) {}
+    private record InsumoNuevo(
+            String codigo,
+            String tipo,
+            String descripcion,
+            String unidad,
+            BigDecimal precio,
+            String fecha,
+            Long central) {}
 
     private record ApuNuevo(String codigo, String descripcion, String unidad, BigDecimal hm) {}
 
@@ -65,15 +72,24 @@ public class AltaEnBloque {
         if (nuevos.isEmpty()) return;
         List<InsumoNuevo> filas = new ArrayList<>();
         for (Insumo i : nuevos) {
-            filas.add(new InsumoNuevo(i.codigo, i.tipo.name(), i.descripcion, i.unidad, i.precioUnitario));
+            filas.add(new InsumoNuevo(
+                    i.codigo,
+                    i.tipo.name(),
+                    i.descripcion,
+                    i.unidad,
+                    i.precioUnitario,
+                    i.updatedAt.toString(),
+                    i.insumoCentralId));
         }
         Long base = baseInsumosService.asegurarBaseProyecto(insumos.proyecto().id).id;
         Map<String, Insumo> porCodigo = nuevos.stream().collect(Collectors.toMap(i -> i.codigo, Function.identity()));
         for (Object[] guardado : em().createNativeQuery(
-                        "insert into insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
-                                + "select :base, codigo, tipo, descripcion, unidad, precio "
+                        "insert into insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario, "
+                                + "updated_at, insumo_central_id) "
+                                + "select :base, codigo, tipo, descripcion, unidad, precio, fecha, central "
                                 + "from jsonb_to_recordset(cast(:filas as jsonb)) as f(n int, codigo text, tipo text, "
-                                + "descripcion text, unidad text, precio numeric) order by n returning codigo, id",
+                                + "descripcion text, unidad text, precio numeric, fecha timestamptz, central bigint) "
+                                + "order by n returning codigo, id",
                         Object[].class)
                 .setParameter("base", base)
                 .setParameter("filas", escribir(filas))

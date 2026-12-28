@@ -125,15 +125,22 @@ class CopiaDeProyecto {
             + "join apu a on a.id = s.apu_id join presupuesto p on p.id = a.presupuesto_id and p.proyecto_id = :nuevo";
 
     /**
-     * updated_at dice cuándo se revisó el precio, y copiarlo no lo revisa. El enlace con la base central es solo del
-     * ejemplo: la copia no vuelve a actualizarse (plan 060).
+     * updated_at dice de cuándo es el precio, y copiarlo no lo revisa. El enlace con el insumo central se conserva
+     * para reconocerlo si se corrige su texto; no trae ningún cambio (plan 060).
      */
     private static TablaCopiada insumos(String cuales) {
         return new TablaCopiada(
                 "insumo",
-                List.of("codigo", "tipo", "descripcion", "unidad", "precio_unitario", "updated_at"),
+                List.of(
+                        "codigo",
+                        "tipo",
+                        "descripcion",
+                        "unidad",
+                        "precio_unitario",
+                        "updated_at",
+                        "insumo_central_id"),
                 Map.of("base_id", "bn.id"),
-                Set.of("id", "public_id", "created_at", "insumo_central_id"),
+                Set.of("id", "public_id", "created_at"),
                 "insumo o join base_insumos bn on bn.proyecto_id = :nuevo where " + cuales);
     }
 

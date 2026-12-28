@@ -92,8 +92,7 @@ class CopiaDeProyectoIT {
 
             assertEquals(antes, base.contenidoDeProyecto(copia), ejemplo.getKey());
             assertEquals(ejemplo.getValue(), totales(copia));
-            assertNotEquals(0, enlazados(origen.proyectoId()), ejemplo.getKey());
-            assertEquals(0, enlazados(copia), "la copia no hereda el enlace con la base central (plan 060)");
+            assertNotEquals(0, enlazados(copia), ejemplo.getKey());
             QuarkusTransaction.requiringNew().timeout(300).run(() -> recalculo.recalcularHmProyecto(copia));
             assertEquals(antes, base.contenidoDeProyecto(copia), "recalcular cambió la copia de " + ejemplo.getKey());
             assertEquals(antes, base.contenidoDeProyecto(origen.proyectoId()), "el original cambió");

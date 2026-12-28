@@ -4,6 +4,7 @@ import ec.uce.propuestas.apu.entity.ApuDetalle;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
+import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.CodigoDerivado;
 import ec.uce.propuestas.insumo.service.IdentidadInsumo;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
  * Plan 04 (P-26, N04 §B.4) y plan 053 — busca el insumo que nombra una plantilla. Vale solo el mismo insumo
  * ({@link IdentidadInsumo}: tipo, descripción y unidad), en este orden:
  * <ol>
+ *   <li>en el proyecto destino, el que se copió del insumo central que nombra la plantilla, aunque el texto del
+ *       central se corrigiera después (plan 060);</li>
  *   <li>en el proyecto destino (D-07): por código, por un código derivado de la misma raíz
  *       ({@link CodigoDerivado}) y, si hay exactamente uno, con cualquier código;</li>
  *   <li>en las bases CENTRAL no archivadas y después en las PERSONAL del dueño: por código y, si ninguno
@@ -47,6 +50,9 @@ public class ResolverInsumoPlantillaService {
 
     @Inject
     InsumoRepository insumoRepository;
+
+    @Inject
+    BaseInsumosRepository baseInsumosRepository;
 
     @Inject
     ProyectoRepository proyectoRepository;
@@ -76,7 +82,11 @@ public class ResolverInsumoPlantillaService {
         return new InsumosDelProyecto(
                 proyecto,
                 insumoRepository.listarDeProyecto(proyectoId),
-                insumoRepository.listarPorRaizDeCodigo(raices, proyecto.usuarioId));
+                insumoRepository.listarPorRaizDeCodigo(raices, proyecto.usuarioId),
+                baseInsumosRepository.listarCentralesActivas().stream()
+                        .map(b -> b.id)
+                        .collect(Collectors.toSet()),
+                insumoRepository.listarCentralesDeProyecto(proyectoId));
     }
 
     /**
@@ -182,8 +192,9 @@ public class ResolverInsumoPlantillaService {
 
         Optional<Insumo> usado = identidad.isEmpty()
                 ? conEseCodigo.filter(i -> i.tipo == tipo)
-                : conEseCodigo
-                        .filter(identidad.get()::esDe)
+                : delProyecto
+                        .copiadoDelCentral(codigo, identidad.get())
+                        .or(() -> conEseCodigo.filter(identidad.get()::esDe))
                         .or(() -> delProyecto
                                 .conMismaRaiz(codigo)
                                 .filter(identidad.get()::esDe)

@@ -12,6 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,8 @@ import java.util.function.Function;
  *       identidad externa fresca por copia.</li>
  *   <li>Si el insumo fuente es PERSONAL de un dueño distinto al del proyecto,
  *       no es visible: {@code 404 no-encontrado}.</li>
+ *   <li>Si el proyecto ya tiene una copia de ese insumo central, se reusa aunque el texto
+ *       haya cambiado, salvo que el tipo o la unidad sean otros (plan 060).</li>
  *   <li>Si la base destino ya tiene el mismo insumo con ese {@code codigo}, se reusa
  *       y NO se crea una fila nueva. «El mismo» es mismo tipo, descripción y unidad
  *       ({@link IdentidadInsumo}). Ediciones posteriores del insumo fuente NO se
@@ -127,10 +130,10 @@ public class ResolverInsumoProyectoService {
                 if (!proyecto.usuarioId.equals(baseOrigen.usuarioId)) {
                     throw ProblemaException.noEncontrado("Insumo no encontrado");
                 }
-                return copiarOReusar(origen, proyectoId);
+                return copiarOReusar(origen, origen.insumoCentralId, proyectoId);
             }
             case CENTRAL -> {
-                return copiarOReusar(origen, proyectoId);
+                return copiarOReusar(origen, origen.id, proyectoId);
             }
             default -> throw ProblemaException.noEncontrado("Insumo no encontrado");
         }
@@ -141,9 +144,9 @@ public class ResolverInsumoProyectoService {
      * o crea una copia independiente con los campos snapshot del origen. La fila
      * nunca pisa una existente (D-07).
      */
-    private Insumo copiarOReusar(Insumo origen, Long proyectoId) {
+    private Insumo copiarOReusar(Insumo origen, Long centralId, Long proyectoId) {
         Long base = baseInsumosService.asegurarBaseProyecto(proyectoId).id;
-        Insumo usado = mismoOCopia(origen, codigo -> insumoRepository.findByBaseYcodigo(base, codigo));
+        Insumo usado = mismoOCopia(origen, centralId, base);
         if (usado.id == null) {
             usado.baseId = base;
             insumoRepository.persist(usado);
@@ -151,33 +154,51 @@ public class ResolverInsumoProyectoService {
         return usado;
     }
 
-    /** El insumo del proyecto que se reutilizaría al elegir {@code origen}, si ya lo tiene. */
-    public Optional<Insumo> yaEnProyecto(Insumo origen, Long baseProyectoId) {
-        return Optional.of(mismoOCopia(origen, codigo -> insumoRepository.findByBaseYcodigo(baseProyectoId, codigo)))
-                .filter(i -> i.id != null);
+    /** El insumo del proyecto que se reutilizaría al elegir ese insumo central, si ya lo tiene. */
+    public Optional<Insumo> yaEnProyecto(Insumo central, Long baseProyectoId) {
+        return Optional.of(mismoOCopia(central, central.id, baseProyectoId)).filter(i -> i.id != null);
+    }
+
+    private Insumo mismoOCopia(Insumo origen, Long centralId, Long base) {
+        return mismoOCopia(
+                origen,
+                centralId,
+                centralId == null ? List.of() : insumoRepository.listarPorCentral(base, centralId),
+                codigo -> insumoRepository.findByBaseYcodigo(base, codigo));
     }
 
     /**
      * El mismo insumo si ya está en el proyecto; si no, una copia sin guardar, con el primer código libre.
      *
+     * @param centralId el insumo central que es o del que se copió {@code origen}; puede ser nulo
+     * @param enlazados los del proyecto que se copiaron de ese insumo central
      * @param conCodigo el insumo del proyecto que tiene ese código
      */
-    public static Insumo mismoOCopia(Insumo origen, Function<String, Optional<Insumo>> conCodigo) {
+    public static Insumo mismoOCopia(
+            Insumo origen, Long centralId, List<Insumo> enlazados, Function<String, Optional<Insumo>> conCodigo) {
         IdentidadInsumo buscado = IdentidadInsumo.de(origen);
+        Optional<Insumo> enlazado =
+                enlazados.stream().filter(buscado::mismoTipoYUnidad).findFirst();
+        if (enlazado.isPresent()) return enlazado.get();
         String codigo = origen.codigo;
         for (int numero = 2; ; numero++) {
             Optional<Insumo> ocupante = conCodigo.apply(codigo);
             if (ocupante.isPresent() && buscado.esDe(ocupante.get())) return ocupante.get();
-            if (ocupante.isEmpty()) {
-                Insumo copia = new Insumo();
-                copia.codigo = codigo;
-                copia.tipo = origen.tipo;
-                copia.descripcion = origen.descripcion;
-                copia.unidad = origen.unidad;
-                copia.precioUnitario = origen.precioUnitario;
-                return copia;
-            }
+            if (ocupante.isEmpty()) return copia(origen, codigo, centralId);
             codigo = CodigoDerivado.derivar(origen.codigo, numero);
         }
+    }
+
+    /** Copia sin guardar. La fecha es la del precio del original: copiarlo no lo revisa. */
+    static Insumo copia(Insumo origen, String codigo, Long centralId) {
+        Insumo copia = new Insumo();
+        copia.codigo = codigo;
+        copia.tipo = origen.tipo;
+        copia.descripcion = origen.descripcion;
+        copia.unidad = origen.unidad;
+        copia.precioUnitario = origen.precioUnitario;
+        copia.updatedAt = origen.updatedAt;
+        copia.insumoCentralId = centralId;
+        return copia;
     }
 }

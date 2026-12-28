@@ -5,10 +5,13 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+/** Solo se escriben las columnas que cambian: así no se repone un enlace que la base acaba de vaciar. */
 @Entity
+@DynamicUpdate
 @Table(name = "insumo")
 public class Insumo extends PanacheEntityBase {
 
@@ -41,25 +44,23 @@ public class Insumo extends PanacheEntityBase {
     public BigDecimal precioUnitario;
 
     /**
-     * Insumo de una base CENTRAL del que sale este, solo en los proyectos de ejemplo (plan 060). Lo escriben las
-     * semillas y la base lo vacía si se borra el central; por eso aquí es de solo lectura.
+     * En un proyecto, el insumo de una base CENTRAL del que se copió este (plan 060). Solo sirve para reconocerlo
+     * si después se corrige el texto del central: el precio no se vuelve a traer. La base lo vacía si se borra el
+     * central.
      */
-    @Column(name = "insumo_central_id", insertable = false, updatable = false)
+    @Column(name = "insumo_central_id")
     public Long insumoCentralId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     public Instant createdAt;
 
+    /** Cuándo se puso el precio; de aquí sale el aviso de precio antiguo. Corregir el texto no la cambia. */
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
 
     @PrePersist
     void onInsert() {
-        createdAt = updatedAt = Instant.now();
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        updatedAt = Instant.now();
+        createdAt = Instant.now();
+        if (updatedAt == null) updatedAt = createdAt;
     }
 }

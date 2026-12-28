@@ -207,15 +207,16 @@ CREATE TABLE insumo (
   unidad          VARCHAR(10)   NOT NULL,
   precio_unitario NUMERIC(14,6) NOT NULL CHECK (precio_unitario > 0),
   created_at      TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  -- Cuándo se puso el precio. Corregir el texto no la cambia.
   updated_at      TIMESTAMPTZ   NOT NULL DEFAULT now(),
-  -- Solo en los proyectos de ejemplo: el insumo de una base CENTRAL del que sale (plan 060).
+  -- En un proyecto, el insumo de una base CENTRAL del que se copió. Solo sirve para reconocerlo (plan 060).
   insumo_central_id BIGINT      REFERENCES insumo(id) ON DELETE SET NULL,
   UNIQUE (base_id, codigo),
   -- Equipo y mano de obra entran con su tarifa por hora ya calculada.
   CHECK (tipo NOT IN ('EQUIPO','MANO_OBRA') OR unidad = 'h')
 );
 
--- Sugerencias para el usuario. Ninguna clave foránea apunta aquí: la unidad de un insumo es libre.
+-- Lista de referencia. Ninguna clave foránea apunta aquí y la aplicación no la consulta: la unidad de un insumo es libre.
 CREATE TABLE unidad_catalogo (
   codigo      VARCHAR(10)  PRIMARY KEY,
   descripcion VARCHAR(100) NOT NULL
@@ -564,7 +565,7 @@ CREATE TRIGGER trg_log_actividad_public_id_immutable
   FOR EACH ROW EXECUTE FUNCTION fn_assert_public_id_immutable();
 
 -- =====================================================================================================
--- Un insumo solo se enlaza con el de una base CENTRAL. Va aquí y no en un servicio porque el enlace lo
+-- Un insumo solo se enlaza con el de una base CENTRAL. Va aquí y no en un servicio porque el enlace también lo
 -- escriben las semillas, que son SQL; un CHECK no puede mirar otra tabla (plan 060)
 -- =====================================================================================================
 CREATE FUNCTION fn_assert_insumo_central()

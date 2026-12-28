@@ -22,6 +22,7 @@ import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -107,8 +108,11 @@ public class InsumoCrudService {
         if (limitarDecimales) {
             ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
         }
+        IdentidadInsumo antes = IdentidadInsumo.de(e);
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());
+        if (!antes.esDe(e)) e.insumoCentralId = null; // El usuario lo convirtió en otro (plan 060).
+        if (e.precioUnitario.compareTo(req.precioUnitario()) != 0) e.updatedAt = Instant.now();
         e.precioUnitario = req.precioUnitario();
         insumoRepository.persist(e);
         insumoRepository.flush();
