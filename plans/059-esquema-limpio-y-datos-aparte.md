@@ -22,10 +22,12 @@ datos. Toda base nueva nacía con cuentas de clave pública y con un proyecto de
 - **Sin `baseline-on-migrate`.** Con tablas y sin historial, Flyway daba V001 por aplicada y seguía. Ahora Core no arranca
   y lo dice.
 - **Cuentas.** `scripts/cuentas-de-prueba.sh` crea al administrador, John y Ana con sus claves públicas. No toca una cuenta
-  que ya existe. `SEED_ADMIN_PASSWORD` da otra clave al administrador.
-- **Producción.** Solo se vigila al SUPER_ADMIN: con clave pública queda desactivado. John y Ana entran. `CuentasSembradas`
-  lo revisa al arrancar, al entrar y al renovar la sesión, porque el script suele ejecutarse con Core en marcha y porque un
-  administrador puede ascender a John.
+  que ya existe, y falla sin crear nada si no queda un administrador útil. `SEED_ADMIN_PASSWORD` da otra clave al
+  administrador, en el script o al arrancar Core. `SEED_JOHN_PASSWORD` y `SEED_ANA_PASSWORD` se retiran.
+- **Producción.** Un SUPER_ADMIN con una contraseña de prueba no entra ni renueva la sesión: 403 `clave-publica`. John y Ana
+  entran. `AuthService` prueba las dos contraseñas públicas contra el hash de la cuenta, después de validar la clave. Así
+  da igual su correo y cómo llegó a tenerla: cambio de contraseña, recuperación, invitación o ascenso. No escribe nada; la
+  primera versión desactivaba y reactivaba cuentas, y podía deshacer una baja.
 - **Catálogo.** La base central de 93 insumos y las 12 plantillas de APU están en `semillas/00-catalogo-apu.sql`.
   `scripts/cargar-ejemplos.sh` lo carga antes que los proyectos.
 
@@ -59,10 +61,24 @@ Reescritas:
 - `SchemaBaselineIT` revisaba solo la V001 antigua; ahora, el esquema entero.
 - `V009SchemaIT` pasa a `CronogramaSchemaIT`, sin las dos pruebas del paso de V008 a V009.
 - `CentroMedicoTulcanSeedIT` y `TulcanRecalculoCompletoIT` revisan `semillas/01-cmt-2023.sql`.
-- `CuentasSembradasIT` prueba la regla nueva, el script y las cuentas creadas con Core en marcha.
+- `CuentasSembradasIT` prueba el script, el reemplazo al arrancar y las vías por las que un administrador podría acabar con
+  una contraseña pública.
 
 Bruno: `09-i02-i06` crea su base personal y su plantilla de proyecto, y `TC-06-11` pide un proyecto que sí existe. En
 `11-cronograma` tres comprobaciones esperaban 4 decimales; son 8 desde el plan 047.
+
+Con las carpetas 06 a 12 en una base limpia quedan cuatro casos que fallan:
+
+- `TC-06-06`, `TC-09-01b` y `TC-10-17` no siguen la regla del indirecto: se cambia con `PUT /proyectos/{id}/ci`, y el
+  individual hay que activarlo antes.
+- `TC-12-P42-01` necesita Documentos y S3 en marcha.
+
+## Para la fase 6 (despliegues)
+
+- Dejar de pasar `SEED_JOHN_PASSWORD` y `SEED_ANA_PASSWORD`: Core ya no las lee.
+- Definir `SEED_ADMIN_PASSWORD` en Core. Sin ella, el administrador recién creado recibe 403 `clave-publica`.
+- Si se pasa también al script, el usuario de `psql` necesita permiso `CREATE` en la base, por `pgcrypto`. Con
+  `log_statement=all`, PostgreSQL escribiría la contraseña en su registro.
 
 ## Criterios de terminado
 

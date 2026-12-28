@@ -7,7 +7,7 @@ con ensayo ROLLBACK PASS, apply 1/1372/937, replay 0/0/0 y dos verify exactos PA
 Totales locales: bases **6**, insumos **2140**, plantillas **950**. Baseline previo
 confirmado independientemente por MD5 en nueve tablas. Preservación SHA de 27
 reportada por worker, no reproducida independientemente. Inventario actual:
-27 tablas/245 columnas/Flyway 17 (al momento de la carga; hoy V001–V026); fingerprint DDL previo completo no reproducido.
+27 tablas/245 columnas/Flyway 17 (al momento de la carga; hoy V001 y V002, [plan 059](../../plans/059-esquema-limpio-y-datos-aparte.md)); fingerprint DDL previo completo no reproducido.
 Revisión final datos/recibos PASS; global PARCIAL por esos límites y runtime/API/
 concurrencia no probados.
 

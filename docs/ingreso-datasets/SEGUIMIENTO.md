@@ -12,7 +12,7 @@ no se inventan fechas ni firmas.
 
 ## Estado por etapa
 
-Los documentos por etapa (00–06) se retiraron; esta tabla y los recibos son el registro vigente. El esquema actual llega a Flyway V026.
+Los documentos por etapa (00–06) se retiraron; esta tabla y los recibos son el registro vigente. El esquema actual son V001 y V002 ([plan 059](../../plans/059-esquema-limpio-y-datos-aparte.md)).
 
 | Etapa | Estado actual | Evidencia y puerta restante |
 |---|---|---|
