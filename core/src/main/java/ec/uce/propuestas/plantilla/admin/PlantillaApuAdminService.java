@@ -76,7 +76,8 @@ public class PlantillaApuAdminService {
             if (nombre == null || nombre.isBlank()) {
                 throw ProblemaException.validacion("El nombre es obligatorio");
             }
-            if (nombre.length() > 200) {
+            // Algún nombre publicado es más largo: se puede guardar sin cambiarlo.
+            if (nombre.length() > 200 && !nombre.trim().equals(plantilla.nombre)) {
                 throw ProblemaException.validacion("nombre excede 200 caracteres");
             }
             plantilla.nombre = nombre.trim();
