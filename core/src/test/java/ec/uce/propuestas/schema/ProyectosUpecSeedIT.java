@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Los tres proyectos de ejemplo de {@code semillas/} (planes 052 y 055): se cargan completos, con los importes
  * que calculó el sistema, y recalcularlos no cambia ninguna cifra. Si falla tras cambiar el motor o una tabla,
- * las semillas se regeneran con {@code scripts/genera_semilla_proyecto.py}.
+ * las semillas se regeneran con {@code scripts/genera_semillas.py}.
  */
 @QuarkusTest
 class ProyectosUpecSeedIT {
@@ -59,7 +59,7 @@ class ProyectosUpecSeedIT {
                 List.of(
                         PEQUENO + "|FINALIZADO|admin@uce.edu.ec|26|0",
                         GRANDE + "|FINALIZADO|admin@uce.edu.ec|611|0",
-                        TULCAN + "|FINALIZADO|admin@uce.edu.ec|645|0"),
+                        TULCAN + "|FINALIZADO|admin@uce.edu.ec|621|0"),
                 leer("SELECT concat_ws('|', y.codigo, y.estado, u.email, "
                         + "(SELECT count(*) FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = y.id), "
                         + "(SELECT count(*) FROM firmante f WHERE f.proyecto_id = y.id)) "

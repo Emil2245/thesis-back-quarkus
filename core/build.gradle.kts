@@ -66,6 +66,9 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // Legacy integration fixtures live at repository-root api/bruno and plans/.
     workingDir = rootProject.projectDir
+    // Sin esto, cambiar solo una semilla o su script no volvería a ejecutar las pruebas.
+    inputs.dir(rootProject.file("semillas"))
+    inputs.dir(rootProject.file("scripts"))
     maxHeapSize = "3g"
     include("**/*Test.class")
     include("**/*IT.class")

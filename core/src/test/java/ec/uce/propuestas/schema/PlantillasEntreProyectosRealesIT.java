@@ -52,11 +52,16 @@ class PlantillasEntreProyectosRealesIT {
     @Test
     void el_insumo_se_reconoce_entre_proyectos_sin_confundirlo_con_otro() throws Exception {
         ProyectosSembrados.migrar(ds);
+        // Sin las bases centrales de la UPEC, que ahora tienen esos insumos: así solo cuenta lo que tiene el proyecto.
+        ejecutar("UPDATE base_insumos SET archivada = true WHERE nombre LIKE '%UPEC%'");
 
         losQueYaTieneConOtroCodigoSeReconocen();
         elMartilloNoEsLaRetroexcavadora();
         elApuDeTulcanSinHerramientaMenorCuestaLoMismo();
-        losInsumosComunesSeSiguenEncontrando();
+        losDeTulcanSeEncuentranEnSuBaseCentral();
+
+        ejecutar("UPDATE base_insumos SET archivada = false");
+        elMartilloLlegaDeSuBaseCentral();
     }
 
     /** RE-CEP ya tiene, con otro código, 5 de los 26 insumos de LICO; quedaban en 0. */
@@ -123,8 +128,24 @@ class PlantillasEntreProyectosRealesIT {
         assertEquals(0, new BigDecimal("7.92").compareTo(copia.costoDirecto()), "" + copia.costoDirecto());
     }
 
-    /** Tulcán y el catálogo del IESS comparten 93 códigos con el mismo insumo: ninguno se pierde. */
-    private void losInsumosComunesSeSiguenEncontrando() throws Exception {
+    /** Con su base central, la misma plantilla trae el martillo con el código derivado, porque el suyo es de otro. */
+    private void elMartilloLlegaDeSuBaseCentral() throws Exception {
+        var creado = copiarApu(PEQUENO, "1", GRANDE);
+
+        List<ApuDetalleResponse> filas = filas(creado.apu());
+        assertEquals(
+                descripcionesOriginales(PEQUENO, "1"),
+                filas.stream().map(ApuDetalleResponse::descripcion).sorted().toList());
+        assertEquals(List.of(), filas.stream().filter(f -> f.insumoId() == null).toList());
+        assertEquals(
+                "4.850000",
+                uno("SELECT i.precio_unitario FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                        + "JOIN proyecto y ON y.id = b.proyecto_id WHERE y.codigo = '" + GRANDE
+                        + "' AND i.codigo = 'EQ-0001 (2)' AND i.descripcion = 'Martillo neumatico'"));
+    }
+
+    /** Cada insumo del ejemplo de Tulcán está en su base central: en un proyecto vacío ninguno se pierde. */
+    private void losDeTulcanSeEncuentranEnSuBaseCentral() throws Exception {
         ejecutar("INSERT INTO proyecto (usuario_id, nombre_proyecto, anio, direccion_institucional) "
                 + "SELECT usuario_id, 'Obra vacía', 2026, 'UCE' FROM proyecto "
                 + "WHERE codigo = '" + ProyectosSembrados.TULCAN + "'");
@@ -154,7 +175,7 @@ class PlantillasEntreProyectosRealesIT {
             }
         });
 
-        assertEquals(Map.of("encontrado", 93, "no-existe-en-base-proyecto", deTulcan.size() - 93), resultado);
+        assertEquals(Map.of("encontrado", 621), resultado);
     }
 
     private ApuCrudService.ResultadoCrear copiarApu(String origen, String codigoApu, String destino) throws Exception {

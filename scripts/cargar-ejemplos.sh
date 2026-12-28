@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Carga semillas/: el catálogo de APU (plan 059) y, en una cuenta SUPER_ADMIN, los proyectos de ejemplo ya
-# marcados como disponibles para copiar (plan 055). Se ejecuta una vez, con las migraciones aplicadas. Repetirlo
-# no duplica ni pisa nada.
+# Carga semillas/ejemplos/ en una cuenta SUPER_ADMIN: los proyectos de ejemplo, ya marcados como disponibles para
+# copiar (planes 055 y 060). Se ejecuta una vez, después de scripts/cargar-catalogo.sh: cada insumo se enlaza con el
+# de su base central y, sin ella, la carga falla. Repetirlo no duplica ni pisa nada.
 #
 #   scripts/cargar-ejemplos.sh <correo> <psql con su conexión…>
 #
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,15p' "$0" >&2
+  sed -n '2,16p' "$0" >&2
   exit 2
 fi
 correo=$1
@@ -26,12 +26,12 @@ if [[ ! $correo =~ ^[^[:space:]\'\\]+@[^[:space:]\'\\]+$ ]]; then
   exit 2
 fi
 
-semillas=("$(dirname "$0")"/../semillas/*.sql)
-[[ -f ${semillas[0]} ]] || { echo "No hay semillas en semillas/." >&2; exit 1; }
+semillas=("$(dirname "$0")"/../semillas/ejemplos/*.sql)
+[[ -f ${semillas[0]} ]] || { echo "No hay archivos en semillas/ejemplos/." >&2; exit 1; }
 
 # El COMMIT va al final del envío: si la conexión se corta a medias, PostgreSQL lo deshace todo.
 {
-  echo "BEGIN; SET LOCAL client_min_messages = notice; SET LOCAL ejemplos.cuenta = '$correo';"
+  echo "SET client_encoding = 'UTF8'; BEGIN; SET LOCAL client_min_messages = notice; SET LOCAL ejemplos.cuenta = '$correo';"
   cat "${semillas[@]}"
   echo "COMMIT;"
   echo '\echo Carga terminada.'

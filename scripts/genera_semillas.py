@@ -375,10 +375,11 @@ def sql_ejemplo(f, d):
     codigo = lit("codigo", p["codigo"])
     primera = int(p["primera_seccion"])
     return f"""\
--- Semilla {f["numero"]}: proyecto de ejemplo {p["codigo"]} (plan 055).
--- Generado por scripts/genera_semilla_proyecto.py; no editar a mano. Lo carga scripts/cargar-ejemplos.sh.
+-- Semilla {f["numero"]}: proyecto de ejemplo {p["codigo"]} (planes 055 y 060).
+-- Generado por scripts/genera_semillas.py; no editar a mano. Lo carga scripts/cargar-ejemplos.sh.
 -- Datos publicados en el portal de compras públicas, sin personas ni oferentes. Los importes son los que
--- calculó y guardó el sistema. La cuenta dueña llega en el parámetro de sesión ejemplos.cuenta.
+-- calculó y guardó el sistema. La cuenta dueña llega en el parámetro de sesión ejemplos.cuenta. Cada insumo
+-- queda enlazado con el suyo de la base central, que carga scripts/cargar-catalogo.sh y hace falta antes.
 
 DO $semilla$
 DECLARE
@@ -404,6 +405,9 @@ IF EXISTS (SELECT 1 FROM proyecto WHERE public_id = pg_temp.semilla_id(1, 1)
     OR (usuario_id = _cuenta.id AND codigo = {codigo})) THEN
   RAISE NOTICE '%: ya estaba; no se toca', {codigo};
   RETURN;
+ELSIF NOT EXISTS (SELECT 1 FROM base_insumos WHERE public_id = {id_central(f, 1, 1)})
+    AND NOT {borrado("admin.base_editada", id_central(f, 1, 1))} THEN
+  RAISE EXCEPTION '%: falta su base central. Ejecute antes scripts/cargar-catalogo.sh', {codigo};
 END IF;
 
 INSERT INTO proyecto (public_id, usuario_id, estado, disponible_para_copiar, {", ".join(PROYECTO)})
@@ -418,8 +422,10 @@ INSERT INTO base_insumos (public_id, nombre, tipo, proyecto_id)
 SELECT pg_temp.semilla_id(2, 1), 'Insumos del proyecto #' || id, 'PROYECTO', id
 FROM proyecto WHERE public_id = pg_temp.semilla_id(1, 1);
 
-INSERT INTO insumo (public_id, base_id, codigo, tipo, descripcion, unidad, precio_unitario)
-SELECT pg_temp.semilla_id(3, v.n), b.id, v.codigo, v.tipo, v.descripcion, v.unidad, v.precio
+INSERT INTO insumo (public_id, base_id, codigo, tipo, descripcion, unidad, precio_unitario, updated_at,
+  insumo_central_id)
+SELECT pg_temp.semilla_id(3, v.n), b.id, v.codigo, v.tipo, v.descripcion, v.unidad, v.precio, {fecha(f)},
+  (SELECT c.id FROM insumo c WHERE c.public_id = {id_central(f, 2, "v.n")})
 FROM (VALUES
 {valores("insumos", d["insumos"])}
 ) v(n, codigo, tipo, descripcion, unidad, precio)

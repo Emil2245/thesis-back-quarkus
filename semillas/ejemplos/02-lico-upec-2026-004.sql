@@ -1,7 +1,8 @@
--- Semilla 2: proyecto de ejemplo LICO-UPEC-2026-004 (plan 055).
--- Generado por scripts/genera_semilla_proyecto.py; no editar a mano. Lo carga scripts/cargar-ejemplos.sh.
+-- Semilla 2: proyecto de ejemplo LICO-UPEC-2026-004 (planes 055 y 060).
+-- Generado por scripts/genera_semillas.py; no editar a mano. Lo carga scripts/cargar-ejemplos.sh.
 -- Datos publicados en el portal de compras públicas, sin personas ni oferentes. Los importes son los que
--- calculó y guardó el sistema. La cuenta dueña llega en el parámetro de sesión ejemplos.cuenta.
+-- calculó y guardó el sistema. La cuenta dueña llega en el parámetro de sesión ejemplos.cuenta. Cada insumo
+-- queda enlazado con el suyo de la base central, que carga scripts/cargar-catalogo.sh y hace falta antes.
 
 DO $semilla$
 DECLARE
@@ -27,6 +28,10 @@ IF EXISTS (SELECT 1 FROM proyecto WHERE public_id = pg_temp.semilla_id(1, 1)
     OR (usuario_id = _cuenta.id AND codigo = 'LICO-UPEC-2026-004')) THEN
   RAISE NOTICE '%: ya estaba; no se toca', 'LICO-UPEC-2026-004';
   RETURN;
+ELSIF NOT EXISTS (SELECT 1 FROM base_insumos WHERE public_id = '0192f6c4-7c8a-7abc-8102-010000000001')
+    AND NOT EXISTS (SELECT 1 FROM log_actividad WHERE evento = 'admin.base_editada'
+    AND entidad_public_id = '0192f6c4-7c8a-7abc-8102-010000000001' AND detalle->>'operacion' = 'borrar') THEN
+  RAISE EXCEPTION '%: falta su base central. Ejecute antes scripts/cargar-catalogo.sh', 'LICO-UPEC-2026-004';
 END IF;
 
 INSERT INTO proyecto (public_id, usuario_id, estado, disponible_para_copiar, nombre_proyecto, codigo, descripcion, anio, fecha_inicio, plazo_ejecucion, plazo_unidad, direccion_institucional, subdireccion_institucional, titulo_et_1, titulo_et_2)
@@ -41,8 +46,10 @@ INSERT INTO base_insumos (public_id, nombre, tipo, proyecto_id)
 SELECT pg_temp.semilla_id(2, 1), 'Insumos del proyecto #' || id, 'PROYECTO', id
 FROM proyecto WHERE public_id = pg_temp.semilla_id(1, 1);
 
-INSERT INTO insumo (public_id, base_id, codigo, tipo, descripcion, unidad, precio_unitario)
-SELECT pg_temp.semilla_id(3, v.n), b.id, v.codigo, v.tipo, v.descripcion, v.unidad, v.precio
+INSERT INTO insumo (public_id, base_id, codigo, tipo, descripcion, unidad, precio_unitario, updated_at,
+  insumo_central_id)
+SELECT pg_temp.semilla_id(3, v.n), b.id, v.codigo, v.tipo, v.descripcion, v.unidad, v.precio, timestamptz '2026-10-20 12:00-05',
+  (SELECT c.id FROM insumo c WHERE c.public_id = ('0192f6c4-7c8a-7abc-8102-02' || lpad(v.n::text, 10, '0'))::uuid)
 FROM (VALUES
 (1,'EQ-0001','EQUIPO','Martillo neumatico','h',4.85),
 (2,'MO-0001','MANO_OBRA','Peon en general (Estr. Oc. E2)','h',4.34),

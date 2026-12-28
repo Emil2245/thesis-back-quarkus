@@ -20,7 +20,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 
 /**
- * Base recién migrada, con las cuentas de prueba, el catálogo y proyectos reales de {@code semillas/}, para probar
+ * Base recién migrada, con las cuentas de prueba, el catálogo y los ejemplos de {@code semillas/}, para probar
  * con tamaños de verdad (plan 054). Tulcán es de john y no se puede copiar; los de la UPEC son del administrador.
  */
 public final class ProyectosSembrados {
@@ -28,7 +28,7 @@ public final class ProyectosSembrados {
     /** 11 APU y dos versiones. */
     public static final String LICO = "LICO-UPEC-2026-004";
 
-    /** 298 APU, casi todos con precios propios. */
+    /** 298 APU. */
     public static final String TULCAN = "CMT-2023";
 
     /** 818 APU y 130 capítulos. */
@@ -79,7 +79,8 @@ public final class ProyectosSembrados {
             SELECT concat_ws(' | ', 'parametros', to_jsonb(q) - '{proyecto_id,updated_at}'::text[])
             FROM parametros_proyecto q WHERE q.proyecto_id = :y
             UNION ALL
-            SELECT concat_ws(' | ', 'insumo', b.archivada, to_jsonb(i) - '{id,public_id,base_id,created_at}'::text[])
+            SELECT concat_ws(' | ', 'insumo', b.archivada,
+                             to_jsonb(i) - '{id,public_id,base_id,created_at,insumo_central_id}'::text[])
             FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = :y
             UNION ALL
             SELECT concat_ws(' | ', 'pendiente de recalcular', count(*)) FROM recalculo_pendiente WHERE proyecto_id = :y
@@ -120,27 +121,33 @@ public final class ProyectosSembrados {
         return new ProyectosSembrados(ds);
     }
 
-    public void cargarCatalogo() {
-        ejecutar(semilla("catalogo-apu"));
+    /** Lo mismo que {@code scripts/cargar-catalogo.sh}. Devuelve los avisos. */
+    public List<String> cargarCatalogo() {
+        return cargarCarpeta("catalogo", "");
     }
 
-    /** Lo mismo que {@code scripts/cargar-ejemplos.sh}, con un solo archivo de {@code semillas/}. */
+    /** Lo mismo que {@code scripts/cargar-ejemplos.sh}, con un solo ejemplo. */
     public void cargarEjemplo(String codigo, String correo) {
         ejecutar("SET ejemplos.cuenta = '" + correo + "'; " + semilla(codigo.toLowerCase()));
     }
 
     private String semilla(String nombre) {
-        try (var archivos = Files.newDirectoryStream(Path.of("semillas"), "*-" + nombre + ".sql")) {
+        try (var archivos = Files.newDirectoryStream(Path.of("semillas/ejemplos"), "*-" + nombre + ".sql")) {
             return Files.readString(archivos.iterator().next());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    /** Todo {@code semillas/} en una transacción, como el script. Devuelve los avisos. */
+    /** Lo mismo que {@code scripts/cargar-ejemplos.sh}. Devuelve los avisos. */
     public List<String> cargarEjemplos(String correo) {
-        StringBuilder sql = new StringBuilder("SET ejemplos.cuenta = '" + correo + "';\n");
-        try (var archivos = Files.list(Path.of("semillas"));
+        return cargarCarpeta("ejemplos", "SET ejemplos.cuenta = '" + correo + "';\n");
+    }
+
+    /** Todos los archivos de una carpeta de {@code semillas/}, en una transacción. */
+    private List<String> cargarCarpeta(String carpeta, String antes) {
+        StringBuilder sql = new StringBuilder(antes);
+        try (var archivos = Files.list(Path.of("semillas", carpeta));
                 Connection c = ds.getConnection();
                 Statement st = c.createStatement()) {
             for (Path p :

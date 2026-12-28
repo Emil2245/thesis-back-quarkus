@@ -2,6 +2,7 @@ package ec.uce.propuestas.proyecto.ejemplo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,6 +92,8 @@ class CopiaDeProyectoIT {
 
             assertEquals(antes, base.contenidoDeProyecto(copia), ejemplo.getKey());
             assertEquals(ejemplo.getValue(), totales(copia));
+            assertNotEquals(0, enlazados(origen.proyectoId()), ejemplo.getKey());
+            assertEquals(0, enlazados(copia), "la copia no hereda el enlace con la base central (plan 060)");
             QuarkusTransaction.requiringNew().timeout(300).run(() -> recalculo.recalcularHmProyecto(copia));
             assertEquals(antes, base.contenidoDeProyecto(copia), "recalcular cambió la copia de " + ejemplo.getKey());
             assertEquals(antes, base.contenidoDeProyecto(origen.proyectoId()), "el original cambió");
@@ -194,6 +197,11 @@ class CopiaDeProyectoIT {
     private long copiar(Version origen, String nombre) {
         ProyectoResponse copia = ejemplos.copiar(origen.proyecto(), john, nombre);
         return numero("SELECT id FROM proyecto WHERE public_id = '" + copia.id() + "'");
+    }
+
+    private long enlazados(long proyecto) {
+        return numero("SELECT count(i.insumo_central_id) FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                + "WHERE b.proyecto_id = " + proyecto);
     }
 
     private List<String> totales(long proyecto) {
