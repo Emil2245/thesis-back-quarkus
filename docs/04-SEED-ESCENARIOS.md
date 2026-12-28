@@ -33,17 +33,21 @@ duplican nada ni pisan lo que alguien haya cambiado.
 
 Las contraseñas son públicas. Para dar otra al administrador, use `SEED_ADMIN_PASSWORD`:
 
-- **al crear la cuenta:** `SEED_ADMIN_PASSWORD=… scripts/cuentas-de-prueba.sh psql …`;
-- **en Core:** con la variable definida, cambia la contraseña pública por esa. Vale también para `SEED_JOHN_PASSWORD` y
-  `SEED_ANA_PASSWORD`. Una cuenta con otra contraseña no se toca.
+- **al crear la cuenta:** `SEED_ADMIN_PASSWORD=… scripts/cuentas-de-prueba.sh psql …`. El usuario de `psql` necesita
+  permiso `CREATE` en la base, porque la cifra `pgcrypto`. Si el servidor tiene `log_statement=all`, PostgreSQL escribe
+  esa contraseña en su registro: en ese caso use la otra vía;
+- **en Core:** con la variable definida, al arrancar cambia la contraseña pública por esa y cierra las sesiones. Una
+  contraseña propia no se toca, y una cuenta dada de baja sigue de baja.
 
-**En producción** (perfil `prod`), John y Ana pueden usar la suya, pero un SUPER_ADMIN con contraseña pública queda
-desactivado y responde 403 `cuenta-desactivada`. Se revisa al arrancar, al entrar y al renovar la sesión, así que da
-igual si las cuentas se crean antes o después de arrancar Core. Para recuperarlo, defina `SEED_ADMIN_PASSWORD` y
-reinicie Core. Mientras esté desactivado tampoco se ven los proyectos de ejemplo, que son suyos.
+**En producción** (perfil `prod`), John y Ana pueden usar la suya, pero ningún SUPER_ADMIN entra ni renueva la sesión con
+una de estas contraseñas: recibe 403 `clave-publica`, sea cual sea su correo. La cuenta no cambia. Para entrar, restablezca
+la contraseña con el enlace de recuperación o, si es admin@uce.edu.ec, defina `SEED_ADMIN_PASSWORD` y reinicie Core.
 
-Los hashes son bcrypt `$2a$10$`, el formato que verifica `PasswordService`. Si se cambian, hay que cambiarlos en
-`scripts/cuentas-de-prueba.sql` y en `CuentasSembradas.java`; `CuentasSembradasIT` avisa si difieren.
+El script falla y no crea nada si al final admin@uce.edu.ec no es un SUPER_ADMIN activo y verificado; por ejemplo, porque
+alguien se registró antes con ese correo.
+
+Las contraseñas están en `CuentasSembradas.java` y sus hashes, bcrypt `$2a$10$`, en `scripts/cuentas-de-prueba.sql`. Si se
+cambian, hay que cambiar los dos; `CuentasSembradasIT` falla si no corresponden.
 
 ## 2. Catálogo de APU
 

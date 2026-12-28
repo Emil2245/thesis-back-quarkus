@@ -120,10 +120,8 @@ app:
     precision: ${DISPLAY_PRECISION:2}
     precision-porcentaje: ${DISPLAY_PRECISION_PORCENTAJE:4}
   seed:
-    # Claves de las cuentas de scripts/cuentas-de-prueba.sh. Sin la primera, en %prod el administrador no entra con la pública.
+    # Reemplaza al arrancar la clave pública de admin@uce.edu.ec, que en %prod no sirve para entrar (plan 059).
     admin-password: ${SEED_ADMIN_PASSWORD:}
-    john-password: ${SEED_JOHN_PASSWORD:}
-    ana-password: ${SEED_ANA_PASSWORD:}
 
 "%dev":
   smallrye:

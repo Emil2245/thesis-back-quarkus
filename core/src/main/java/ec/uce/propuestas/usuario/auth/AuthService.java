@@ -2,6 +2,7 @@ package ec.uce.propuestas.usuario.auth;
 
 import ec.uce.propuestas.common.ErrorPayload;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.usuario.Rol;
 import ec.uce.propuestas.usuario.TipoToken;
 import ec.uce.propuestas.usuario.TokenUsuario;
 import ec.uce.propuestas.usuario.Usuario;
@@ -10,6 +11,7 @@ import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import ec.uce.propuestas.usuario.auth.dto.*;
 import ec.uce.propuestas.usuario.auth.mail.EnviadorCorreo;
+import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -51,6 +53,8 @@ public class AuthService {
 
     @Inject
     CuentasSembradas cuentasSembradas;
+
+    boolean prod = ConfigUtils.isProfileActive("prod");
 
     @ConfigProperty(name = "app.privacidad.version", defaultValue = "2026-10")
     String politicaVersion;
@@ -164,7 +168,6 @@ public class AuthService {
     public TokenResponse login(LoginRequest req) {
         // Plan 045: un correo bloqueado responde 429 aunque la clave sea correcta, exista o no.
         limiteIntentos.verificarNoBloqueado(req.email());
-        cuentasSembradas.revisarAlEntrar(req.email());
         var optUser = usuarioRepo.findByEmail(req.email());
 
         if (optUser.isEmpty()) {
@@ -186,6 +189,7 @@ public class AuthService {
         if (!u.activo) {
             throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
         }
+        exigirClavePropia(u);
 
         String accessToken = tokenService.mintAccessToken(u);
         String refreshRaw = tokenService.issueRefreshToken(u, req.recordarSesion());
@@ -205,9 +209,7 @@ public class AuthService {
         if (!u.activo) {
             throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
         }
-        if (cuentasSembradas.revisarAlEntrar(u.email)) {
-            throw error(401, "token-invalido-o-expirado", "Refresh token inválido o expirado");
-        }
+        exigirClavePropia(u);
 
         // Rotate: revoke old, issue new
         var optNewRaw = tokenService.rotateRefreshToken(rawRefreshToken);
@@ -368,6 +370,22 @@ public class AuthService {
         tokenService.revokeAllRefreshTokensForUser(usuarioId);
         tokenService.invalidarPendientes(usuarioId, TipoToken.RESET_PASSWORD);
         tokenService.invalidarPendientes(usuarioId, TipoToken.CAMBIO_EMAIL);
+    }
+
+    /**
+     * En producción un administrador no entra ni renueva la sesión con una contraseña de prueba pública (plan 059).
+     * Se mira el hash y no el correo ni cómo llegó ahí: cubre también el cambio de contraseña, el enlace de
+     * recuperación, la invitación y el ascenso de otra cuenta. No escribe nada.
+     */
+    private void exigirClavePropia(Usuario u) {
+        if (prod && u.rol == Rol.SUPER_ADMIN && cuentasSembradas.tieneClavePublica(u.passwordHash)) {
+            throw error(
+                    403,
+                    "clave-publica",
+                    "Esta cuenta de administrador tiene una contraseña de prueba, que es pública. Restablézcala desde el "
+                            + "enlace de recuperación o, si es " + CuentasSembradas.ADMIN
+                            + ", defina SEED_ADMIN_PASSWORD y reinicie el servidor.");
+        }
     }
 
     private static UsuarioResponse toUsuarioResponse(Usuario u) {

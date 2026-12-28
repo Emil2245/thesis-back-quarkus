@@ -142,11 +142,10 @@ TC-10-19   APU manual sobre versión ajena → 404
 - `john@uce.edu.ec` y `ana@gmail.com` deben existir en la BD
   con la password `User123123`, y `admin@uce.edu.ec` / `admin` como
   SUPER_ADMIN (`scripts/cuentas-de-prueba.sh`). Si el backend arrancó con
-  `SEED_*_PASSWORD` esas claves ya no sirven, y en perfil prod la del
-  administrador tampoco:
-  pasar las vigentes con `--env-var` (`u1Password`, `u2Password`,
-  `adminPassword`). Con claves incorrectas `00a`/`00b` devuelven 401 (403 si
-  la cuenta está desactivada) y los casos autenticados fallan en cascada.
+  `SEED_ADMIN_PASSWORD`, la clave `admin` ya no sirve, y en perfil prod nunca
+  sirve (403 `clave-publica`): pasar la vigente con `--env-var adminPassword=…`
+  (también hay `u1Password` y `u2Password`). Con claves incorrectas `00a`/`00b`
+  devuelven 401 y los casos autenticados fallan en cascada.
 - Postgres con todas las migraciones aplicadas (Flyway corre al arrancar
   Quarkus).
 - **BD limpia (desechable) por corrida.** Los nombres y códigos de la

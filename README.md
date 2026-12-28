@@ -229,10 +229,9 @@ Environment variables (see `.env.example`):
 - `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION`, `JWT_ISSUER`
   — JWT keys (dev: `core/.secrets/jwt/`, see above; prod: Kubernetes
   Secret montado en `/etc/propuestas/jwt/`)
-- `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD`, `SEED_ANA_PASSWORD` — replace the public
-  passwords of the accounts created by `scripts/cuentas-de-prueba.sh`. In prod, a SUPER_ADMIN that
-  still has a public password is deactivated at startup or on its first login, which then answers
-  403 `cuenta-desactivada`; John and Ana may keep theirs
+- `SEED_ADMIN_PASSWORD` — at startup, replaces the public password of `admin@uce.edu.ec`, created by
+  `scripts/cuentas-de-prueba.sh`. In prod, no SUPER_ADMIN can log in or refresh with a public test
+  password (403 `clave-publica`); John and Ana may keep theirs
 
 ## Contenedor y CI
 
@@ -260,7 +259,7 @@ Las variables de la exportación (`DOCUMENTOS_*`, `CORE_STORAGE_BUCKET`) están 
 | `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION` | Claves JWT (default `file:/etc/propuestas/jwt/*.pem`) |
 | `JWT_ISSUER` | Issuer de firma y verificacion |
 | `CORS_ORIGINS` | Origenes permitidos (lista separada por comas) |
-| `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas de prueba; sin la primera, el administrador no entra con la pública |
+| `SEED_ADMIN_PASSWORD` | Reemplaza la clave pública de `admin@uce.edu.ec`; con la pública, un administrador no entra |
 
 CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
 
