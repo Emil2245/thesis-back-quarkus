@@ -4,7 +4,7 @@ Colecciones HTTP ejecutables contra el backend en
 `http://localhost:8080/api/v1` con la [CLI de Bruno](https://www.usebruno.com/).
 Cada carpeta agrupa los casos de un módulo / iteración; los archivos
 compartidos viven en `environments/dev.bru` (variables runtime + credenciales
-de los titulares sembrados por V004).
+de las cuentas de `scripts/cuentas-de-prueba.sh`).
 
 ## Estado de las colecciones
 
@@ -18,7 +18,7 @@ de los titulares sembrados por V004).
 | [`06-proyecto`](06-proyecto/) | I-03 | `proyecto` | activa | Plan 009 + Plan 07 — flujo CRUD de proyectos |
 | [`07-insumo`](07-insumo/) | I-04 | `insumo` | activa | Plan 009 — CRUD + bases + CSV |
 | [`08-apu`](08-apu/) | I-05 | `apu` | activa | Plan 011 — CRUD + filas M/N/O/P + HM; crea su propio proyecto (18 requests) |
-| [`09-i02-i06`](09-i02-i06/) | I-06 + Plan 005 | `apu`/`insumo`/`plantilla`/`documento`/`presupuesto` | activa | Plan 08 + búsqueda FTS, lote de plantillas y owner-scope (43 requests; `TC-09-07c` DOCX por GET retirado en la etapa 05) |
+| [`09-i02-i06`](09-i02-i06/) | I-06 + Plan 005 | `apu`/`insumo`/`plantilla`/`documento`/`presupuesto` | activa | Plan 08 + búsqueda FTS, lote de plantillas y owner-scope (45 requests; `TC-09-07c` DOCX por GET retirado en la etapa 05) |
 | **`10-presupuesto`** | **I-07 + Plan 005** | **`presupuesto`** | **activa · 26/27 requests, 87/91 tests (2026-12-17); ver `TC-10-17` en «Limitaciones honestas»** | Esta carpeta: P-28/P-29/P-30/P-31/P-32 + APU manual completo |
 | [`11-cronograma`](11-cronograma/) | I-10 | `cronograma` | activa (Plan 031 — preflight P-37) | Esta carpeta: preflight + UUIDv7 + owner-to-404 (17 requests). Las descargas `TC-31-05/06/07` por GET de bytes se retiraron en la etapa 05; la descarga va por `POST …/exportaciones` + ticket y requiere Documentos + S3 |
 | [`12-admin`](12-admin/) | I-11 | panel Super-Admin | activa (Plan 040 — 16 requests) | Esta carpeta: P-38…P-42; ver la sección `12-admin/` más abajo. `TC-12-P42-01` exporta ET por `POST …/exportaciones` y requiere Documentos + S3 |
@@ -34,6 +34,11 @@ de los titulares sembrados por V004).
    ./gradlew --console=plain :core:quarkusDev
    ```
    Esperar a que arranque (mensaje `Listening on: http://localhost:8080`).
+   La primera vez, crear las cuentas y cargar el catálogo, que las colecciones `07` a `12` usan:
+   ```bash
+   scripts/cuentas-de-prueba.sh psql -h localhost -U <usuario> -d <base>
+   scripts/cargar-ejemplos.sh admin@uce.edu.ec psql -h localhost -U <usuario> -d <base>
+   ```
 2. Desde la raíz del repositorio, ejecutar la colección con el environment `dev`
    (`environments/dev.bru`):
    ```bash
@@ -60,7 +65,7 @@ Fallos conocidos que no se corrigieron en la colección (corrida 2026-12-17):
   las exige.
 - Carpeta `05`: usa `http://localhost:8080/q/...`; en k3d `/q` no se publica.
 - `TC-06-06`, `TC-09-01b` y `TC-10-17`: el sistema exige `PUT /proyectos/{id}/ci`
-  y activar el CI individual (V017); el contrato aún describe el modo anterior.
+  y activar el CI individual; el contrato aún describe el modo anterior.
 - Los bloques multipart deben declarar `body: multipartForm` y rutas
   `@file(...)` relativas a la raíz de la colección.
 
@@ -70,15 +75,16 @@ La colección conserva los journeys previos de I-06 y añade, sin crear una
 colección paralela, los casos del Plan 005:
 
 - `TC-09-12` / `TC-09-13`: primera página vacía, búsqueda sin tilde, ranking por peso A/B y filtros repetibles.
+- `TC-09-02-0` y `TC-09-10-0`: crean la base personal y la plantilla de proyecto que usan `TC-09-02` y `TC-09-10`.
 - `TC-09-14`: detalle existente de una plantilla SISTEMA.
-- `TC-09-11c`–`TC-09-11e`: presupuesto y capítulo de preparación propios, sin reutilizar el cronograma V004.
+- `TC-09-11c`–`TC-09-11e`: presupuesto y capítulo de preparación propios, sin reutilizar otro cronograma.
 - `TC-09-15` / `TC-09-16`: captura de la última hoja y lote simple con destino implícito.
 - `TC-09-17`: lote mixto SISTEMA + PERSONAL propia con advertencias no bloqueantes.
 - `TC-09-18` / `TC-09-20`: rollback identificado y validación de duplicados.
 - `TC-09-19` / `TC-09-21`: owner-to-404 del lote y del detalle PERSONAL.
 
 Los casos derivan UUIDv7 de respuestas previas o usan únicamente el UUIDv7
-SISTEMA sembrado; los lotes operan sobre el presupuesto nuevo capturado por
+SISTEMA de `semillas/00-catalogo-apu.sql`; los lotes operan sobre el presupuesto nuevo capturado por
 `TC-09-11c`; no exponen BIGINT internos ni sustituyen los endpoints legados
 de listado/detalle.
 
@@ -86,7 +92,7 @@ de listado/detalle.
 
 Cubre los procesos canónicos **P-28 (capítulos), P-29 (rubros), P-30
 (resumen), P-31 (versiones) y P-32 (validación de integridad)** del módulo
-`presupuesto` contra una base Postgres local sembrada por Flyway
+`presupuesto` contra una base Postgres local con las cuentas de prueba
 y refrescada entre corridas.
 
 ### Orden de ejecución
@@ -134,9 +140,10 @@ TC-10-19   APU manual sobre versión ajena → 404
 ### Pre-requisitos
 
 - `john@uce.edu.ec` y `ana@gmail.com` deben existir en la BD
-  con la password `User123123` (semilla V004), y
-  `admin@uce.edu.ec` / `admin` como SUPER_ADMIN (V004). Si el backend
-  arrancó con `SEED_*_PASSWORD` o en perfil prod, esas claves ya no sirven:
+  con la password `User123123`, y `admin@uce.edu.ec` / `admin` como
+  SUPER_ADMIN (`scripts/cuentas-de-prueba.sh`). Si el backend arrancó con
+  `SEED_*_PASSWORD` esas claves ya no sirven, y en perfil prod la del
+  administrador tampoco:
   pasar las vigentes con `--env-var` (`u1Password`, `u2Password`,
   `adminPassword`). Con claves incorrectas `00a`/`00b` devuelven 401 (403 si
   la cuenta está desactivada) y los casos autenticados fallan en cascada.
@@ -187,7 +194,7 @@ compartido) y se capturan en runtime por los helpers:
 ### Rerun y limpieza
 
 - La colección es **autocontenida**: crea su propio proyecto + árbol +
-  versiones, sin depender de los proyectos de la semilla V004. No es
+  versiones, sin depender de los proyectos de `semillas/`. No es
   **idempotente**: con valores deterministas, repetirla contra la misma
   BD reutiliza códigos ya insertados. Cada corrida parte de una BD
   limpia/desechable.
@@ -211,7 +218,7 @@ compartido) y se capturan en runtime por los helpers:
 - Los casos negativos (TC-10-13/14/15 y TC-10-18/19) usan UUIDs
   estáticos o capturados — no requieren BIGINT ni mutaciones ocultas.
 - **TC-10-17 falla hoy** con 409 `ci-individual-deshabilitado`: envía
-  `porcentajeIndirecto` y los proyectos nuevos no admiten CI por APU (V017).
+  `porcentajeIndirecto` y los proyectos nuevos no admiten CI por APU.
   Falta corregir el caso.
 - TC-10-16/17 cubren el flujo manual completo del Plan 005: el helper
   deriva el insumo desde la respuesta 201 y el POST agregado deriva el APU
@@ -230,4 +237,4 @@ Colección autocontenida de 16 requests en seis grupos: helpers `TC-12-00a..00e`
 
 Variables runtime: `p38UsuarioId`, `p39BaseId`, `p40ProyectoId`, `p40PresupuestoId`, `p40ApuId`, `p41ProyectoNuevoId` y `p41ProyectoViejoId`. Los helpers de login usan las variables seeded `u1*`/`u2*`; `adminEmail` y `adminPassword` ya traen el valor sembrado en `environments/dev.bru` (overridable con `--env-var`); `admin_access_token` se obtiene en `TC-12-00a`. Los IDs `p38*`, `p39*` y `p42*` se asignan con `bru.setVar` durante la ejecución y no necesitan declararse previamente en `dev.bru`.
 
-V004 siembra la cuenta SUPER_ADMIN de desarrollo `admin@uce.edu.ec` (contraseña solo-dev documentada en `docs/04-SEED-ESCENARIOS.md`); `dev.bru` ya la usa por defecto. En un entorno sin ese seed, el operador debe promover o insertar una cuenta desechable mediante el procedimiento de desarrollo aprobado; no se agrega migración, seed de producción ni secreto nuevo. Si las variables admin están vacías, `TC-12-00a` falla explícitamente con 401 y las requests admin no deben considerarse ejecutadas. La colección no es idempotente: usar una BD desechable por corrida.
+`scripts/cuentas-de-prueba.sh` crea la cuenta SUPER_ADMIN de prueba `admin@uce.edu.ec` (contraseña solo-dev documentada en `docs/04-SEED-ESCENARIOS.md`); `dev.bru` ya la usa por defecto. Si las variables admin están vacías, `TC-12-00a` falla explícitamente con 401 y las requests admin no deben considerarse ejecutadas. La colección no es idempotente: usar una BD desechable por corrida.

@@ -5,7 +5,7 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/proyectos/0192f6c4-7c8a-7abc-8000-000000001103
+  url: {{baseUrl}}/proyectos/{{proyectoId}}
   auth: bearer
 }
 
@@ -21,8 +21,8 @@ tests {
 }
 
 docs {
-  Caso Plan 08 — Ana de Armas (`u2`) pide el proyecto «Cetro Médico
-  Tulcán», que V004 siembra para John Doe (`u1`). El `UuidV7.parse` lo
-  acepta (v7 bien formado), pero `validarPropietario` rechaza con 404
+  Caso Plan 08 — Ana de Armas (`u2`) pide el proyecto que John Doe
+  (`u1`) creó en TC-06-01. El `UuidV7.parse` lo acepta (v7 bien
+  formado), pero `validarPropietario` rechaza con 404
   `no-encontrado` (RNF-05: nunca 403, para no filtrar existencia).
 }

@@ -40,7 +40,7 @@ docs {
   `update presupuesto set es_vigente=false where proyecto_id=?1
   and es_vigente=true and id<>?2` seguido de `update set
   es_vigente=true where id=?1`. El índice único parcial
-  `ux_presupuesto_vigente` (V001 §2.8) garantiza "exactamente
+  `ux_presupuesto_vigente` (V001) garantiza "exactamente
   una vigente por proyecto".
 
   Después de este caso, v1 pasa a `es_vigente=false` y v2 a

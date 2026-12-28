@@ -20,7 +20,7 @@ headers {
 
 body:json {
   {
-    "nombre": "Cetro Médico Tulcán — clon estructural Plan 08 {{$randomInt}}"
+    "nombre": "Clon estructural Plan 08 {{$randomInt}}"
   }
 }
 
@@ -44,7 +44,7 @@ tests {
     expect(res.body.proyecto.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
-  test("Proyecto clona cabecera del seed (titulo_et_1)", function() {
+  test("Proyecto con su nombre", function() {
     expect(res.body.proyecto).to.have.property("nombreProyecto");
   });
 }
@@ -52,8 +52,7 @@ tests {
 docs {
   Caso Plan 08 #8 (crear proyecto desde plantilla de proyecto) —
   `POST /proyectos/desde-plantilla/{plantillaId}` con la plantilla
-  PERSONAL seed `0192f6c4-7c8a-7abc-8000-000000000401` ("Plantilla
-  Cetro estructural" de John Doe). El backend construye cabecera +
+  PERSONAL que guardó TC-09-10-0. El backend construye cabecera +
   parámetros + presupuesto v1 + base PROYECTO + capítulos/APUs
   recursivos; el cliente edita cantidades de obra y precios después.
   Lineage opcional vía `plantilla_proyecto_origen_id` con `ON DELETE

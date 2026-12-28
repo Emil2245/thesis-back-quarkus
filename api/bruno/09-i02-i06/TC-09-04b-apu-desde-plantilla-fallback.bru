@@ -97,7 +97,7 @@ docs {
   no encuentra `MO-FB-{random}` en PROYECTO/CENTRAL/PERSONAL del dueño
   y emite `advertencias[]` con `motivo = "no-existe-en-base-proyecto"`.
   El servicio devuelve HTTP **200** (no 201) y el recurso crea una
-  fila pendiente con `insumo_id = NULL` + override `0` por V005.
+  fila pendiente con `insumo_id = NULL` + override `0`.
 
   El comportamiento de **insumo real (HTTP 201 sin advertencias) vs
   insumo pendiente (HTTP 200 con advertencias)** sigue la regla del
@@ -108,7 +108,7 @@ docs {
 
   **Eliminado en este pase:** la antigua afirmación de que la
   plantilla seed PERSONAL referenciaba `MO-099` y que ese código no se
-  resolvía. Esa rama era ficticia: el seed V004 sólo tiene MO-001 y
+  resolvía. Esa rama era ficticia: aquella semilla sólo tiene MO-001 y
   MO-002 en las plantillas y la base PROYECTO. El fallback real se
   construye con la PERSONAL plantilla efímera que produce 04b-0c.
 }

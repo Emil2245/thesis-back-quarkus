@@ -32,7 +32,7 @@ docs {
   código de máquina `base-no-archivada` cuando `archivada = false`.
   La transición esperada es: 08b-0a (crear activa) → 08d (409) → 08b
   (archivar 200) → 08c (DELETE 204). Opera sobre la base **temporal**
-  creada por 08b-0a, no sobre el seed V003. Si `adminEmail`/
+  creada por 08b-0a, no sobre la de `semillas/`. Si `adminEmail`/
   `adminPassword` están vacíos en `dev.bru`, este caso devuelve 401
   en lugar de 409 (semántica esperada, no regresión).
 }

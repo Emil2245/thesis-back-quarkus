@@ -37,11 +37,11 @@ tests {
       return a.id === bru.getVar("p31ActividadId");
     });
     expect(act).to.be.an("object");
-    expect(act.desviacion).to.equal("0.0000");
+    expect(act.desviacion).to.equal("0.00000000");
   });
 
   test("avanceFinal global = 100.0000 (exportable)", function() {
-    expect(res.body.avanceFinal).to.equal("100.0000");
+    expect(res.body.avanceFinal).to.equal("100.00000000");
   });
 }
 
