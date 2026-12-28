@@ -110,33 +110,50 @@ class GeneradorDeSemillasTest {
     }
 
     @Test
-    void una_plantilla_conserva_su_origen_y_que_no_tiene_herramienta_menor() throws Exception {
-        String linea =
-                "{\"insumoCodigo\": \"MO-002\", \"insumoDescripcion\": \"Peón (EO E2)\", \"insumoUnidad\": \"h\","
-                        + " \"cantidad\": \"1\", \"rendimiento\": \"0.5\"}";
-        String plantilla = """
-                [{"n": 3001, "nombre": "Prueba", "descripcion_rubro": "Prueba", "unidad": "u",
-                  "sinHerramientaMenor": true, "origen": {"proceso": "COTO-CSB-TU-2025-001", "apu": "501BM6"},
-                  "secciones": [{"tipo": "MANO_OBRA", "lineas": [%s]}]}]
-                """.formatted(linea);
-        copia.escribir("datos/plantillas-apu.json", plantilla);
-        assertEquals("", copia.generar());
-        assertTrue(sql("catalogo/04-plantillas-apu.sql")
-                .contains("'{\"sinHerramientaMenor\":true,\"origen\":{\"proceso\":\"COTO-CSB-TU-2025-001\","
-                        + "\"apu\":\"501BM6\"},\"secciones\":[{\"tipo\":\"MANO_OBRA\""));
+    void la_biblioteca_sale_de_los_apu_publicados() throws Exception {
+        String plantillas = sql("catalogo/04-plantillas-apu.sql");
+        // Un APU sin herramienta menor lo dice, y uno con la suya lleva su porcentaje.
+        assertTrue(plantilla(plantillas, "501772").contains("'{\"sinHerramientaMenor\":true,\"origen\":"));
+        assertTrue(plantilla(plantillas, "501BD7")
+                .contains("{\"esHerramientaMenor\":true,\"porcentajeHerramientaMenor\":\"0.01\"}"));
+        // En cubiertas, el APU 7 trae la herramienta menor escrita como equipo.
+        String estuco = plantillas
+                .lines()
+                .filter(l -> l.contains("\"LICO-UPEC-2026-004\",\"apu\":\"7\""))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(estuco.contains("\"porcentajeHerramientaMenor\":\"0.014679\""), estuco);
+        assertEquals(1, estuco.split("esHerramientaMenor").length - 1);
+        assertFalse(estuco.contains("EQ-0005"));
+        // De un APU repetido entra el primero.
+        assertTrue(plantillas.contains("\"apu\":\"500C29\""));
+        assertFalse(plantillas.contains("\"apu\":\"500C29-B\""));
+    }
 
+    @Test
+    void lo_que_no_entra_en_la_biblioteca_debe_existir_y_lo_que_entra_tener_sus_insumos() throws Exception {
+        String original = Files.readString(copia.semillas().resolve("datos/fuentes.json"));
         record Cambio(String antes, String despues, String error) {}
         for (Cambio c : List.of(
-                new Cambio("\"sinHerramientaMenor\"", "\"sinHerramienta\"", "clave desconocida sinHerramienta"),
-                new Cambio("\"rendimiento\"", "\"precioOverride\"", "clave desconocida precioOverride"),
-                new Cambio("501BM6", "999", "no existe el APU de origen 999 de COTO-CSB-TU-2025-001"),
+                new Cambio("\"82\":", "\"9999\":", "se excluyen los APU 9999, que no existen"),
+                new Cambio("\"82\":", "\"300\":", "el APU 300 ya no entra; repite otro"),
                 new Cambio(
-                        "Peón (EO E2)", "Peón", "ninguna base central tiene el insumo MANO_OBRA | MO-002 | Peón | h"),
-                new Cambio(linea, "{\"esHerramientaMenor\": true}", "herramienta menor mal puesta"))) {
-            copia.escribir("datos/plantillas-apu.json", plantilla.replace(c.antes(), c.despues()));
+                        "\"293\": \"El documento no imprime todos sus materiales\",",
+                        "",
+                        "la biblioteca usa el insumo MAT-0329, que no está en la base central"),
+                new Cambio("\"insumo\": \"EQ-0005\"", "\"insumo\": \"EQ-0004\"", "el APU 7 no usa EQ-0004"))) {
+            copia.escribir("datos/fuentes.json", original);
+            copia.cambiar("datos/fuentes.json", c.antes(), c.despues());
             String error = copia.generar();
-            assertTrue(error.contains("plantilla 3001") && error.contains(c.error()), error);
+            assertTrue(error.contains(c.error()), error);
         }
+    }
+
+    private static String plantilla(String sql, String apu) {
+        return sql.lines()
+                .filter(l -> l.contains("\"apu\":\"" + apu + "\""))
+                .findFirst()
+                .orElseThrow();
     }
 
     /** Lo que hace «extraer» con los números: el identificador de un insumo central sale de ellos. */

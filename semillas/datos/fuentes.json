@@ -2,24 +2,36 @@
   {
     "numero": 1,
     "carpeta": "01-cmt-2023",
+    "proyecto": "Centro Médico Tulcán",
     "proceso": "COTO-CSB-TU-2025-001",
     "publicado": "2025-05-15",
     "base": "Centro Médico Tulcán (COTO-CSB-TU-2025-001, IESS)",
-    "fuera_de_la_base": {}
+    "fuera_de_la_base": {},
+    "fuera_de_la_biblioteca": {},
+    "herramienta_menor_en_la_biblioteca": {}
   },
   {
     "numero": 2,
     "carpeta": "02-lico-upec-2026-004",
+    "proyecto": "Cubiertas UPEC",
     "proceso": "LICO-UPEC-2026-004",
     "publicado": "2026-10-20",
     "base": "Cubiertas UPEC (LICO-UPEC-2026-004)",
     "fuera_de_la_base": {
       "EQ-0005": "Es una herramienta menor escrita como equipo"
+    },
+    "fuera_de_la_biblioteca": {},
+    "herramienta_menor_en_la_biblioteca": {
+      "7": {
+        "insumo": "EQ-0005",
+        "porcentaje": "0.014679"
+      }
     }
   },
   {
     "numero": 3,
     "carpeta": "03-re-cep-upec-2025-014",
+    "proyecto": "Estancia académica UPEC",
     "proceso": "RE-CEP-UPEC-2025-014",
     "publicado": "2025-11-25",
     "base": "Estancia académica UPEC (RE-CEP-UPEC-2025-014)",
@@ -28,6 +40,35 @@
       "MAT-0483": "Monto deducido para cuadrar la ficha 654; no es un insumo publicado",
       "MAT-0484": "Monto deducido para cuadrar la ficha 655; no es un insumo publicado",
       "MAT-0485": "Monto deducido para cuadrar la ficha 656; no es un insumo publicado"
-    }
+    },
+    "fuera_de_la_biblioteca": {
+      "82": "Sus medidas se contradicen: 125x75, 110x775 y material de 110 mm",
+      "202": "Es un tensor TS con material de un TD",
+      "293": "El documento no imprime todos sus materiales",
+      "295": "Paquete cerrado de esta obra: Lista de accesorios No. 3 instalación de filtro de carbón activado de 4m3",
+      "320": "Paquete cerrado de esta obra: Lista de accesorios No. 1 reserva alta 30m3",
+      "335": "Paquete cerrado de esta obra: Lista de accesorios No. 2 reserva baja 50m3",
+      "353": "Paquete cerrado de esta obra: Lista de accesorios No. 4 bomba y tanque hidroneumático",
+      "437": "Paquete cerrado de esta obra: Lista de accesorios No. 11 desborde y desagüe caja de recolección vertiente",
+      "466": "Paquete cerrado de esta obra: Lista de accesorios No. 5 bomba sumergida",
+      "492": "Paquete cerrado de esta obra: Listas de accesorios No. 7, 9 y 10 filtro lento",
+      "494": "Paquete cerrado de esta obra: Lista de accesorios No. 15 bombeo a purificadora vertiente",
+      "506": "Paquete cerrado de esta obra: Lista de accesorios No. 8 tanque de contacto",
+      "552": "Paquete cerrado de esta obra: Lista de accesorios No. 16 sistema de bombeo para riego",
+      "583": "Paquete cerrado de esta obra: Lista de accesorios No. 6 bomba sumergida-captación riego",
+      "604": "Paquete cerrado de esta obra: Lista de accesorios No. 19 sedimentador AARR",
+      "640": "Paquete cerrado de esta obra: Lista de accesorios No. 14 distribución en la red del área de ordeño",
+      "654": "El documento no imprime todos sus materiales",
+      "655": "El documento no imprime todos sus materiales",
+      "656": "El documento no imprime todos sus materiales",
+      "688": "Paquete cerrado de esta obra: Lista de accesorios No. 13 sedimentador AASS",
+      "702": "Paquete cerrado de esta obra: Lista de accesorios No. 18 lechos de secado",
+      "718": "Paquete cerrado de esta obra: Lista de accesorios No. 17 pantanos secos",
+      "753": "Paquete cerrado de esta obra: Lista de accesorios No. 20 campo de infiltración",
+      "803": "Paquete cerrado de esta obra: Lista de accesorios No. 12 desborde y desagüe sedimentador pluvial",
+      "815": "Paquete cerrado de esta obra: Lista de accesorios No. 21 desborde para el reservorio existente",
+      "818": "Paquete cerrado de esta obra: Componente eléctrico"
+    },
+    "herramienta_menor_en_la_biblioteca": {}
   }
 ]

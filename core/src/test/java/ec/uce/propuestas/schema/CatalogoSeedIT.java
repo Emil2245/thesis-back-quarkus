@@ -25,9 +25,6 @@ class CatalogoSeedIT {
     private static final String TODO = "SELECT to_jsonb(b)::text FROM base_insumos b UNION ALL "
             + "SELECT to_jsonb(i)::text FROM insumo i UNION ALL SELECT to_jsonb(p)::text FROM plantilla_apu p ORDER BY 1";
 
-    private static final String LINEAS =
-            "FROM plantilla_apu p, jsonb_path_query(p.snapshot_secciones, '$.secciones[*].lineas[*]') l ";
-
     @Inject
     DataSource ds;
 
@@ -63,30 +60,6 @@ class CatalogoSeedIT {
                         + "WHERE lower(unidad) NOT IN (SELECT codigo FROM unidad_catalogo)"));
     }
 
-    @Test
-    void las_12_plantillas_no_llevan_precios_y_encuentran_sus_insumos_en_tulcan() {
-        ProyectosSembrados base = ProyectosSembrados.vacia(ds);
-        base.cargarCatalogo();
-
-        assertEquals(
-                List.of("12|12"),
-                base.leer(
-                        "SELECT concat_ws('|', count(*), count(*) FILTER (WHERE tipo = 'SISTEMA')) FROM plantilla_apu"));
-        // Cada línea es herramienta menor o nombra un insumo del mismo tipo; gana el más antiguo.
-        assertEquals(
-                List.of("53|53"),
-                base.leer("SELECT concat_ws('|', count(*), count(*) FILTER (WHERE b.public_id = '" + TULCAN + "')) "
-                        + "FROM (SELECT (SELECT min(i.id) FROM insumo i WHERE i.codigo = l->>'insumoCodigo' "
-                        + "AND i.tipo = s->>'tipo') AS insumo FROM plantilla_apu p, "
-                        + "jsonb_path_query(p.snapshot_secciones, '$.secciones[*]') s, "
-                        + "jsonb_array_elements(s->'lineas') l WHERE l->'esHerramientaMenor' IS DISTINCT FROM 'true') x "
-                        + "LEFT JOIN insumo i ON i.id = x.insumo LEFT JOIN base_insumos b ON b.id = i.base_id"));
-        assertEquals(
-                List.of(),
-                base.leer("SELECT p.nombre || l " + LINEAS + "CROSS JOIN jsonb_each(l) c "
-                        + "WHERE c.key ~* 'precio|costo|tarifa|insumoId|apuId' AND c.value <> 'null'"));
-    }
-
     /** Todo por la API, como lo haría un administrador: así consta en la bitácora lo que borró. */
     @Test
     void repetir_la_carga_respeta_lo_que_un_administrador_cambio_o_borro() {
@@ -115,7 +88,7 @@ class CatalogoSeedIT {
         admin(token).post(bases + LICO + "/archivar").then().statusCode(200);
         admin(token).delete(bases + LICO).then().statusCode(204);
         admin(token)
-                .delete("/api/v1/admin/plantillas-apu/0192f6c4-7c8a-7abc-8000-000000002010")
+                .delete("/api/v1/admin/plantillas-apu/0192f6c4-7c8a-7abc-8201-126bdbfbc6af")
                 .then()
                 .statusCode(204);
         List<String> antes = base.leer(TODO);
@@ -123,6 +96,7 @@ class CatalogoSeedIT {
         List<String> avisos = base.cargarCatalogo();
 
         assertEquals(antes, base.leer(TODO));
+        assertEquals(List.of("693"), base.leer("SELECT count(*) FROM plantilla_apu"));
         assertEquals(
                 List.of("4.500000"), base.leer("SELECT precio_unitario FROM insumo WHERE public_id = '" + peon + "'"));
         assertEquals(
@@ -133,7 +107,7 @@ class CatalogoSeedIT {
                 avisos.contains("Base central «Cubiertas UPEC (LICO-UPEC-2026-004)»: un administrador la borró; "
                         + "no se repone"),
                 avisos.toString());
-        assertEquals("Plantillas de APU: 0 cargadas de 12", avisos.getLast());
+        assertEquals("Plantillas de APU: 0 cargadas de 694", avisos.getLast());
     }
 
     private static RequestSpecification admin(String token) {

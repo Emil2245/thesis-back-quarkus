@@ -225,7 +225,7 @@ class PlantillaLoteResourceIT {
         String token = AuthSupport.registrarConToken(mailbox, "p05-validation@ex.com");
         String proyectoId = crearProyecto(token);
         String presupuestoId = presupuestoDeProyecto(proyectoId);
-        UUID id = UUID.fromString("0192f6c4-7c8a-7abc-8000-000000002001");
+        UUID id = UUID.fromString("0192f6c4-7c8a-7abc-8201-126bdbfbc6af");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)

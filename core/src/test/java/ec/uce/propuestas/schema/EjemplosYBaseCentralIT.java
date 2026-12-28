@@ -76,9 +76,15 @@ class EjemplosYBaseCentralIT {
                         + ENLACES + "GROUP BY y.id, y.codigo ORDER BY y.id"));
         assertEquals(
                 List.of(),
-                base.leer("SELECT i.codigo " + ENLACES + "WHERE c.id IS NOT NULL AND (i.codigo, i.tipo, i.descripcion, "
-                        + "i.unidad, i.precio_unitario, i.updated_at) IS DISTINCT FROM (c.codigo, c.tipo, "
-                        + "c.descripcion, c.unidad, c.precio_unitario, c.updated_at)"));
+                base.leer("SELECT i.codigo " + ENLACES + "WHERE c.id IS NOT NULL AND (i.codigo, i.tipo, "
+                        + "i.precio_unitario, i.updated_at) IS DISTINCT FROM (c.codigo, c.tipo, "
+                        + "c.precio_unitario, c.updated_at)"));
+        // El ejemplo queda como el documento publicado; la escritura se corrige solo en la base central (plan 062).
+        assertEquals(
+                List.of("CMT-2023|147", "LICO-UPEC-2026-004|18", "RE-CEP-UPEC-2025-014|121"),
+                base.leer("SELECT concat_ws('|', y.codigo, count(*)) " + ENLACES
+                        + "WHERE (i.descripcion, i.unidad) IS DISTINCT FROM (c.descripcion, c.unidad) "
+                        + "AND c.id IS NOT NULL GROUP BY y.id, y.codigo ORDER BY y.id"));
         // Los que no son insumos publicados: una herramienta menor escrita como equipo y cuatro montos deducidos.
         assertEquals(
                 List.of("EQ-0005", "MAT-0329", "MAT-0483", "MAT-0484", "MAT-0485"),

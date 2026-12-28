@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera semillas/ a partir de los datos de semillas/datos/ (planes 055 y 060).
+"""Genera semillas/ a partir de los datos de semillas/datos/ (planes 055, 060 y 062).
 
     python3 scripts/genera_semillas.py generar              # escribe catalogo/ y ejemplos/
     python3 scripts/genera_semillas.py generar --comprobar  # no escribe; falla si algún archivo no está al día
@@ -14,6 +14,7 @@ importes tal como están guardados. Los dos se detienen si algo no cumple lo que
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import re
@@ -443,59 +444,86 @@ def insumos_centrales(f, d, correcciones):
     return insumos
 
 
-def leer_plantillas(datos, centrales):
-    """Las plantillas de APU, comprobadas: solo claves conocidas y cada insumo, con su tipo, en alguna base central."""
-    plantillas = json.loads((DATOS / "plantillas-apu.json").read_text(encoding="utf-8"))
-    con_codigo = {(i["tipo"], i["codigo"]) for i in centrales}
-    con_texto = {(i["tipo"], i["codigo"], i["descripcion"], i["unidad"]) for i in centrales}
-    numeros = set()
+def normal(texto):
+    """Sin tildes, mayúsculas ni espacios de más; la eñe cuenta. Como IdentidadInsumo en Core."""
+    sin_tildes = re.sub(r"(?<![nN])[\u0300-\u036f]", "", unicodedata.normalize("NFD", texto))
+    return " ".join(sin_tildes.split()).lower()
 
-    def claves(donde, objeto, obligatorias, opcionales=""):
-        faltan, sobran = set(obligatorias.split()) - set(objeto), set(objeto) - set(f"{obligatorias} {opcionales}".split())
-        exigir(not faltan, f"{donde}: falta {', '.join(sorted(faltan))}")
-        exigir(not sobran, f"{donde}: clave desconocida {', '.join(sorted(sobran))}")
-        for k, v in objeto.items():
-            if isinstance(v, str):
-                exigir(v != "", f"{donde}: {k} está vacío")
-                exigir_texto(v, f"{donde}, {k}")
 
-    for p in plantillas:
-        donde = f"plantillas-apu.json, plantilla {p.get('n')}"
-        claves(donde, p, "n nombre descripcion_rubro unidad secciones", "sinHerramientaMenor origen")
-        exigir(isinstance(p["n"], int) and p["n"] not in numeros, f"{donde}: el número no es entero o está repetido")
-        numeros.add(p["n"])
-        exigir(p.get("sinHerramientaMenor", True) is True, f"{donde}: sinHerramientaMenor solo puede ser true")
-        if "origen" in p:
-            claves(f"{donde}, origen", p["origen"], "proceso apu")
-            proceso, apu = p["origen"]["proceso"], p["origen"]["apu"]
-            exigir(
-                proceso in datos and any(a["codigo"] == apu for a in datos[proceso][1]["apus"]),
-                f"{donde}: no existe el APU de origen {apu} de {proceso}",
-            )
-        tipos = [s.get("tipo") for s in p["secciones"]]
-        exigir(set(tipos) <= set(SECCIONES) and len(set(tipos)) == len(tipos), f"{donde}: secciones repetidas o desconocidas {tipos}")
-        menores = 0
-        for s in p["secciones"]:
-            claves(f"{donde}, {s['tipo']}", s, "tipo lineas")
-            for k, linea in enumerate(s["lineas"], 1):
-                aqui = f"{donde}, {s['tipo']}, línea {k}"
-                if "esHerramientaMenor" in linea:
-                    claves(aqui, linea, "esHerramientaMenor", "porcentajeHerramientaMenor")
-                    exigir(linea["esHerramientaMenor"] is True and s["tipo"] == "EQUIPO", f"{aqui}: herramienta menor mal puesta")
-                    menores += 1
-                    continue
-                claves(aqui, linea, "insumoCodigo cantidad", "insumoDescripcion insumoUnidad rendimiento")
-                for c in ("cantidad", "rendimiento"):
-                    exigir(re.fullmatch(r"\d+(\.\d+)?", str(linea.get(c, 1))), f"{aqui}: {c} «{linea.get(c)}» no es un número")
-                texto = [linea.get("insumoDescripcion"), linea.get("insumoUnidad")]
-                exigir((texto[0] is None) == (texto[1] is None), f"{aqui}: la descripción y la unidad del insumo van juntas")
-                clave = (s["tipo"], linea["insumoCodigo"])
-                exigir(
-                    clave in con_codigo if texto[0] is None else (*clave, *texto) in con_texto,
-                    f"{aqui}: ninguna base central tiene el insumo {' | '.join(x for x in (*clave, *texto) if x)}",
-                )
-        exigir(menores <= ("sinHerramientaMenor" not in p), f"{donde}: sobra una herramienta menor")
-    return plantillas
+def biblioteca(f, d, centrales, correcciones):
+    """Una plantilla por cada APU distinto de la versión vigente, con los insumos de su base central."""
+    corregido = {}
+    for c in correcciones:
+        proceso, _, _ = c["clave"].partition(": ")
+        if c["tabla"] == "apu" and proceso == f["proceso"]:
+            # Por el texto, no por el código: un APU repetido lleva la misma corrección.
+            corregido[c["campo"], c["valor_actual"]] = c["valor_correcto"]
+    central = {i["codigo"]: i for i in centrales}
+    filas = {}
+    for x in d["filas"]:
+        filas.setdefault(x["apu"], []).append(x)
+    vigente = next(p["version"] for p in d["presupuestos"] if p["vigente"] == "TRUE")
+    fuera, plantillas = dict(f["fuera_de_la_biblioteca"]), {}
+    for a in d["apus"]:
+        if a["version"] != vigente:
+            continue
+        nombre = corregido.get(("descripcion", a["descripcion"]), a["descripcion"])
+        unidad = corregido.get(("unidad", a["unidad"]), a["unidad"])
+        exigir(len(unidad) <= 10, f"{a[EN]}: la unidad «{unidad}» pasa de 10 caracteres")
+        propias = filas[a["n"]]
+        composicion = sorted((x["insumo"], *(Decimal(x[c] or 0) for c in ("cantidad", "rendimiento"))) for x in propias)
+        clave = (normal(nombre), normal(unidad), a["hm"], tuple(composicion))
+        if clave in plantillas:
+            exigir(a["codigo"] not in fuera, f"fuentes.json, {f['proceso']}: el APU {a['codigo']} ya no entra; repite otro")
+            continue
+        plantillas[clave] = None  # También el que se excluye, para que no entre un repetido suyo.
+        if fuera.pop(a["codigo"], None) is None:
+            plantillas[clave] = plantilla(f, a, nombre, unidad, propias, central)
+    exigir(not fuera, f"fuentes.json, {f['proceso']}: se excluyen los APU {', '.join(fuera)}, que no existen")
+    return [p for p in plantillas.values() if p]
+
+
+def plantilla(f, a, nombre, unidad, filas, central):
+    arreglo = f["herramienta_menor_en_la_biblioteca"].get(a["codigo"])
+    hm = arreglo["porcentaje"] if arreglo else a["hm"]
+    exigir(
+        not arreglo or any(x["insumo"] == arreglo["insumo"] for x in filas),
+        f"fuentes.json, {f['proceso']}: el APU {a['codigo']} no usa {arreglo and arreglo['insumo']}",
+    )
+    # Al 0 %, el APU original no la tenía.
+    con_hm = any(x["insumo"] == "" for x in filas) and (hm == "" or Decimal(hm) != 0)
+    lineas = {s: [] for s in SECCIONES}
+    for x in filas:
+        seccion = lineas[SECCIONES[int(x["seccion"]) - 1]]
+        if x["insumo"] == "":
+            if con_hm:
+                seccion.append({"esHerramientaMenor": True, **({"porcentajeHerramientaMenor": hm} if hm else {})})
+            continue
+        if arreglo and x["insumo"] == arreglo["insumo"]:
+            continue
+        exigir(x["insumo"] in central, f"{x[EN]}: la biblioteca usa el insumo {x['insumo']}, que no está en la base central")
+        exigir(x["propio"] == "", f"{x[EN]}: la fila fija su precio y una plantilla no lleva precios")
+        i = central[x["insumo"]]
+        seccion.append({
+            "insumoCentralId": id_central(f, 2, int(i["n"])).strip("'"),
+            "insumoCodigo": i["codigo"], "insumoDescripcion": i["descripcion"], "insumoUnidad": i["unidad"],
+            "cantidad": x["cantidad"], **({"rendimiento": x["rendimiento"]} if x["rendimiento"] else {}),
+        })  # fmt: skip
+    return {
+        "id": id_plantilla(f, a["codigo"]),
+        "nombre": nombre,
+        "unidad": unidad,
+        "contenido": {
+            **({} if con_hm else {"sinHerramientaMenor": True}),
+            "origen": {"proyecto": f["proyecto"], "proceso": f["proceso"], "apu": a["codigo"]},
+            "secciones": [{"tipo": s, "lineas": lineas[s]} for s in SECCIONES],
+        },
+    }
+
+
+def id_plantilla(f, codigo):
+    """Identificador fijo: el documento y un resumen del código del APU, que no depende del orden de los datos."""
+    return f"0192f6c4-7c8a-7abc-82{f['numero']:02d}-{hashlib.sha256(codigo.encode()).hexdigest()[:12]}"
 
 
 def sql_base_central(f, insumos):
@@ -557,19 +585,16 @@ def borrado(evento, public_id):
 
 def sql_plantillas(plantillas):
     filas = ",\n".join(
-        f"  ('0192f6c4-7c8a-7abc-8000-{p['n']:012d}'::uuid, {lit('descripcion', p['nombre'])},"
-        f" {lit('descripcion', p['descripcion_rubro'])}, {lit('unidad', p['unidad'])},\n   "
-        + lit("descripcion", json.dumps(
-            {k: p[k] for k in ("sinHerramientaMenor", "origen", "secciones") if k in p},
-            ensure_ascii=False, separators=(",", ":")))
+        f"('{p['id']}'::uuid,{lit('descripcion', p['nombre'])},{lit('unidad', p['unidad'])},"
+        + lit("descripcion", json.dumps(p["contenido"], ensure_ascii=False, separators=(",", ":")))
         + "::jsonb)"
         for p in plantillas
     )
     return f"""\
--- Plantillas de APU del sistema (planes 059 y 060).
+-- Biblioteca de APU: las plantillas del sistema, sacadas de los documentos publicados (plan 062).
 -- Generado por scripts/genera_semillas.py; no editar a mano. Lo carga scripts/cargar-catalogo.sh.
--- No llevan precios: cada línea nombra un insumo por su código y el precio sale de la base del proyecto o de la
--- central más antigua que lo tenga. Una plantilla que ya está o que un administrador borró no se toca.
+-- No llevan precios: cada línea nombra su insumo central, y el precio sale de la base del proyecto o de esa
+-- central. Una plantilla que ya está o que un administrador borró no se toca.
 
 DO $catalogo$
 DECLARE
@@ -577,11 +602,11 @@ DECLARE
 BEGIN
 PERFORM pg_advisory_xact_lock(hashtext('semillas/catalogo'));
 
-INSERT INTO plantilla_apu (public_id, nombre, tipo, descripcion_rubro, unidad, snapshot_secciones)
-SELECT v.public_id, v.nombre, 'SISTEMA', v.descripcion_rubro, v.unidad, v.secciones
+INSERT INTO plantilla_apu (public_id, nombre, tipo, unidad, snapshot_secciones)
+SELECT v.public_id, v.nombre, 'SISTEMA', v.unidad, v.secciones
 FROM (VALUES
 {filas}
-) v(public_id, nombre, descripcion_rubro, unidad, secciones)
+) v(public_id, nombre, unidad, secciones)
 WHERE NOT EXISTS (SELECT 1 FROM plantilla_apu p WHERE p.public_id = v.public_id)
   AND NOT {borrado("admin.plantilla_editada", "v.public_id")}
 ORDER BY v.public_id;
@@ -784,13 +809,14 @@ def generar(args):
         exigir(len({f[campo] for f in fuentes}) == len(fuentes), f"fuentes.json: hay un valor repetido en {campo}")
     datos = {f["proceso"]: (f, leer_fuente(f)) for f in fuentes}
     correcciones = leer_correcciones(datos)
-    salida, centrales = {}, []
+    salida, plantillas = {}, []
     for f, d in datos.values():
         propios = insumos_centrales(f, d, correcciones)
-        centrales += propios
+        plantillas += biblioteca(f, d, propios, correcciones)
         salida[f"catalogo/{f['carpeta']}.sql"] = sql_base_central(f, propios)
         salida[f"ejemplos/{f['carpeta']}.sql"] = sql_ejemplo(f, d)
-    salida["catalogo/04-plantillas-apu.sql"] = sql_plantillas(leer_plantillas(datos, centrales))
+    exigir(len({p["id"] for p in plantillas}) == len(plantillas), "dos plantillas tienen el mismo identificador")
+    salida["catalogo/04-plantillas-apu.sql"] = sql_plantillas(plantillas)
 
     distintos = [r for r, sql in salida.items() if not (SEMILLAS / r).exists() or (SEMILLAS / r).read_bytes() != sql.encode()]
     if args.comprobar:
