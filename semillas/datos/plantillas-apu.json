@@ -1,0 +1,237 @@
+[
+  {
+    "n": 2001,
+    "nombre": "Retiro de pisos de porcelanato/cerámica (Sistema)",
+    "descripcion_rubro": "Retiro de pisos de porcelanato/cerámica",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.5, "precioOverride": null},
+        {"insumoCodigo": "MO-002", "cantidad": 0.1, "rendimiento": 0.5, "precioOverride": null}
+      ]},
+      {"tipo": "MATERIAL", "lineas": []},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2010,
+    "nombre": "Replanteo y nivelación de terreno",
+    "descripcion_rubro": "Replanteo y nivelación de terreno para obras civiles",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.1},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.1}
+      ]},
+      {"tipo": "MATERIAL", "lineas": []},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2011,
+    "nombre": "Contrapiso de hormigón simple",
+    "descripcion_rubro": "Contrapiso de hormigón para edificaciones públicas",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-011", "cantidad": 0.01, "rendimiento": 0.1}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.2},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.2}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-035", "cantidad": 0.15, "rendimiento": 1},
+        {"insumoCodigo": "MA-036", "cantidad": 0.05, "rendimiento": 1},
+        {"insumoCodigo": "MA-003", "cantidad": 0.02, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2012,
+    "nombre": "Mampostería con bloque de 15 cm",
+    "descripcion_rubro": "Mampostería de bloque de hormigón para equipamiento comunitario",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.8},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.8}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-035", "cantidad": 0.1, "rendimiento": 1},
+        {"insumoCodigo": "MA-036", "cantidad": 0.03, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2013,
+    "nombre": "Enlucido vertical interior",
+    "descripcion_rubro": "Enlucido vertical interior con acabado fino",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.35},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.35}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-035", "cantidad": 0.08, "rendimiento": 1},
+        {"insumoCodigo": "MA-036", "cantidad": 0.025, "rendimiento": 1},
+        {"insumoCodigo": "MA-003", "cantidad": 0.01, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2014,
+    "nombre": "Instalación de porcelanato en piso",
+    "descripcion_rubro": "Instalación de porcelanato rectificado en pisos institucionales",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-004", "cantidad": 0.01, "rendimiento": 0.2}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-005", "cantidad": 1, "rendimiento": 0.45},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.45}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-001", "cantidad": 4, "rendimiento": 1},
+        {"insumoCodigo": "MA-004", "cantidad": 1.05, "rendimiento": 1},
+        {"insumoCodigo": "MA-002", "cantidad": 0.15, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2015,
+    "nombre": "Pintura de paredes interiores",
+    "descripcion_rubro": "Pintura de paredes interiores en centros de salud y educación",
+    "unidad": "m2",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.2},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.2}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-055", "cantidad": 0.12, "rendimiento": 1},
+        {"insumoCodigo": "MA-014", "cantidad": 0.03, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2016,
+    "nombre": "Desmontaje de puertas y ventanas",
+    "descripcion_rubro": "Desmontaje de puertas y ventanas existentes, con retiro",
+    "unidad": "u",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-010", "cantidad": 0.05, "rendimiento": 0.5}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-001", "cantidad": 0.1, "rendimiento": 0.5},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.5}
+      ]},
+      {"tipo": "MATERIAL", "lineas": []},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2017,
+    "nombre": "Instalación eléctrica de tomacorrientes",
+    "descripcion_rubro": "Instalación eléctrica de tomacorrientes para edificio público",
+    "unidad": "u",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-006", "cantidad": 0.01, "rendimiento": 0.3}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-008", "cantidad": 1, "rendimiento": 0.3},
+        {"insumoCodigo": "MO-009", "cantidad": 1, "rendimiento": 0.3}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-021", "cantidad": 0.25, "rendimiento": 1},
+        {"insumoCodigo": "MA-022", "cantidad": 0.05, "rendimiento": 1},
+        {"insumoCodigo": "MA-024", "cantidad": 3, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2018,
+    "nombre": "Instalación de red hidrosanitaria",
+    "descripcion_rubro": "Instalación de red hidrosanitaria en batería sanitaria",
+    "unidad": "u",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"esHerramientaMenor": true}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-012", "cantidad": 1, "rendimiento": 0.6},
+        {"insumoCodigo": "MO-013", "cantidad": 1, "rendimiento": 0.6}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-037", "cantidad": 0.2, "rendimiento": 1},
+        {"insumoCodigo": "MA-038", "cantidad": 0.1, "rendimiento": 1},
+        {"insumoCodigo": "MA-039", "cantidad": 0.1, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2019,
+    "nombre": "Acero inoxidable para pasamanos",
+    "descripcion_rubro": "Fabricación e instalación de pasamanos de acero inoxidable",
+    "unidad": "m",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-008", "cantidad": 0.05, "rendimiento": 0.4}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-015", "cantidad": 1, "rendimiento": 0.4},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.4}
+      ]},
+      {"tipo": "MATERIAL", "lineas": [
+        {"insumoCodigo": "MA-019", "cantidad": 1, "rendimiento": 1},
+        {"insumoCodigo": "MA-020", "cantidad": 2, "rendimiento": 1},
+        {"insumoCodigo": "MA-018", "cantidad": 0.02, "rendimiento": 1}
+      ]},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  },
+  {
+    "n": 2020,
+    "nombre": "Desalojo de escombros de obra",
+    "descripcion_rubro": "Desalojo de escombros y limpieza de obra pública",
+    "unidad": "m3",
+    "secciones": [
+      {"tipo": "EQUIPO", "lineas": [
+        {"insumoCodigo": "EQ-001", "cantidad": 0.1, "rendimiento": 0.3},
+        {"insumoCodigo": "EQ-002", "cantidad": 0.05, "rendimiento": 0.3}
+      ]},
+      {"tipo": "MANO_OBRA", "lineas": [
+        {"insumoCodigo": "MO-003", "cantidad": 1, "rendimiento": 0.3},
+        {"insumoCodigo": "MO-002", "cantidad": 1, "rendimiento": 0.3}
+      ]},
+      {"tipo": "MATERIAL", "lineas": []},
+      {"tipo": "TRANSPORTE", "lineas": []}
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "numero": 1,
+    "carpeta": "01-cmt-2023",
+    "proceso": "COTO-CSB-TU-2025-001",
+    "publicado": "2025-05-15",
+    "base": "Centro Médico Tulcán (COTO-CSB-TU-2025-001, IESS)",
+    "fuera_de_la_base": {}
+  },
+  {
+    "numero": 2,
+    "carpeta": "02-lico-upec-2026-004",
+    "proceso": "LICO-UPEC-2026-004",
+    "publicado": "2026-10-20",
+    "base": "Cubiertas UPEC (LICO-UPEC-2026-004)",
+    "fuera_de_la_base": {
+      "EQ-0005": "Es una herramienta menor escrita como equipo"
+    }
+  },
+  {
+    "numero": 3,
+    "carpeta": "03-re-cep-upec-2025-014",
+    "proceso": "RE-CEP-UPEC-2025-014",
+    "publicado": "2025-11-25",
+    "base": "Estancia académica UPEC (RE-CEP-UPEC-2025-014)",
+    "fuera_de_la_base": {}
+  }
+]
