@@ -242,9 +242,12 @@ grep -ho 'tests="[0-9]*"\|failures="[0-9]*"\|errors="[0-9]*"\|skipped="[0-9]*"' 
 - **`semillas/catalogo/` y `semillas/ejemplos/` se generan** ([`plans/060`](plans/060-bases-centrales-y-ejemplos-enlazados.md)):
   se cambian los datos de `semillas/datos/` y se ejecuta `python3 scripts/genera_semillas.py generar`, nunca el SQL
   a mano (salvo `99-comprobar.sql`). `SemillasAlDiaTest` lo comprueba. El número `n` de un insumo ya publicado no se cambia ni
-  se reutiliza: de él sale el identificador que lo enlaza con su base central.
-- **`insumo.insumo_central_id`** solo lo llevan los insumos de los ejemplos y solo lo escriben las semillas. Un
-  disparador rechaza uno que no sea de una base CENTRAL. La copia de un proyecto no lo hereda.
+  se reutiliza: de él sale el identificador que lo enlaza con su base central. Los retirados van en `retirados.csv`.
+- **`insumo.insumo_central_id`** dice de qué insumo central se copió uno de un proyecto. Se conserva al copiar un
+  proyecto o una base, y las plantillas buscan primero por él, si el tipo y la unidad no cambiaron. No trae cambios del
+  central. Se quita si el usuario lo convierte en otro insumo. Un disparador exige que apunte a una base CENTRAL.
+- **`insumo.updated_at`** es la fecha del precio: se conserva al copiar y solo cambia si cambia el precio. No le pongas
+  `@PreUpdate`.
 - **Proyectos de ejemplo**: Tulcán y dos de la UPEC. Los carga una vez `scripts/cargar-ejemplos.sh` en una cuenta
   SUPER_ADMIN; ni Flyway ni la imagen las llevan ([`plans/055`](plans/055-proyectos-de-ejemplo.md)). Guardan
   importes ya calculados: si cambia el motor, una tabla o la huella del presupuesto, `ProyectosUpecSeedIT` avisa y

@@ -1,9 +1,10 @@
 -- V002: lo mínimo para arrancar (plan 059). Las migraciones no crean usuarios, proyectos, insumos ni
 -- plantillas: las cuentas de prueba van en scripts/cuentas-de-prueba.sh y lo demás en semillas/.
 
--- Unidades que se sugieren al usuario: todas las que usan los tres documentos de semillas/, escritas como ellos, y
--- gl y viaje. m2 y m3 van solo así, sin superíndices. Un documento escribe gln y otro gal: se admiten las dos,
--- porque el dato publicado no se cambia (plan 060). Van en minúscula; Kg, U y L son kg, u y l.
+-- Unidades de referencia: todas las que usan los tres documentos de semillas/, escritas como ellos, y gl y viaje.
+-- Hoy ninguna ruta ni pantalla las ofrece; sirven para comprobar los datos que se cargan. m2 y m3 van solo así, sin
+-- superíndices. Un documento escribe gln y otro gal: se admiten las dos, porque el dato publicado no se cambia
+-- (plan 060). Van en minúscula; Kg, U y L son kg, u y l.
 INSERT INTO unidad_catalogo (codigo, descripcion) VALUES
   ('h',       'hora'),
   ('m',       'metro'),
