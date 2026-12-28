@@ -14,12 +14,13 @@ import java.util.Set;
 import org.hibernate.Session;
 
 /**
- * Plan 055 — copia un proyecto entero a nombre de otro usuario: insumos con sus precios, parámetros, regla de
- * redondeo y todas las versiones ({@link CopiaDeVersion}). Son sentencias {@code INSERT … SELECT}, así que su
- * número depende de cuántas versiones tenga y no de su tamaño. No recalcula: los importes pasan tal cual.
+ * Planes 055 y 061 — copia las filas de un proyecto a nombre de un usuario: insumos con sus precios, parámetros,
+ * regla de redondeo y todas las versiones ({@link CopiaDeVersion}), o solo la vigente sin cantidades. Son
+ * sentencias {@code INSERT … SELECT}, así que su número depende de cuántas versiones tenga y no de su tamaño. No
+ * recalcula: los importes pasan tal cual.
  *
- * <p>No se copian los firmantes, que son personas, ni las exportaciones. Una columna nueva en estas tablas se
- * declara aquí; {@code CopiaDeProyectoIT} falla hasta que se decida.
+ * <p>No se copian las exportaciones. Una columna nueva en estas tablas se declara aquí;
+ * {@code CopiaDeProyectoIT} falla hasta que se decida.
  *
  * <p>Quien llama tiene bloqueados el proyecto original y sus versiones.
  */
@@ -108,6 +109,35 @@ class CopiaDeProyecto {
                     Set.of(),
                     "recalculo_pendiente o where o.proyecto_id = :origen"));
 
+    /** Solo la versión vigente, que pasa a ser la 1. Sus notas hablan de lo que no se copia. */
+    private static final List<TablaCopiada> ESTRUCTURA = TABLAS.stream()
+            .map(t -> t.nombre().equals("presupuesto")
+                    ? t.asignando("version", "1")
+                            .asignando("notas", "cast(null as text)")
+                            .asignando("total", "0")
+                            .soloSi("o.es_vigente")
+                    : t)
+            .toList();
+
+    static final TablaCopiada FIRMANTES = new TablaCopiada(
+            "firmante",
+            List.of("nombre", "cargo", "rol", "orden"),
+            Map.of("proyecto_id", ":nuevo"),
+            Set.of("id", "public_id"),
+            "firmante o where o.proyecto_id = :origen");
+
+    /**
+     * Los insumos centrales de los que vienen los del original, y antes sus bases. Quien borre uno espera a que
+     * termine la copia; si ya lo estaba borrando, se le espera aquí y la copia sale sin ese enlace. Cambiar un
+     * precio no choca con este bloqueo.
+     */
+    private static final List<String> BLOQUEAR_CENTRALES = List.of(
+            "select b.id from base_insumos b where b.id in (select c.base_id from insumo o "
+                    + "join insumo c on c.id = o.insumo_central_id where o.base_id = " + BASE_DEL_ORIGINAL
+                    + ") order by b.id for key share",
+            "select c.id from insumo c where c.id in (select o.insumo_central_id from insumo o where o.base_id = "
+                    + BASE_DEL_ORIGINAL + ") order by c.id for key share");
+
     private static final String INSUMO_AJENO =
             insumos("o.id = :ajeno").asignando("codigo", ":codigo").sql() + " returning id";
 
@@ -119,6 +149,9 @@ class CopiaDeProyecto {
     private static final String VERSIONES = "select o.id, n.id from presupuesto o "
             + "join presupuesto n on n.proyecto_id = :nuevo and n.version = o.version "
             + "where o.proyecto_id = :origen order by o.id";
+
+    private static final String VIGENTES = "select o.id, n.id from presupuesto o "
+            + "join presupuesto n on n.proyecto_id = :nuevo where o.proyecto_id = :origen and o.es_vigente";
 
     /** Filas de APU del proyecto. */
     private static final String FILAS = "apu_detalle d join apu_seccion s on s.id = d.seccion_id "
@@ -158,22 +191,31 @@ class CopiaDeProyecto {
 
     /**
      * @param nombre nombre de la copia; {@code null} para dejar el del original
+     * @param conFirmantes si pasan también los firmantes, que son personas de la cuenta del original
      * @return id interno del proyecto nuevo
      */
-    Long copiar(Long origen, Long usuarioId, String nombre) {
+    Long copiar(Long origen, Long usuarioId, String nombre, ContenidoCopia contenido, boolean conFirmantes) {
+        boolean todo = contenido == ContenidoCopia.TODO;
         Session em = proyectoRepository.getEntityManager().unwrap(Session.class);
+        for (String sql : BLOQUEAR_CENTRALES) {
+            em.createNativeQuery(sql, Long.class).setParameter("origen", origen).getResultList();
+        }
         Long nuevo = em.createNativeQuery(PROYECTO.sql() + " returning id", Long.class)
                 .setParameter("origen", origen)
                 .setParameter("usuario", usuarioId)
                 .setParameter("nombre", nombre)
                 .getSingleResult();
-        for (TablaCopiada tabla : TABLAS) tabla.copiar(em, origen, nuevo);
-        TablaCopiada.ejecutar(em, ORIGENES, origen, nuevo);
-        for (Object[] version : em.createNativeQuery(VERSIONES, Object[].class)
+        for (TablaCopiada tabla : todo ? TABLAS : ESTRUCTURA) tabla.copiar(em, origen, nuevo);
+        if (conFirmantes) FIRMANTES.copiar(em, origen, nuevo);
+        if (todo) TablaCopiada.ejecutar(em, ORIGENES, origen, nuevo);
+        for (Object[] version : em.createNativeQuery(todo ? VERSIONES : VIGENTES, Object[].class)
                 .setParameter("origen", origen)
                 .setParameter("nuevo", nuevo)
                 .getResultList()) {
-            copiaDeVersion.copiarEnOtroProyecto(((Number) version[0]).longValue(), ((Number) version[1]).longValue());
+            Long vieja = ((Number) version[0]).longValue();
+            Long nueva = ((Number) version[1]).longValue();
+            if (todo) copiaDeVersion.copiarEnOtroProyecto(vieja, nueva);
+            else copiaDeVersion.copiarEstructuraEnOtroProyecto(vieja, nueva);
         }
         traerInsumosAjenos(em, nuevo);
         return nuevo;

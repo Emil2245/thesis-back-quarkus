@@ -17,7 +17,8 @@ import ec.uce.propuestas.plantilla.service.PlantillaApuService;
 import ec.uce.propuestas.plantilla.service.PlantillaProyectoService;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteRequest;
 import ec.uce.propuestas.presupuesto.service.PlantillaLoteService;
-import ec.uce.propuestas.proyecto.ejemplo.ProyectoEjemploService;
+import ec.uce.propuestas.proyecto.ejemplo.CopiaProyectoService;
+import ec.uce.propuestas.proyecto.ejemplo.CopiarProyectoRequest;
 import ec.uce.propuestas.support.CuentasDePrueba;
 import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -69,7 +70,7 @@ class BibliotecaDeApuIT {
     PlantillaLoteService lotes;
 
     @Inject
-    ProyectoEjemploService ejemplos;
+    CopiaProyectoService copias;
 
     ProyectosSembrados base;
     long john;
@@ -162,7 +163,10 @@ class BibliotecaDeApuIT {
             assertEquals(Map.of(), distintas, documento.getKey());
 
             long copia = numero("SELECT id FROM proyecto WHERE public_id = '"
-                    + ejemplos.copiar(ejemplo(documento.getKey()), john, null).id() + "'");
+                    + copias.copiarEjemplo(ejemplo(documento.getKey()), john, new CopiarProyectoRequest(null, null))
+                            .proyecto()
+                            .id()
+                    + "'");
             String insumos = base.leer("SELECT count(*) " + delProyecto(copia)).getFirst();
             List<UUID> ids = List.copyOf(plantillas.keySet());
             for (int i = 0; i < ids.size(); i += 20) {
@@ -273,7 +277,10 @@ class BibliotecaDeApuIT {
     void lo_que_se_guarda_de_un_ejemplo_encuentra_los_insumos_corregidos() {
         base.cargarEjemplo(ProyectosSembrados.LICO, ProyectosSembrados.ADMIN);
         long copia = numero("SELECT id FROM proyecto WHERE public_id = '"
-                + ejemplos.copiar(ejemplo(ProyectosSembrados.LICO), john, null).id() + "'");
+                + copias.copiarEjemplo(ejemplo(ProyectosSembrados.LICO), john, new CopiarProyectoRequest(null, null))
+                        .proyecto()
+                        .id()
+                + "'");
         long apu = numero("SELECT a.id FROM apu a JOIN presupuesto p ON p.id = a.presupuesto_id WHERE p.es_vigente "
                 + "AND a.codigo = '1' AND p.proyecto_id = " + copia);
         UUID personal = plantillas

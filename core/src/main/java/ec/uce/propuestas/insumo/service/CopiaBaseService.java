@@ -1,5 +1,6 @@
 package ec.uce.propuestas.insumo.service;
 
+import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.insumo.dto.CopiaBaseResultadoResponse;
@@ -17,13 +18,17 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Copia/duplica una base de insumos hacia otra base (P-14). Regla: un insumo
- * ya presente en la base destino por clave (base, codigo) se omite, no se pisa.
+ * Copia/duplica una base de insumos hacia otra base (P-14). Un insumo que el proyecto ya tiene se omite, no se
+ * pisa. Si el código es de otro insumo, entra con uno derivado (plan 061): dos bases centrales numeran cada una
+ * los suyos. «El mismo» lo decide {@link ResolverInsumoProyectoService#mismoOCopia}.
  *
  * <p>Plan 07 — el {@code baseId} y el {@code proyectoId} del request son
  * identidades externas UUIDv7. La validación UUIDv7 se aplica en la frontera
@@ -46,6 +51,9 @@ public class CopiaBaseService {
 
     @Inject
     BaseInsumosService baseInsumosService;
+
+    @Inject
+    ApuRepository apuRepository;
 
     @Inject
     ProyectoRepository proyectoRepository;
@@ -119,22 +127,37 @@ public class CopiaBaseService {
                     .orElseThrow(() -> ProblemaException.noEncontrado("Proyecto origen no encontrado"));
             origenBase = baseInsumosService.obtenerBaseProyecto(origenProyecto.id);
         }
+        // Dos copias a la vez elegirían el mismo código derivado.
+        apuRepository.lockProyectoCi(destino.id);
         BaseInsumos destinoBase = baseInsumosService.asegurarBaseProyecto(destino.id);
         if (origenBase.id.equals(destinoBase.id)) {
             throw ProblemaException.validacion("No se puede copiar una base sobre sí misma");
         }
 
+        List<Insumo> deAntes = insumoRepository.listarDeBase(destinoBase.id);
+        Map<String, Insumo> porCodigo = new HashMap<>();
+        deAntes.forEach(i -> porCodigo.put(i.codigo, i));
+        // Solo los que ya estaban: dos insumos de la misma base pueden venir del mismo central y ser distintos.
+        Map<Long, List<Insumo>> porCentral = deAntes.stream()
+                .filter(i -> i.insumoCentralId != null)
+                .collect(Collectors.groupingBy(i -> i.insumoCentralId));
+
         List<String> omitidos = new ArrayList<>();
         int copiados = 0;
         for (Insumo ins : insumoRepository.listarDeBase(origenBase.id)) {
-            if (insumoRepository.findByBaseYcodigo(destinoBase.id, ins.codigo).isPresent()) {
+            Long central = origenBase.tipo == TipoBase.CENTRAL ? ins.id : ins.insumoCentralId;
+            Insumo nuevo = ResolverInsumoProyectoService.mismoOCopia(
+                    ins,
+                    central,
+                    central == null ? List.of() : porCentral.getOrDefault(central, List.of()),
+                    codigo -> Optional.ofNullable(porCodigo.get(codigo)));
+            if (nuevo.id != null) {
                 omitidos.add(ins.codigo);
                 continue;
             }
-            Insumo nuevo = ResolverInsumoProyectoService.copia(
-                    ins, ins.codigo, origenBase.tipo == TipoBase.CENTRAL ? ins.id : ins.insumoCentralId);
             nuevo.baseId = destinoBase.id;
             insumoRepository.persist(nuevo);
+            porCodigo.put(nuevo.codigo, nuevo);
             copiados++;
         }
         baseInsumosRepository.flush();

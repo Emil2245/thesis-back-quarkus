@@ -26,6 +26,19 @@ import java.util.Set;
 @ApplicationScoped
 public class CopiaDeVersion {
 
+    private static final String APU_NUEVO =
+            nuevo("an.codigo, an.id", "apu an where an.presupuesto_id = :nuevo", "ao.codigo");
+
+    /**
+     * El id de la fila nueva que tiene esa clave. Los de la versión nueva se leen una sola vez, a un mapa. Con un
+     * {@code join}, PostgreSQL no sabe todavía cuántas filas tiene esa versión, supone que una y, con 818 APU,
+     * unas veces cruzaba todas con todas y otras no: de 0,8 a 2,8 s (plan 061). Si falta una clave la copia
+     * falla, en vez de perder la fila.
+     */
+    private static String nuevo(String claveEId, String desde, String clave) {
+        return "cast((select jsonb_object_agg(" + claveEId + ") from " + desde + ") ->> " + clave + " as bigint)";
+    }
+
     /** En orden: cada tabla necesita que las anteriores ya estén copiadas. */
     static final List<TablaCopiada> TABLAS = List.of(
             // El padre se pone al final, con PADRES.
@@ -55,11 +68,9 @@ public class CopiaDeVersion {
             new TablaCopiada(
                     "apu_seccion",
                     List.of("tipo", "subtotal", "orden"),
-                    Map.of("apu_id", "an.id"),
+                    Map.of("apu_id", APU_NUEVO),
                     Set.of("id"),
-                    "apu_seccion o join apu ao on ao.id = o.apu_id "
-                            + "join apu an on an.presupuesto_id = :nuevo and an.codigo = ao.codigo "
-                            + "where ao.presupuesto_id = :origen"),
+                    "apu_seccion o join apu ao on ao.id = o.apu_id where ao.presupuesto_id = :origen"),
             new TablaCopiada(
                     "apu_detalle",
                     List.of(
@@ -74,20 +85,25 @@ public class CopiaDeVersion {
                             "unidad",
                             "precio_unitario_tarifa",
                             "costo"),
-                    Map.of("seccion_id", "sn.id"),
+                    Map.of(
+                            "seccion_id",
+                            nuevo(
+                                    "an.codigo || ' ' || sn.tipo, sn.id",
+                                    "apu an join apu_seccion sn on sn.apu_id = an.id where an.presupuesto_id = :nuevo",
+                                    "(ao.codigo || ' ' || so.tipo)")),
                     Set.of("id", "public_id"),
                     "apu_detalle o join apu_seccion so on so.id = o.seccion_id join apu ao on ao.id = so.apu_id "
-                            + "join apu an on an.presupuesto_id = :nuevo and an.codigo = ao.codigo "
-                            + "join apu_seccion sn on sn.apu_id = an.id and sn.tipo = so.tipo "
                             + "where ao.presupuesto_id = :origen"),
             new TablaCopiada(
                     "rubro",
                     List.of("item", "codigo", "descripcion", "unidad", "cantidad", "precio_unitario", "precio_total"),
-                    Map.of("capitulo_id", "cn.id", "apu_id", "an.id"),
+                    Map.of(
+                            "capitulo_id",
+                            nuevo("cn.item, cn.id", "capitulo cn where cn.presupuesto_id = :nuevo", "co.item"),
+                            "apu_id",
+                            APU_NUEVO),
                     Set.of("id", "public_id"),
                     "rubro o join capitulo co on co.id = o.capitulo_id join apu ao on ao.id = o.apu_id "
-                            + "join capitulo cn on cn.presupuesto_id = :nuevo and cn.item = co.item "
-                            + "join apu an on an.presupuesto_id = :nuevo and an.codigo = ao.codigo "
                             + "where co.presupuesto_id = :origen"),
             new TablaCopiada(
                     "cronograma",
@@ -103,13 +119,17 @@ public class CopiaDeVersion {
             new TablaCopiada(
                     "actividad",
                     List.of("peso_ponderado", "avance_por_periodo", "avance_partida", "peso_partida"),
-                    Map.of("cronograma_id", "cn.id", "rubro_id", "rn.id"),
+                    Map.of(
+                            "cronograma_id",
+                            "(select cn.id from cronograma cn where cn.presupuesto_id = :nuevo)",
+                            "rubro_id",
+                            nuevo(
+                                    "an.codigo, rn.id",
+                                    "apu an join rubro rn on rn.apu_id = an.id where an.presupuesto_id = :nuevo",
+                                    "ao.codigo")),
                     Set.of("id", "public_id"),
                     "actividad o join cronograma co on co.id = o.cronograma_id join rubro ro on ro.id = o.rubro_id "
                             + "join apu ao on ao.id = ro.apu_id "
-                            + "join cronograma cn on cn.presupuesto_id = :nuevo "
-                            + "join apu an on an.presupuesto_id = :nuevo and an.codigo = ao.codigo "
-                            + "join rubro rn on rn.apu_id = an.id "
                             + "where co.presupuesto_id = :origen"));
 
     private static final String PADRES = "update capitulo n set parent_id = pn.id "
@@ -121,15 +141,31 @@ public class CopiaDeVersion {
      * El insumo con el mismo código en la base del proyecto nuevo. Uno que no sea de la base del original (la
      * primera, si por error tuviera más) se queda como está; quien llama decide qué hacer con él.
      */
-    private static final String INSUMO_DEL_OTRO_PROYECTO = "coalesce((select n.id from insumo i "
-            + "join base_insumos bo on bo.id = i.base_id join presupuesto po on po.proyecto_id = bo.proyecto_id "
-            + "join presupuesto pn on pn.id = :nuevo join base_insumos bn on bn.proyecto_id = pn.proyecto_id "
-            + "join insumo n on n.base_id = bn.id and n.codigo = i.codigo "
-            + "where i.id = o.insumo_id and po.id = :origen and not exists (select 1 from base_insumos m "
-            + "where m.proyecto_id = bo.proyecto_id and m.id < bo.id)), o.insumo_id)";
+    private static final String INSUMO_DEL_OTRO_PROYECTO = "coalesce("
+            + nuevo("n.codigo, n.id", "insumo n where n.base_id = " + baseDe(":nuevo"), codigoSiEsDe(":origen"))
+            + ", o.insumo_id)";
+
+    private static String baseDe(String version) {
+        return "(select min(b.id) from base_insumos b join presupuesto p on p.proyecto_id = b.proyecto_id where p.id = "
+                + version + ")";
+    }
+
+    private static String codigoSiEsDe(String version) {
+        return "(select i.codigo from insumo i where i.id = o.insumo_id and i.base_id = " + baseDe(version) + ")";
+    }
 
     private static final List<TablaCopiada> EN_OTRO_PROYECTO = TABLAS.stream()
             .map(t -> t.nombre().equals("apu_detalle") ? t.asignando("insumo_id", INSUMO_DEL_OTRO_PROYECTO) : t)
+            .toList();
+
+    /** Plan 061: los mismos capítulos, rubros y APU, sin cantidades de obra ni cronograma. */
+    private static final List<TablaCopiada> ESTRUCTURA = EN_OTRO_PROYECTO.stream()
+            .filter(t -> !Set.of("cronograma", "actividad").contains(t.nombre()))
+            .map(t -> switch (t.nombre()) {
+                case "capitulo" -> t.asignando("total", "0");
+                case "rubro" -> t.asignando("cantidad", "0").asignando("precio_total", "0");
+                default -> t;
+            })
             .toList();
 
     @Inject
@@ -143,6 +179,11 @@ public class CopiaDeVersion {
     /** Copia en un proyecto que ya tiene copiados los insumos del original, con sus mismos códigos. */
     public void copiarEnOtroProyecto(Long origenId, Long nuevoId) {
         copiar(EN_OTRO_PROYECTO, origenId, nuevoId);
+    }
+
+    /** Como {@link #copiarEnOtroProyecto}, con las cantidades y los totales en cero y sin cronograma. */
+    public void copiarEstructuraEnOtroProyecto(Long origenId, Long nuevoId) {
+        copiar(ESTRUCTURA, origenId, nuevoId);
     }
 
     private void copiar(List<TablaCopiada> tablas, Long origenId, Long nuevoId) {

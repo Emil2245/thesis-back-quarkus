@@ -53,6 +53,9 @@ omite.
 
 ## Parte 2. Marcar, ver y copiar
 
+El [061](061-copiar-con-precios-vigentes-y-duplicar.md) cambió después dos cosas: la copia de un ejemplo toma los
+precios vigentes y sí hay una ruta para duplicar un proyecto propio.
+
 | Ruta (`/api/v1`) | Quién | Qué hace |
 |---|---|---|
 | `PUT /proyectos/{id}/disponible-para-copiar` `{disponible}` | SUPER_ADMIN, sobre proyectos suyos | Marca o retira; 200 con el proyecto. 403 a un usuario normal, 404 si es ajeno |

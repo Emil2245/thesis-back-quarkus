@@ -20,7 +20,8 @@ La de Tulcán se carga primero: es la más antigua, y en la más antigua se busc
 
 **Enlace.** `insumo.insumo_central_id` apunta del insumo de un proyecto al de la base central del que se copió. Lo llevan
 los ejemplos y también lo que se trae después: al copiar un proyecto o una base, al elegir un insumo y al aplicar una
-plantilla. Solo sirve para reconocerlo; **no trae ningún cambio del central**.
+plantilla. Solo sirve para reconocerlo; **no trae ningún cambio del central**, salvo el precio al copiar un
+ejemplo ([061](061-copiar-con-precios-vigentes-y-duplicar.md)).
 
 - **Por qué hace falta.** Sin él, un insumo se reconoce por tipo, descripción y unidad. Al corregir la escritura de una
   base central, la plantilla nombra el texto nuevo, el proyecto tiene el antiguo y aparecía repetido, `CMT-OF-0002 (2)`.
@@ -114,5 +115,5 @@ python3 scripts/genera_semillas.py generar --comprobar   # 7 archivos, al día
 
 ## Para las fases siguientes
 
-- **Fase 4:** el enlace da el insumo central; `updated_at` ya trae la fecha del precio.
+- **Fase 4:** hecha en el [061](061-copiar-con-precios-vigentes-y-duplicar.md).
 - **Fase 6:** `scripts/ejemplos.sh` de `thesis-deploy` debe llamar antes a `cargar-catalogo.sh`. Si no, los ejemplos fallan.

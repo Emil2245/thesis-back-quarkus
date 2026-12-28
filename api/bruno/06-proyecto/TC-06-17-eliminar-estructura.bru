@@ -1,0 +1,20 @@
+meta {
+  name: TC-06-17 — Eliminar la copia de la estructura
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/proyectos/{{proyectoEstructuraId}}
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+tests {
+  test("Status 204 No Content", function() {
+    expect(res.status).to.equal(204);
+  });
+}

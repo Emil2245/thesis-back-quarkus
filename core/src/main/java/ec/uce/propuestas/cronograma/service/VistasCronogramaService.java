@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Plan 030 (P-35/P-36) — orquestación de las tres vistas de cronograma y de la
@@ -82,10 +83,10 @@ import java.util.UUID;
  *     cero.</li>
  * </ul>
  *
- * <p>El método de revisión es el ÚNICO comando que escribe los marcadores
+ * <p>Con el alta, los métodos de revisión de esta clase son los ÚNICOS que escriben los marcadores
  * {@code totalGeneralRevisado}, {@code presupuestoFingerprintRevisado} y
- * {@code fechaRevision} en {@code cronograma}; las otras rutas (alta,
- * configuración, programación de actividades) los conservan intactos.</p>
+ * {@code fechaRevision} en {@code cronograma}; las otras rutas
+ * (configuración, programación de actividades) los conservan intactos.</p>
  */
 @ApplicationScoped
 public class VistasCronogramaService {
@@ -158,18 +159,7 @@ public class VistasCronogramaService {
         Presupuesto presupuesto = presupuestoRepository.findById(cronograma.presupuestoId);
         presupuestoRepository.getEntityManager().refresh(presupuesto);
 
-        BigDecimal totalActual = escala6(presupuesto.total);
-        String fingerprintActual = fingerprint(presupuesto.id);
-
-        boolean yaRevisado = cronograma.presupuestoFingerprintRevisado != null
-                && cronograma.totalGeneralRevisado != null
-                && escala6(cronograma.totalGeneralRevisado).compareTo(totalActual) == 0
-                && cronograma.presupuestoFingerprintRevisado.trim().equals(fingerprintActual);
-
-        if (!yaRevisado) {
-            cronograma.totalGeneralRevisado = totalActual;
-            cronograma.presupuestoFingerprintRevisado = fingerprintActual;
-            cronograma.fechaRevision = Instant.now();
+        if (capturarRevision(cronograma, presupuesto)) {
             cronogramaRepository.flush();
             logActividadService.emitir(
                     callerUsuarioId,
@@ -180,6 +170,39 @@ public class VistasCronogramaService {
         }
 
         return respuesta(cronograma, presupuesto);
+    }
+
+    /**
+     * Plan 061 — ejecuta un recálculo sin que pasen a «desactualizado» los cronogramas del proyecto que estaban al
+     * día. Es para una copia recién creada: sus avances se escalan con los pesos nuevos y nadie ha revisado
+     * todavía otro total, así que avisar de un cambio no diría nada. El que ya venía desactualizado sigue así.
+     */
+    @Transactional
+    public void recalcularConservandoRevision(Long proyectoId, Runnable recalculo) {
+        Map<Long, Presupuesto> versiones =
+                presupuestoRepository.listarVersiones(proyectoId).stream().collect(Collectors.toMap(p -> p.id, p -> p));
+        List<Cronograma> alDia = cronogramaRepository.listarPorPresupuestos(List.copyOf(versiones.keySet())).stream()
+                .filter(k -> alDia(k, versiones.get(k.presupuestoId), fingerprint(k.presupuestoId)))
+                .toList();
+        recalculo.run();
+        alDia.forEach(k -> capturarRevision(k, versiones.get(k.presupuestoId)));
+    }
+
+    /** {@code false} si ya estaba al día: entonces no cambia la fecha. */
+    private boolean capturarRevision(Cronograma cronograma, Presupuesto presupuesto) {
+        String fingerprintActual = fingerprint(presupuesto.id);
+        if (alDia(cronograma, presupuesto, fingerprintActual)) return false;
+        cronograma.totalGeneralRevisado = escala6(presupuesto.total);
+        cronograma.presupuestoFingerprintRevisado = fingerprintActual;
+        cronograma.fechaRevision = Instant.now();
+        return true;
+    }
+
+    private static boolean alDia(Cronograma cronograma, Presupuesto presupuesto, String fingerprintActual) {
+        return cronograma.presupuestoFingerprintRevisado != null
+                && cronograma.totalGeneralRevisado != null
+                && escala6(cronograma.totalGeneralRevisado).compareTo(escala6(presupuesto.total)) == 0
+                && cronograma.presupuestoFingerprintRevisado.trim().equals(fingerprintActual);
     }
 
     // ──────────────────────────────────────────────────────────────────────

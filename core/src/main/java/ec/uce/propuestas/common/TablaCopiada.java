@@ -39,6 +39,11 @@ public record TablaCopiada(
                 nombre, copiadas.stream().filter(c -> !c.equals(columna)).toList(), todas, sinCopiar, desde);
     }
 
+    /** La misma tabla, solo con las filas que además cumplen esa condición. */
+    public TablaCopiada soloSi(String condicion) {
+        return new TablaCopiada(nombre, copiadas, asignadas, sinCopiar, desde + " and " + condicion);
+    }
+
     public void copiar(EntityManager em, Long origen, Long nuevo) {
         ejecutar(em, sql(), origen, nuevo);
     }

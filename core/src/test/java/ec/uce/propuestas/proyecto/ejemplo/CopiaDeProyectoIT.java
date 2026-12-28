@@ -29,9 +29,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class CopiaDeProyectoIT {
 
-    /** Cuelgan del proyecto y se omiten: los firmantes son personas. */
-    private static final Set<String> TABLAS_SIN_COPIAR = Set.of("firmante");
-
     @Inject
     DataSource ds;
 
@@ -39,7 +36,7 @@ class CopiaDeProyectoIT {
     EntityManagerFactory fabrica;
 
     @Inject
-    ProyectoEjemploService ejemplos;
+    CopiaProyectoService copias;
 
     @Inject
     RecalculoService recalculo;
@@ -60,6 +57,7 @@ class CopiaDeProyectoIT {
     void cada_columna_y_cada_tabla_del_proyecto_esta_decidida() {
         List<TablaCopiada> tablas = new ArrayList<>(CopiaDeProyecto.TABLAS);
         tablas.add(CopiaDeProyecto.PROYECTO);
+        tablas.add(CopiaDeProyecto.FIRMANTES);
         for (TablaCopiada t : tablas) {
             List<String> declaradas = Stream.of(t.copiadas(), t.asignadas().keySet(), t.sinCopiar())
                     .flatMap(c -> c.stream())
@@ -67,7 +65,7 @@ class CopiaDeProyectoIT {
                     .toList();
             assertEquals(base.columnas(t.nombre()), declaradas, t.nombre());
         }
-        Set<String> conocidas = new TreeSet<>(TABLAS_SIN_COPIAR);
+        Set<String> conocidas = new TreeSet<>(Set.of("firmante"));
         CopiaDeProyecto.TABLAS.forEach(t -> conocidas.add(t.nombre()));
         // Las filas de APU usan insumos y las copia CopiaDeVersion, con sus propias pruebas.
         conocidas.add("apu_detalle");
@@ -194,7 +192,8 @@ class CopiaDeProyectoIT {
     }
 
     private long copiar(Version origen, String nombre) {
-        ProyectoResponse copia = ejemplos.copiar(origen.proyecto(), john, nombre);
+        ProyectoResponse copia = copias.copiarEjemplo(origen.proyecto(), john, new CopiarProyectoRequest(nombre, null))
+                .proyecto();
         return numero("SELECT id FROM proyecto WHERE public_id = '" + copia.id() + "'");
     }
 

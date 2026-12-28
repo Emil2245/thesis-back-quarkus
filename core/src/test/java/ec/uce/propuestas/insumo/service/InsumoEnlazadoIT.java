@@ -12,7 +12,8 @@ import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.service.ReferenciaInsumo;
 import ec.uce.propuestas.plantilla.service.ResolverInsumoPlantillaService;
-import ec.uce.propuestas.proyecto.ejemplo.ProyectoEjemploService;
+import ec.uce.propuestas.proyecto.ejemplo.CopiaProyectoService;
+import ec.uce.propuestas.proyecto.ejemplo.CopiarProyectoRequest;
 import ec.uce.propuestas.support.CuentasDePrueba;
 import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -32,13 +33,14 @@ class InsumoEnlazadoIT {
 
     private static final String TULCAN = "0192f6c4-7c8a-7abc-8101-010000000001";
     private static final String LICO = "0192f6c4-7c8a-7abc-8102-010000000001";
+    private static final String RECEP = "0192f6c4-7c8a-7abc-8103-010000000001";
     private static final String FECHA_DE_TULCAN = "2025-05-15";
 
     @Inject
     DataSource ds;
 
     @Inject
-    ProyectoEjemploService ejemplos;
+    CopiaProyectoService copias;
 
     @Inject
     ResolverInsumoProyectoService elegidos;
@@ -210,12 +212,76 @@ class InsumoEnlazadoIT {
         assertEquals(List.of("25|25|2026-10-20"), enlacesYFechas(proyecto));
     }
 
+    /**
+     * Las dos bases de la UPEC numeran desde EQ-0001 y sus 25 códigos comunes son de insumos distintos: el segundo
+     * entra con un código derivado. Repetir la copia no añade nada (plan 061).
+     */
+    @Test
+    void dos_bases_centrales_con_los_mismos_codigos_entran_enteras() {
+        long proyecto = proyectoVacio();
+        UUID destino = publico("proyecto", proyecto);
+        var primera = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(LICO), destino), john);
+        var segunda = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(RECEP), destino), john);
+
+        assertEquals(
+                "25 [] 607 []",
+                primera.copiados() + " " + primera.omitidos() + " " + segunda.copiados() + " " + segunda.omitidos());
+        String derivado = "i.codigo LIKE '% (2)'";
+        assertEquals(
+                List.of("632|632|25"),
+                base.leer("SELECT concat_ws('|', count(*), count(DISTINCT i.insumo_central_id), "
+                        + "count(*) FILTER (WHERE " + derivado + ")) " + delProyecto(proyecto)));
+        // Cada uno conserva los datos y el precio del suyo; solo cambia el código de los derivados.
+        assertEquals(
+                List.of("0"),
+                base.leer(
+                        "SELECT count(*) FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                                + "JOIN insumo c ON c.id = i.insumo_central_id WHERE b.proyecto_id = " + proyecto
+                                + " AND (i.tipo, i.descripcion, i.unidad, i.precio_unitario, i.updated_at, replace(i.codigo, ' (2)', '')) "
+                                + "IS DISTINCT FROM (c.tipo, c.descripcion, c.unidad, c.precio_unitario, c.updated_at, c.codigo)"));
+
+        for (String otraVez : List.of(LICO, RECEP)) {
+            var repetida = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(otraVez), destino), john);
+            assertEquals(0, repetida.copiados());
+            assertEquals(otraVez.equals(LICO) ? 25 : 607, repetida.omitidos().size());
+        }
+        // Lo que se copia a otro proyecto llega con sus códigos, sin derivar de nuevo.
+        long tercero = proyectoVacio();
+        bases.copiar(new CopiarBaseRequest("PROYECTO", destino, publico("proyecto", tercero)), john);
+        assertEquals(codigos(proyecto), codigos(tercero));
+    }
+
+    /** El mismo código y el mismo insumo, con otro precio o ya sin enlace: se queda el del proyecto. */
+    @Test
+    void copiar_una_base_no_pisa_ni_repite_el_insumo_que_ya_estaba() {
+        long proyecto = proyectoVacio();
+        long peon = elegir(proyecto, "MO-002");
+        long cemento = elegir(proyecto, "MA-003");
+        editar(proyecto, peon, "Peón (EO E2)", "h", new BigDecimal("4.99"));
+        base.ejecutar("UPDATE insumo SET insumo_central_id = NULL WHERE id = " + cemento);
+
+        var r = bases.copiar(
+                new CopiarBaseRequest("CENTRAL", UUID.fromString(TULCAN), publico("proyecto", proyecto)), john);
+
+        assertEquals(
+                "619 [MA-003, MO-002]",
+                r.copiados() + " " + r.omitidos().stream().sorted().toList());
+        assertEquals(List.of("4.990000"), base.leer("SELECT precio_unitario FROM insumo WHERE id = " + peon));
+        assertEquals(List.of("621"), base.leer("SELECT count(*) " + delProyecto(proyecto)));
+    }
+
+    private List<String> codigos(long proyecto) {
+        return base.leer("SELECT i.codigo || i.descripcion " + delProyecto(proyecto) + "ORDER BY 1");
+    }
+
     private long copiar(String codigo) {
         UUID ejemplo = UUID.fromString(
                 base.leer("SELECT public_id FROM proyecto WHERE codigo = '" + codigo + "' AND disponible_para_copiar")
                         .getFirst());
         return numero("SELECT id FROM proyecto WHERE public_id = '"
-                + ejemplos.copiar(ejemplo, john, null).id() + "'");
+                + copias.copiarEjemplo(ejemplo, john, new CopiarProyectoRequest(null, null))
+                        .proyecto()
+                        .id() + "'");
     }
 
     private long proyectoVacio() {

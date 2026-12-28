@@ -1,0 +1,30 @@
+meta {
+  name: TC-06-15 — Duplicar un proyecto ajeno → 404
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/proyectos/{{proyectoId}}/copias
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{u2_access_token}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("Status 404 no-encontrado", function() {
+    expect(res.status).to.equal(404);
+    expect(res.body.codigo).to.equal("no-encontrado");
+  });
+}
