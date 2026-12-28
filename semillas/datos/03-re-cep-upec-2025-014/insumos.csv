@@ -154,24 +154,24 @@ n,codigo,tipo,descripcion,unidad,precio
 153,MO-0023,MANO_OBRA,"Ingeniero civil (Estructural, Hidráulico y Vial)",h,4.77
 154,MO-0024,MANO_OBRA,Técnico electromecánico de construcción,h,4.28
 155,MO-0025,MANO_OBRA,Operador de Grúa,h,4.75
-156,MAT-0100,MATERIAL,"Sistema de Presión Constante: Incluye 2 Bombas Tipo Vertical en Línea, similar o igual a CRE 15-4, Q (GPM): 54, Presión (PSI): 80, POT.: 5HP, 220V/3/60Hz Incluye: Manifold de distribución de descarga. Tanque",u,6690.62
+156,MAT-0100,MATERIAL,"Sistema de Presión Constante: Incluye 2 Bombas Tipo Vertical en Línea, similar o igual a CRE 15-4, Q (GPM): 54, Presión (PSI): 80, POT.: 5HP, 220V/3/60Hz Incluye: Manifold de distribución de descarga. Tanque Presión Precargado (80lts)Impulsor: Acero inoxi",u,6690.62
 157,MO-0026,MANO_OBRA,Electricista,h,4.28
 158,MO-0027,MANO_OBRA,Maestro eléctrico,h,4.75
 159,MO-0028,MANO_OBRA,Ayudante de electricista,h,4.23
-160,MAT-0101,MATERIAL,Tablero eléctrico de control para sistema de presión constante. Incluye:- Tablero eléctrico 800x600x200 mm- Protecciones eléctricas- Dispositivos PLC y fuente de poder- Dispositivos electroconmutados- Variador,u,2910
-161,MAT-0102,MATERIAL,"Sistema de Central de Calor AO SMITH GWH-500P,500K BTU,W/PUMP, Incluye 2 Bombas de temperatura para Sistema Recirculacion de agua, Presión (PSI): 80, POT.: 1HP, 220V/3/60Hz Incluye: Tanque de Al",u,27150
-162,MAT-0103,MATERIAL,Tablero eléctrico de control para sistema de Central de calor 7000w . Incluye:- Tablero eléctrico 800x600x200 mm- Protecciones eléctricas- Dispositivos PLC y fuente de poder- Dispositivos electroconmutados- Va,u,3885
+160,MAT-0101,MATERIAL,Tablero eléctrico de control para sistema de presión constante. Incluye:- Tablero eléctrico 800x600x200 mm- Protecciones eléctricas- Dispositivos PLC y fuente de poder- Dispositivos electroconmutados- Variadores de velocidad- Relé de estados- Luces piloto,u,2910
+161,MAT-0102,MATERIAL,"Sistema de Central de Calor AO SMITH GWH-500P,500K BTU,W/PUMP, Incluye 2 Bombas de temperatura para Sistema Recirculacion de agua, Presión (PSI): 80, POT.: 1HP, 220V/3/60Hz Incluye: Tanque de Almacenamiento de 120gls en inox 4mm",u,27150
+162,MAT-0103,MATERIAL,Tablero eléctrico de control para sistema de Central de calor 7000w . Incluye:- Tablero eléctrico 800x600x200 mm- Protecciones eléctricas- Dispositivos PLC y fuente de poder- Dispositivos electroconmutados- Variadores de velocidad- Relé de estados- Luces,u,3885
 163,EQ-0032,EQUIPO,Taladro de impacto,h,1.6
 164,EQ-0033,EQUIPO,Llaves manuales,h,1.5
 165,EQ-0034,EQUIPO,Equipo de fijación,h,1.5
-166,MAT-0104,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 3/4"", incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø25mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8",u,11.5
-167,MAT-0105,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 1"", incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø32mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8""",u,15
+166,MAT-0104,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 3/4"", incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø25mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8"" (4) Rodela Plana Estructural ASTM F436 Tipo 1, G",u,11.5
+167,MAT-0105,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 1"", incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø32mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8"" (4) Rodela Plana Estructural ASTM F436 Tipo 1, Gal",u,15
 168,MAT-0106,MATERIAL,"Soporte vertical, incluye abrazadera ajustable y canal estructural 2""",u,34.5
 169,MAT-0107,MATERIAL,"Soporte vertical, incluye abrazadera ajustable y canal estructural 60mm",u,42
-170,MAT-0108,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 50mm, incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø50mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3",u,17.75
-171,MAT-0109,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 75mm incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø75mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3",u,20.75
-172,MAT-0110,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 110mm, incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø110mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de",u,31.8
-173,MAT-0111,MATERIAL,"Soporte ST-1.2: Soporte Tipo Ménsula, 160 mm, inlcuye: (1) Abrazadera para Ø75mm tipo U-bolt Ø3/8"", similar o igual a PHD Fig. 91, fabricados en acero con recubrimiento superficial galvanizado electrolítico AS",u,40.85
+170,MAT-0108,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 50mm, incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø50mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8"" (4) Rodela Plana Estructural ASTM F436 Tipo 1, G",u,17.75
+171,MAT-0109,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 75mm incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø75mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8"" (4) Rodela Plana Estructural ASTM F436 Tipo 1, Ga",u,20.75
+172,MAT-0110,MATERIAL,"Soporte ST-3: Soporte Tipo Pera anclado, 110mm, incluye: (1) Colgador similar o igual a ANVIL Fig. 69 para Ø110mm (1) Anclaje tipo C-CLAMP para varilla Ø 3/8"" (4) Tuerca Hexagonal G8 UNC Galvanizada de Ø 3/8"" (4) Rodela Plana Estructural ASTM F436 Tipo 1,",u,31.8
+173,MAT-0111,MATERIAL,"Soporte ST-1.2: Soporte Tipo Ménsula, 160 mm, inlcuye: (1) Abrazadera para Ø75mm tipo U-bolt Ø3/8"", similar o igual a PHD Fig. 91, fabricados en acero con recubrimiento superficial galvanizado electrolítico ASTM B633. (4) Tuerca Hexagonal G8 UNC galvaniza",u,40.85
 174,MAT-0112,MATERIAL,"Accesorios 1/2"" (codos, tees y tapón macho)",glb,10.5
 175,MAT-0113,MATERIAL,"Tubería de termofusión de 1/2""",u,7
 176,MAT-0114,MATERIAL,"Tubería de termofusión de 3/4""",u,9
@@ -207,7 +207,7 @@ n,codigo,tipo,descripcion,unidad,precio
 206,MAT-0135,MATERIAL,"Soportes en perfil estructural tipo ""L"" 50 x 50 x 3mm: 6mts; (tipo mensula)",u,21
 207,MAT-0136,MATERIAL,Extintor PQS de 10 lbs,u,33.6
 208,MAT-0137,MATERIAL,Extintor CO2 de 10 lbs,u,70.5
-209,MAT-0138,MATERIAL,"Gabinete tipo ii, incluye accesorios-valvula angular tipo globo 1-1/2"", npt-neplo de 1-1/2""x 2""-hacha pico de -manguera contra incendios de 1-1/2"" de 100 pies (30mts).-llave spanner doble servicio-soporte tipo cana",u,650
+209,MAT-0138,MATERIAL,"Gabinete tipo ii, incluye accesorios-valvula angular tipo globo 1-1/2"", npt-neplo de 1-1/2""x 2""-hacha pico de -manguera contra incendios de 1-1/2"" de 100 pies (30mts).-llave spanner doble servicio-soporte tipo canastilla para manguera-boquilla de chorro",u,650
 210,MAT-0139,MATERIAL,"Toma siamesa de 4"" x 2-1/2"" x 2-1/2"" incluye valvula check",u,340
 211,EQ-0042,EQUIPO,Escalera,h,0.43
 212,MAT-0140,MATERIAL,"Cable #14 Fase, neutro, retornos",m,0.5
