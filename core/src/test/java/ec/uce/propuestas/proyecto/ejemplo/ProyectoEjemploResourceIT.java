@@ -101,7 +101,7 @@ class ProyectoEjemploResourceIT {
 
     @Test
     void cualquiera_copia_un_ejemplo_y_la_copia_es_solo_suya() {
-        String copia = copiar(john, "Mi obra").statusCode(201).extract().path("id");
+        String copia = copiar(john, "Mi obra").statusCode(201).extract().path("proyecto.id");
 
         JsonPath leida = leer(john, PROYECTOS + copia);
         assertEquals("Mi obra", leida.getString("nombreProyecto"));
@@ -128,13 +128,17 @@ class ProyectoEjemploResourceIT {
                 .statusCode(404);
 
         assertEquals(
-                List.of(lico.proyecto() + "|" + copia + "|" + copia),
+                List.of(lico.proyecto() + "|" + copia + "|" + copia + "|ejemplo|TODO|0"),
                 base.leer("SELECT concat_ws('|', detalle->>'proyectoOrigenId', detalle->>'proyectoDuplicadoId', "
-                        + "entidad_public_id) FROM log_actividad WHERE evento = 'proyecto.duplicado'"));
+                        + "entidad_public_id, detalle->>'origen', detalle->>'contenido', "
+                        + "detalle->>'preciosActualizados') FROM log_actividad WHERE evento = 'proyecto.duplicado'"));
         String nombre = base.leer("SELECT nombre_proyecto FROM proyecto WHERE id = " + lico.proyectoId())
                 .getFirst();
-        copiar(ana, "   ").statusCode(201).body("nombreProyecto", equalTo(nombre));
-        pedirCopia(admin, null, lico.proyecto()).then().statusCode(201).body("nombreProyecto", equalTo(nombre));
+        copiar(ana, "   ").statusCode(201).body("proyecto.nombreProyecto", equalTo(nombre));
+        pedirCopia(admin, null, lico.proyecto())
+                .then()
+                .statusCode(201)
+                .body("proyecto.nombreProyecto", equalTo(nombre));
         copiar(john, "x".repeat(201)).statusCode(400);
         copiar(john, "Mi\u0000obra").statusCode(400).body("codigo", equalTo("validacion"));
         pedirCopia(john, null, "no-es-uuid").then().statusCode(400);
@@ -193,7 +197,7 @@ class ProyectoEjemploResourceIT {
 
     @Test
     void la_copia_y_el_original_no_se_afectan() {
-        String copia = copiar(john, null).statusCode(201).extract().path("id");
+        String copia = copiar(john, null).statusCode(201).extract().path("proyecto.id");
         long copiaId = Long.parseLong(base.leer("SELECT id FROM proyecto WHERE public_id = '" + copia + "'")
                 .getFirst());
         List<String> original = base.contenidoDeProyecto(lico.proyectoId());
@@ -219,7 +223,7 @@ class ProyectoEjemploResourceIT {
         ObraApi.req(john).delete(PROYECTOS + copia).then().statusCode(204);
         assertEquals(original, base.contenidoDeProyecto(lico.proyectoId()));
 
-        String segunda = copiar(john, null).statusCode(201).extract().path("id");
+        String segunda = copiar(john, null).statusCode(201).extract().path("proyecto.id");
         base.ejecutar("UPDATE proyecto SET estado = 'BORRADOR' WHERE id = " + lico.proyectoId());
         ObraApi.req(admin).delete(PROYECTOS + lico.proyecto()).then().statusCode(204);
         assertEquals(
@@ -243,9 +247,9 @@ class ProyectoEjemploResourceIT {
             for (Response copia : respuestas.subList(0, 2)) {
                 assertEquals(
                         original,
-                        base.contenidoDeProyecto(Long.parseLong(
-                                base.leer("SELECT id FROM proyecto WHERE public_id = '" + copia.path("id") + "'")
-                                        .getFirst())));
+                        base.contenidoDeProyecto(Long.parseLong(base.leer(
+                                        "SELECT id FROM proyecto WHERE public_id = '" + copia.path("proyecto.id") + "'")
+                                .getFirst())));
             }
         }
         copiar(john, null).statusCode(404);

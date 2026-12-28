@@ -167,7 +167,7 @@ class Plan038LogActividadIT {
     }
 
     @Test
-    void proyecto_emite_crear_editar_eliminar_y_duplicado_sigue_sin_productor() {
+    void proyecto_emite_crear_editar_y_eliminar_pero_no_duplicado() {
         Usuario usuario = insertarUsuario("proyecto@ex.com");
         var creado = proyectoService.crear(usuario.id, proyectoRequest("Auditoría"));
         proyectoService.actualizar(usuario.id, creado.id(), proyectoEditarRequest("Auditoría editada"));

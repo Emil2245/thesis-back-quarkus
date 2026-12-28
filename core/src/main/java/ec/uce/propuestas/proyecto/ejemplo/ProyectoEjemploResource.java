@@ -2,7 +2,6 @@ package ec.uce.propuestas.proyecto.ejemplo;
 
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
-import ec.uce.propuestas.proyecto.dto.ProyectoResponse;
 import ec.uce.propuestas.usuario.UsuarioRepository;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
@@ -33,6 +32,9 @@ public class ProyectoEjemploResource {
     ProyectoEjemploService service;
 
     @Inject
+    CopiaProyectoService copias;
+
+    @Inject
     SecurityIdentity identity;
 
     @Inject
@@ -46,8 +48,8 @@ public class ProyectoEjemploResource {
 
     @POST
     @Path("/{proyectoId}/copias")
-    public Response copiar(@PathParam("proyectoId") String proyectoId, @NotNull @Valid CopiarEjemploRequest req) {
-        ProyectoResponse copia = service.copiar(UuidV7.parse(proyectoId), usuarioId(), req.nombre());
+    public Response copiar(@PathParam("proyectoId") String proyectoId, @NotNull @Valid CopiarProyectoRequest req) {
+        CopiaProyectoResponse copia = copias.copiarEjemplo(UuidV7.parse(proyectoId), usuarioId(), req);
         return Response.status(Response.Status.CREATED).entity(copia).build();
     }
 

@@ -11,6 +11,8 @@ import ec.uce.propuestas.proyecto.dto.ParametrosSistemaResponse;
 import ec.uce.propuestas.proyecto.dto.ProyectoCrearRequest;
 import ec.uce.propuestas.proyecto.dto.ProyectoEditarRequest;
 import ec.uce.propuestas.proyecto.dto.ProyectoResponse;
+import ec.uce.propuestas.proyecto.ejemplo.CopiaProyectoService;
+import ec.uce.propuestas.proyecto.ejemplo.CopiarProyectoRequest;
 import ec.uce.propuestas.proyecto.entity.EstadoProyecto;
 import ec.uce.propuestas.proyecto.mapper.ProyectoMapper;
 import ec.uce.propuestas.proyecto.service.ParametrosProyectoService;
@@ -56,6 +58,9 @@ public class ProyectoResource {
     PresupuestoService presupuestoService;
 
     @Inject
+    CopiaProyectoService copias;
+
+    @Inject
     SecurityIdentity identity;
 
     @Inject
@@ -89,6 +94,15 @@ public class ProyectoResource {
     public Response crear(@Valid ProyectoCrearRequest req) {
         return Response.status(Response.Status.CREATED)
                 .entity(proyectoService.crear(usuarioId(), req))
+                .build();
+    }
+
+    /** Plan 061 — duplica un proyecto propio, con sus precios. Los ejemplos se copian en {@code /proyectos-ejemplo}. */
+    @POST
+    @Path("/{proyectoId}/copias")
+    public Response duplicar(@PathParam("proyectoId") String proyectoId, @NotNull @Valid CopiarProyectoRequest req) {
+        return Response.status(Response.Status.CREATED)
+                .entity(copias.duplicar(UuidV7.parse(proyectoId), usuarioId(), req))
                 .build();
     }
 
