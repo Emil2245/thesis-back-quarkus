@@ -11,7 +11,7 @@ import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Plan 027 — entidad del agregado de cronograma (V001 §2.13 + V009). Sin
+ * Plan 027 — entidad del agregado de cronograma (V001). Sin
  * {@code created_at} (la tabla no lo declara); sólo conserva el
  * {@code updated_at} que refresca la BD al copiarse una versión.
  *
@@ -20,7 +20,7 @@ import org.hibernate.type.SqlTypes;
  * updatable=false}; el FK interno {@code presupuestoId} permanece
  * {@code Long} (BIGINT).
  * * {@code unidadTiempo} y {@code numeroPeriodos} están limitados por la
- *   CHECK canónica de V009 ({@code SEMANA 1..520 | MES 1..120}).
+ *   CHECK canónica de V001 ({@code SEMANA 1..520 | MES 1..120}).
  * * {@code presupuestoFingerprintRevisado} es CHAR(64) nullable en BD; el
  *   setter Java acepta {@code String} normalizado a 64 chars lowercase
  *   hex. El {@code null} representa "sin revisión capturada".
@@ -57,7 +57,7 @@ public class Cronograma extends PanacheEntityBase {
      * Fingerprint SHA-256 lowercase de 64 chars sobre la configuración
      * revisada del presupuesto. La BD lo acepta como {@code NULL} (sin
      * revisión capturada) o como una cadena de exactamente 64 chars
-     * lowercase hex (CHECK de V009). El {@code @JdbcTypeCode(SqlTypes.CHAR)}
+     * lowercase hex (CHECK de V001). El {@code @JdbcTypeCode(SqlTypes.CHAR)}
      * ancla el tipo físico a {@code CHAR(64)} para que el validador de Hibernate
      * no se queje del {@code bpchar} nativo de PostgreSQL.
      */

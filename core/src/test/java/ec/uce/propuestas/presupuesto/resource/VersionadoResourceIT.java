@@ -1137,7 +1137,7 @@ class VersionadoResourceIT {
 
     /**
      * Plan 027 — el deep copy conserva el {@code presupuesto_fingerprint_revisado}
-     * del cronograma origen (la columna se copió explícitamente en V009).
+     * del cronograma origen (la columna se copió explícitamente).
      * El cronograma/actividad copiados reciben {@code public_id}s frescos
      * (el SQL nativo omite {@code public_id} en el INSERT, el DEFAULT los
      * regenera). Las dos copias son bit-a-bit idénticas en su forma pero

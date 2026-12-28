@@ -91,7 +91,7 @@ import java.util.UUID;
  *
  * <p>Decisión de seam: este servicio <strong>no</strong> introduce variantes
  * nuevas de {@link Alcance} (D-08 + DM §17 #17). Los APUs sobreviven al borrado
- * de un capítulo (D-09 + V001 §3): la cascade borra los rubros del subárbol y
+ * de un capítulo (D-09 + V001): la cascade borra los rubros del subárbol y
  * deja intacto el catálogo de APUs.</p>
  */
 @ApplicationScoped
@@ -232,7 +232,7 @@ public class CapituloService {
      * Plan 022 — elimina un capítulo y todo su subárbol. Las FK
      * {@code capitulo.parent_id} y {@code rubro.capitulo_id} son
      * {@code ON DELETE CASCADE}, así que Postgres —no Hibernate— borra
-     * descendientes y rubros. Los APUs sobreviven (D-09 + V001 §3: la FK
+     * descendientes y rubros. Los APUs sobreviven (D-09 + V001: la FK
      * {@code rubro.apu_id → apu.id} es {@code ON DELETE RESTRICT}, y al
      * desaparecer los rubros el catálogo de APUs queda intacto y reutilizable).
      *

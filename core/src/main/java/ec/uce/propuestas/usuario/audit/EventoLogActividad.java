@@ -75,7 +75,7 @@ public enum EventoLogActividad {
         return descripcionEs;
     }
 
-    /** Parses only canonical runtime names; historical V004 aliases are intentionally rejected. */
+    /** Parses only canonical runtime names; historical seed aliases are intentionally rejected. */
     public static EventoLogActividad parse(String value) {
         EventoLogActividad evento = BY_VALUE.get(value);
         if (evento == null) {

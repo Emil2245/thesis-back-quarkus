@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -437,11 +438,12 @@ class DocumentoSnapshotIT {
 
     @Test
     void mideCapturaSeedRealSinRenderNiLimitesArtificiales() throws Exception {
+        ProyectosSembrados.conTulcan(ds);
         UUID id;
         long caller;
         try (var c = ds.getConnection();
                 var p = c.prepareStatement(
-                        "select p.public_id,pr.usuario_id from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.nombre_proyecto='Cetro Médico Tulcán' and p.version=1")) {
+                        "select p.public_id,pr.usuario_id from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.codigo='CMT-2023' and p.version=1")) {
             try (var r = p.executeQuery()) {
                 assertTrue(r.next());
                 id = r.getObject(1, UUID.class);

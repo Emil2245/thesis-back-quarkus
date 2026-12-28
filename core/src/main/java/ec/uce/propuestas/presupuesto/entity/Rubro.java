@@ -8,7 +8,7 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
 /**
- * Rubro del árbol presupuestario (V001 §2.11). Vínculo 1:1 con un APU por
+ * Rubro del árbol presupuestario (V001). Vínculo 1:1 con un APU por
  * versión (D-09, restricción única en {@code apu_id}). Sin
  * {@code created_at} / {@code updated_at} ni callbacks de ciclo de vida — el
  * DDL canónico no los declara. La identidad externa inmutable
@@ -17,7 +17,7 @@ import org.hibernate.generator.EventType;
  * updatable=false}; los FK {@code capituloId} y {@code apuId} permanecen
  * BIGINT (internos).
  *
- * <p>La columna {@code cantidad} admite {@code >= 0} (V007 estructural) para
+ * <p>La columna {@code cantidad} admite {@code >= 0} (V001) para
  * soportar rubros pendientes reconstruidos desde plantilla de proyecto
  * (Plan 06). La API REST (Plan 023) sigue exigiendo {@code cantidad > 0}
  * vía los DTOs.

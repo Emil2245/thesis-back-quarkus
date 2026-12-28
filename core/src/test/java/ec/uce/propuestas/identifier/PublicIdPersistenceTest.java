@@ -368,7 +368,7 @@ class PublicIdPersistenceTest {
     @TestTransaction
     void capitulo_and_rubro_are_generated_as_uuidv7_after_persist() {
         // Plan 019 — Capitulo y Rubro también deben recibir publicId UUIDv7 desde la
-        // columna DEFAULT uuidv7() añadida por V008, exactamente como Presupuesto y Apu.
+        // columna DEFAULT uuidv7() añadida en V001, exactamente como Presupuesto y Apu.
         Usuario owner = persistUsuario("cap-rubro-owner@ex.com");
         Proyecto proyecto = persistProyecto(owner.id, "Capitulo Rubro");
         Presupuesto presupuesto = persistPresupuesto(proyecto.id, (short) 1);
@@ -409,7 +409,7 @@ class PublicIdPersistenceTest {
     @TestTransaction
     void cronograma_and_actividad_are_generated_as_uuidv7_after_persist() {
         // Plan 027 — Cronograma y Actividad deben recibir publicId UUIDv7 desde la
-        // columna DEFAULT uuidv7() añadida por V009, exactamente como Presupuesto/Apu.
+        // columna DEFAULT uuidv7() añadida en V001, exactamente como Presupuesto/Apu.
         Usuario owner = persistUsuario("crono-act-owner@ex.com");
         Proyecto proyecto = persistProyecto(owner.id, "Cronograma Actividad");
         Presupuesto presupuesto = persistPresupuesto(proyecto.id, (short) 1);

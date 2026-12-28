@@ -17,7 +17,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
-/** Core-only bounded private S3 read, checked against the confirmed V023 object metadata. */
+/** Core-only bounded private S3 read, checked against the confirmed object metadata. */
 @ApplicationScoped
 public class CorePrivateObjectReader {
     private static final int MAX_BYTES = 64 * 1024 * 1024;

@@ -15,7 +15,7 @@ import org.hibernate.type.SqlTypes;
  * columna {@code public_id}. El {@code snapshot_estructura} se persiste como
  * JSONB con la forma canónica de capítulos + estructura.
  *
- * <p><b>Plan 06 (P-46, N04 §A8):</b> la {@code descripcion} (V006) es un
+ * <p><b>Plan 06 (P-46, N04 §A8):</b> la {@code descripcion} es un
  * metadato libre del autor; opcional. Nunca se replica al aplicar la
  * plantilla — el nuevo proyecto arranca limpio, con su propio {@code nombre}.
  */
@@ -32,12 +32,12 @@ public class PlantillaProyecto extends PanacheEntityBase {
     @Column(name = "public_id", insertable = false, updatable = false)
     public UUID publicId;
 
-    /** Plan 044 (V013) — {@code null} si y solo si {@code tipo = SISTEMA}. */
+    /** Plan 044 — {@code null} si y solo si {@code tipo = SISTEMA}. */
     @Column(name = "usuario_id")
     public Long usuarioId;
 
     /**
-     * Plan 044 (V013) — mismo modelo que {@link PlantillaApu#tipo}: SISTEMA la
+     * Plan 044 — mismo modelo que {@link PlantillaApu#tipo}: SISTEMA la
      * gestiona SUPER_ADMIN y USUARIO solo la lee y la aplica.
      */
     @Enumerated(EnumType.STRING)
@@ -47,7 +47,7 @@ public class PlantillaProyecto extends PanacheEntityBase {
     @Column(nullable = false)
     public String nombre;
 
-    /** Plan 06 (P-46, V006) — metadato libre del autor; opcional, nunca se replica al aplicar. */
+    /** Plan 06 (P-46) — metadato libre del autor; opcional, nunca se replica al aplicar. */
     @Column(name = "descripcion")
     public String descripcion;
 

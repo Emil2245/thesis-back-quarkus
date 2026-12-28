@@ -79,7 +79,7 @@ import java.util.stream.Collectors;
  *
  * <p><b>Cabecera y defaults (Plan 06 §1, N04 §A8):</b> si el snapshot trae
  * {@code cabecera}, sus campos se aplican al proyecto nuevo. Si el snapshot
- * no trae cabecera (caso backward-compatible de los seeds V004 mínimos), el
+ * no trae cabecera (caso backward-compatible de snapshots antiguos), el
  * servicio usa los defaults editables mínimos — anio actual, plazo 4 MES,
  * {@code direccionInstitucional} = "Pendiente de editar". El cliente edita el
  * resto después. Si el snapshot no trae {@code parametros}, los defaults del
@@ -476,20 +476,20 @@ public class PlantillaProyectoService {
      *       aplican sus campos (codigo, descripcion, anio, fechaInicio,
      *       plazoEjecucion, plazoUnidad, direccionInstitucional,
      *       subdireccionInstitucional, tituloEt1, tituloEt2). Si falta
-     *       cabecera (caso backward-compatible del seed V004), se usan los
+     *       cabecera (caso backward-compatible de los snapshots antiguos), se usan los
      *       defaults editables mínimos — anio actual, plazo 4 MES,
      *       direccionInstitucional = "Pendiente de editar".</li>
      *   <li>{@code ParametrosProyecto} poblado primero con los defaults del
      *       singleton {@code ParametrosSistema} (todos los campos
      *       no-nullables), y luego con el overlay del snapshot si
      *       {@code parametros} está presente. Esto hace válida la fila
-     *       incluso cuando el snapshot carece de parámetros (V004 mínimos).</li>
+     *       incluso cuando el snapshot carece de parámetros (snapshots antiguos).</li>
      *   <li>Una base {@code BaseInsumos} PROYECTO del nuevo proyecto (vacía —
      *       los insumos se materializan al cargar APUs).</li>
      *   <li>Una versión de {@code Presupuesto} v1 vigente (NOTAS = "Plantilla …").</li>
      *   <li>Árbol recursivo de capítulos + rubros/APUs y filas APU
      *       reconstruidos. Los rubros arrancan con {@code cantidad = 0.000000}
-     *       (pendiente; D-09 1:1) — V007 explícitamente permite
+     *       (pendiente; D-09 1:1) — V001 explícitamente permite
      *       {@code cantidad >= 0}, así que el INSERT nativo no bypasea
      *       ninguna CHECK: la fila entra bajo el dominio válido y el usuario
      *       la edita después a un valor {@code > 0}.</li>
@@ -524,7 +524,7 @@ public class PlantillaProyectoService {
         nuevo.usuarioId = callerUsuarioId;
         nuevo.nombreProyecto = nombreProyecto.trim();
         // Cabecera: si está presente, replica los campos seguros del snapshot;
-        // si falta (V004 mínimo), cae a los defaults editables.
+        // si falta (snapshot antiguo), cae a los defaults editables.
         nuevo.codigo = cab == null ? null : cab.codigo();
         nuevo.descripcion = cab == null ? null : cab.descripcion();
         nuevo.anio = cab != null && cab.anio() != null
@@ -605,7 +605,7 @@ public class PlantillaProyectoService {
      * overlay de los valores del snapshot cuando están presentes. Esto
      * garantiza que la fila resultante satisfaga los CHECK/NOT NULL de la
      * tabla, incluso cuando el snapshot carece del bloque {@code parametros}
-     * (caso backward-compatible del seed V004 mínimo).
+     * (caso backward-compatible de un snapshot antiguo).
      */
     private void aplicarParametros(Long proyectoId, SnapshotProyectoMapper.SnapshotParametros snapParams) {
         ParametrosProyecto p = parametrosProyectoRepository.findById(proyectoId);
@@ -675,7 +675,7 @@ public class PlantillaProyectoService {
     }
 
     private static void recorrer(SnapshotProyectoMapper.SnapshotCapitulo cap, String itemPadre, Contenido contenido) {
-        // El snapshot mínimo de V004 trae capítulos sin descripción (columna NOT NULL).
+        // El snapshot mínimo antiguo trae capítulos sin descripción (columna NOT NULL).
         String descripcion =
                 cap.descripcion() == null || cap.descripcion().isBlank() ? "(sin descripción)" : cap.descripcion();
         contenido.capitulos().add(new AltaEnBloque.CapituloNuevo(cap.item(), itemPadre, descripcion, cap.orden()));

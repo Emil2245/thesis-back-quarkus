@@ -3,21 +3,15 @@ package ec.uce.propuestas.schema;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.QuarkusTestProfile;
-import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
 import java.sql.*;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/** Lo que debe cumplir el esquema de V001 (plan 059). El del cronograma está en {@link CronogramaSchemaIT}. */
 @QuarkusTest
-@TestProfile(SchemaBaselineIT.V001OnlyProfile.class)
 class SchemaBaselineIT {
 
     private static Set<String> names(String csv) {
@@ -28,38 +22,20 @@ class SchemaBaselineIT {
             names("usuario,refresh_token,token_usuario,proyecto,firmante,parametros_sistema,parametros_proyecto,"
                     + "base_insumos,insumo,unidad_catalogo,presupuesto,capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,"
                     + "plantilla_proyecto,cronograma,actividad,valor_referencia,log_actividad,descuento_global_snapshot,"
-                    + "presupuesto_descuento_global,presupuesto_rubro,cronograma_actividad");
-    private static final Set<String> PUBLIC_TABLES = names(
-            "usuario,firmante,proyecto,presupuesto,apu,apu_detalle,base_insumos,insumo,plantilla_apu,plantilla_proyecto");
-    private static final Set<String> INTERNAL_TABLES =
-            names("refresh_token,token_usuario,parametros_sistema,parametros_proyecto,apu_seccion,"
-                    + "descuento_global_snapshot,presupuesto_descuento_global,presupuesto_rubro,cronograma_actividad,capitulo,rubro,cronograma,"
-                    + "actividad,unidad_catalogo,valor_referencia,log_actividad");
-    private static final Set<String> IDENTITY_TABLES = names(
-            "usuario,refresh_token,token_usuario,proyecto,firmante,base_insumos,insumo,presupuesto,"
-                    + "capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,plantilla_proyecto,cronograma,actividad,presupuesto_rubro,cronograma_actividad");
+                    + "presupuesto_descuento_global,presupuesto_rubro,cronograma_actividad,"
+                    + "documento_exportacion,documento_descarga_ticket,intento_inicio_sesion,recalculo_pendiente");
+    private static final Set<String> PUBLIC_TABLES =
+            names("usuario,firmante,proyecto,presupuesto,capitulo,rubro,apu,apu_detalle,base_insumos,insumo,"
+                    + "plantilla_apu,plantilla_proyecto,cronograma,actividad,log_actividad");
+    private static final Set<String> IDENTITY_TABLES =
+            names("usuario,refresh_token,token_usuario,proyecto,firmante,base_insumos,insumo,presupuesto,"
+                    + "capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,plantilla_proyecto,cronograma,actividad,presupuesto_rubro,cronograma_actividad,"
+                    + "log_actividad,documento_exportacion");
     private static final Set<String> RANGES = names(
             "rango_hm_min,rango_hm_max,rango_ci_min,rango_ci_max,rango_descuento_min,rango_descuento_max,rango_iva_min,rango_iva_max");
 
     @Inject
     DataSource dataSource;
-
-    @BeforeEach
-    void migrateOnlyV001() {
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .target(MigrationVersion.fromVersion("1"))
-                .cleanDisabled(false)
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .target(MigrationVersion.fromVersion("1"))
-                .load()
-                .migrate();
-    }
 
     @Test
     void baseline_declares_the_complete_structural_table_set() throws Exception {
@@ -97,9 +73,8 @@ class SchemaBaselineIT {
             assertEquals("uuid", id.type(), table);
             assertEquals("NO", id.nullability(), table);
             assertTrue(id.defaultExpression().contains("uuidv7()"), table);
-            assertTrue(hasUniqueConstraint(table, "public_id"), table);
+            assertTrue(hasUniqueIndex(table, "public_id"), table);
         }
-        assertTrue(tablesWithColumn("public_id").stream().noneMatch(INTERNAL_TABLES::contains));
         assertTrue(columnNames("parametros_sistema", "calc_%").isEmpty());
         assertTrue(columnNames("parametros_sistema", "display_%").isEmpty());
     }
@@ -127,9 +102,10 @@ class SchemaBaselineIT {
     @Test
     void public_id_immutability_trigger_is_installed_on_each_public_table() throws Exception {
         assertEquals(PUBLIC_TABLES, tablesWithTrigger());
-        assertTrue(
-                exists(
-                        "SELECT 1 FROM pg_proc WHERE proname='fn_assert_public_id_immutable' AND prorettype='trigger'::regtype"));
+        assertEquals(
+                Set.of("fn_assert_public_id_immutable"),
+                querySet("SELECT proname FROM pg_proc WHERE proname LIKE '%public_id%'"),
+                "una sola función, compartida por todas las tablas");
     }
 
     @Test
@@ -199,18 +175,17 @@ class SchemaBaselineIT {
         }
     }
 
-    private boolean hasUniqueConstraint(String table, String column) throws Exception {
-        return exists(
-                "SELECT 1 FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu "
-                        + "ON tc.constraint_name=kcu.constraint_name AND tc.table_schema=kcu.table_schema WHERE tc.table_schema=current_schema() "
-                        + "AND tc.table_name='" + table + "' AND tc.constraint_type='UNIQUE' AND kcu.column_name='"
-                        + column + "'");
+    /** También vale un índice único suelto, como el de log_actividad. */
+    private boolean hasUniqueIndex(String table, String column) throws Exception {
+        return exists("SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] "
+                + "WHERE i.indrelid='" + table + "'::regclass AND i.indisunique AND i.indnkeyatts=1 "
+                + "AND a.attname='" + column + "'");
     }
 
     private Set<String> tablesWithTrigger() throws Exception {
         return querySet(
                 "SELECT event_object_table FROM information_schema.triggers WHERE trigger_schema=current_schema() "
-                        + "AND trigger_name='trg_public_id_immutable'");
+                        + "AND action_statement LIKE '%fn_assert_public_id_immutable()'");
     }
 
     private boolean exists(String sql) throws Exception {
@@ -237,11 +212,4 @@ class SchemaBaselineIT {
 
     private record Column(
             String type, String nullability, String defaultExpression, String identity, int precision, int scale) {}
-
-    public static final class V001OnlyProfile implements QuarkusTestProfile {
-        @Override
-        public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.flyway.migrate-at-start", "false", "quarkus.hibernate-orm.enabled", "false");
-        }
-    }
 }

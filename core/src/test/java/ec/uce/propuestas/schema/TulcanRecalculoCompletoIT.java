@@ -16,6 +16,7 @@ import ec.uce.propuestas.presupuesto.dto.PresupuestoVersionCrearRequest;
 import ec.uce.propuestas.presupuesto.service.VersionadoService;
 import ec.uce.propuestas.recalculo.RecalculoPendiente;
 import ec.uce.propuestas.recalculo.RecalculoService;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
@@ -29,13 +30,12 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /**
- * El caso Tulcán sembrado reproduce el proceso publicado COTO-CSB-TU-2025-001 (plan 046): tras las
- * migraciones y el recálculo, cada APU guardado cuesta lo que imprimió la entidad y el presupuesto
- * suma 395 115.32. Una versión nueva, recalculada desde sus filas, da exactamente lo mismo.
+ * El caso Tulcán de {@code semillas/} reproduce el proceso publicado COTO-CSB-TU-2025-001 (plan 046): tal como se
+ * carga y después de recalcularlo, cada APU cuesta lo que imprimió la entidad y el presupuesto suma 395 115.32.
+ * Una versión nueva, recalculada desde sus filas, da exactamente lo mismo.
  */
 @QuarkusTest
 class TulcanRecalculoCompletoIT {
@@ -63,25 +63,16 @@ class TulcanRecalculoCompletoIT {
 
     @Test
     void el_caso_guardado_y_una_version_nueva_coinciden_con_lo_publicado() throws Exception {
-        Flyway.configure()
-                .dataSource(ds)
-                .locations("classpath:db/migration")
-                .cleanDisabled(false)
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(ds)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
+        ProyectosSembrados base = ProyectosSembrados.conTulcan(ds);
+        coincideConLoPublicado(1);
 
+        base.ejecutar("INSERT INTO recalculo_pendiente (proyecto_id) SELECT id FROM proyecto");
         assertEquals(1, recalculoPendiente.procesar());
         assertEquals(0, recalculoPendiente.procesar(), "el recálculo se hace una sola vez");
         coincideConLoPublicado(1);
 
         // Ir a otros indirectos y volver no mueve ningún mes (plan 051).
-        long tulcan = Long.parseLong(
-                leerString("SELECT id::text FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
+        long tulcan = Long.parseLong(leerString("SELECT id::text FROM proyecto WHERE codigo = 'CMT-2023'"));
         String avances = "SELECT string_agg(avance_por_periodo::text, ';' ORDER BY a.id) FROM actividad a "
                 + "JOIN cronograma c ON c.id = a.cronograma_id JOIN presupuesto p ON p.id = c.presupuesto_id "
                 + "WHERE p.proyecto_id = " + tulcan;
@@ -97,14 +88,10 @@ class TulcanRecalculoCompletoIT {
         assertEquals(antes, leerString(avances));
         coincideConLoPublicado(1);
 
-        long ownerId = Long.parseLong(
-                leerString("SELECT usuario_id FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
-        UUID proyecto = UUID.fromString(
-                leerString("SELECT public_id::text FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
-        UUID origen = UUID.fromString(
-                leerString(
-                        "SELECT p.public_id::text FROM presupuesto p "
-                                + "JOIN proyecto y ON y.id = p.proyecto_id WHERE y.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = 1"));
+        long ownerId = Long.parseLong(leerString("SELECT usuario_id FROM proyecto WHERE codigo = 'CMT-2023'"));
+        UUID proyecto = UUID.fromString(leerString("SELECT public_id::text FROM proyecto WHERE codigo = 'CMT-2023'"));
+        UUID origen = UUID.fromString(leerString("SELECT p.public_id::text FROM presupuesto p "
+                + "JOIN proyecto y ON y.id = p.proyecto_id WHERE y.codigo = 'CMT-2023' AND p.version = 1"));
 
         versionado.copiarVersion(
                 proyecto, origen, new PresupuestoVersionCrearRequest(origen, "TC_P32 caracterizacion"), ownerId);
@@ -114,7 +101,7 @@ class TulcanRecalculoCompletoIT {
 
     private void coincideConLoPublicado(int version) throws Exception {
         String v = "(SELECT p.id FROM presupuesto p JOIN proyecto y ON y.id = p.proyecto_id "
-                + "WHERE y.nombre_proyecto = 'Cetro Médico Tulcán' AND p.version = " + version + ")";
+                + "WHERE y.codigo = 'CMT-2023' AND p.version = " + version + ")";
 
         Map<String, String> publicados = new TreeMap<>();
         try (var in = getClass().getResourceAsStream("/motor/fixtures/apus-publicados-coto-csb-tu-2025-001.json")) {
@@ -162,8 +149,7 @@ class TulcanRecalculoCompletoIT {
                         + "WHERE parent_id IS NULL AND presupuesto_id = " + v));
 
         // Los 6 meses del cronograma firmado, con los importes del presupuesto (plan 047).
-        long owner = Long.parseLong(
-                leerString("SELECT usuario_id FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'"));
+        long owner = Long.parseLong(leerString("SELECT usuario_id FROM proyecto WHERE codigo = 'CMT-2023'"));
         var cronograma = vistas.obtenerVistas(
                 UUID.fromString(leerString("SELECT public_id::text FROM cronograma WHERE presupuesto_id = " + v)),
                 owner);

@@ -46,7 +46,6 @@ quarkus:
 
   flyway:
     migrate-at-start: true
-    baseline-on-migrate: true
     locations: db/migration
 
   smallrye-jwt:
@@ -121,7 +120,7 @@ app:
     precision: ${DISPLAY_PRECISION:2}
     precision-porcentaje: ${DISPLAY_PRECISION_PORCENTAJE:4}
   seed:
-    # Claves de las cuentas que siembra V004. Sin clave válida, en %prod la cuenta se desactiva al arrancar.
+    # Claves de las cuentas de scripts/cuentas-de-prueba.sh. Sin la primera, en %prod el administrador no entra con la pública.
     admin-password: ${SEED_ADMIN_PASSWORD:}
     john-password: ${SEED_JOHN_PASSWORD:}
     ana-password: ${SEED_ANA_PASSWORD:}

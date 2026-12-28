@@ -178,7 +178,7 @@ public class CronogramaProyeccionExportService {
 
         // Fail-fast (audit closure §null publicId): un proyecto sin publicId
         // poblado indica una corrupción del dominio (la columna se genera por
-        // defecto V001 §2). Nunca se emite identidad aleatoria para MSPDI.
+        // defecto V001). Nunca se emite identidad aleatoria para MSPDI.
         if (proyecto.publicId == null) {
             throw new IllegalStateException("Proyecto sin publicId poblado; la identidad MSPDI debe ser determinista");
         }

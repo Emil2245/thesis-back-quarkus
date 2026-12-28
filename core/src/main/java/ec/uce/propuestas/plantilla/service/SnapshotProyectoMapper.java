@@ -78,7 +78,7 @@ import java.util.List;
  * nunca arrastra un precio viejo ni un ID origen. La decisión 1:1 de D-09
  * (un APU por rubro) hace innecesario deduplicar APUs entre rubros.
  *
- * <p><b>Tolerancia hacia atrás (seed V004):</b> el writer nunca emite
+ * <p><b>Tolerancia hacia atrás (snapshots antiguos):</b> el writer nunca emite
  * campos extra; el reader IGNORA silenciosamente las claves heredadas (precios,
  * IDs, log/history). Jackson está configurado globalmente para ignorar unknown
  * fields por defecto, pero incluso si la configuración los rechazara, este
@@ -101,7 +101,7 @@ public class SnapshotProyectoMapper {
      * (autoritativo del request), lineage y timestamps. Si falta
      * {@code cabecera}, el servicio usa defaults editables (año actual, 4 MES,
      * "Pendiente de editar") como fallback backward-compatible para los
-     * snapshots V004 mínimos.
+     * snapshots mínimos antiguos.
      */
     public record SnapshotCabecera(
             String codigo,
@@ -585,7 +585,7 @@ public class SnapshotProyectoMapper {
         String seccionTipo = textOrNull(n, "seccionTipo");
         BigDecimal cantidad = decimalOrNull(n, "cantidad");
         BigDecimal rendimiento = decimalOrNull(n, "rendimiento");
-        // Ignoramos silenciosamente los campos heredados del V004 (precios,
+        // Ignoramos silenciosamente los campos heredados de los snapshots antiguos (precios,
         // IDs, log/history) y los auxiliares (orden, descripcion, publicId).
         // El snapshot canónico no transporta precios ni IDs — son irrelevantes
         // al cargar la plantilla (los precios se recalculan desde la base

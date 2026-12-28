@@ -915,7 +915,7 @@ class VistasCronogramaResourceIT {
                 .body("gantt.cronograma.totalGeneral", equalTo("10.000000"))
                 .body("gantt.cronograma.totalGeneralRevisado", equalTo("10.000000"))
                 // El fingerprint canónico del snapshot revisado NO se expone en
-                // CronogramaResponse (V001 §2.13 + D-09 — la canon mantiene el
+                // CronogramaResponse (V001 + D-09 — la canon mantiene el
                 // detalle interno en cronograma.presupuesto_fingerprint_revisado).
                 // Lo verificamos directamente vía DB helper, preservando que la
                 // respuesta pública no filtre el BIGINT interno.
@@ -961,7 +961,7 @@ class VistasCronogramaResourceIT {
                 .body("valorizado", nullValue())
                 .body("curvaS", nullValue());
         // El fingerprint canónico NO se expone en CronogramaResponse
-        // (V001 §2.13 + D-09 — el detalle interno vive en
+        // (V001 + D-09 — el detalle interno vive en
         // cronograma.presupuesto_fingerprint_revisado y no debe filtrarse a
         // la respuesta pública). Lo verificamos directamente vía DB helper
         // para no romper la no-leak del BIGINT interno.

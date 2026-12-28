@@ -11,7 +11,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * Plan 027 — entidad de la actividad 1:1 que cuelga de un cronograma
- * (V001 §2.13 + V009).
+ * (V001).
  *
  * * La identidad externa inmutable {@code publicId} UUIDv7 se mapea con
  *   {@code @Generated(event = EventType.INSERT)} + {@code insertable=false,

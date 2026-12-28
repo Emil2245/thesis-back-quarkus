@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ec.uce.propuestas.documento.exportacion.*;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
@@ -15,7 +16,7 @@ import java.util.*;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 
-/** Isolated full Flyway seed evidence; never connects to the running application database. */
+/** Evidencia con el caso Tulcán de {@code semillas/}, en una base aislada. */
 @QuarkusTest
 @TestProfile(ApuDocumentoEvidenceIT.SeedProfile.class)
 class ApuDocumentoEvidenceIT {
@@ -33,7 +34,6 @@ class ApuDocumentoEvidenceIT {
     @Inject
     jakarta.transaction.TransactionManager tm;
 
-    private static final UUID ID = UUID.fromString("0192f6c4-7c8a-7abc-8000-000000001202");
     private static final Path DIRECTORY = Path.of("build/apu05-evidence");
 
     private static long heap() {
@@ -129,12 +129,15 @@ class ApuDocumentoEvidenceIT {
     @Test
     void fullSeedCapturePureOutputsAndServiceMeasurements() throws Exception {
         Files.createDirectories(DIRECTORY);
+        UUID id = ProyectosSembrados.conTulcan(ds)
+                .version(ProyectosSembrados.TULCAN, 1)
+                .publicId();
         long owner;
         int count;
         try (var connection = ds.getConnection();
                 var query = connection.prepareStatement(
-                        "select pr.usuario_id,(select count(*) from rubro r join capitulo ca on ca.id=r.capitulo_id where ca.presupuesto_id=p.id) from presupuesto p join proyecto pr on pr.id=p.proyecto_id where p.public_id=? and pr.nombre_proyecto='Cetro Médico Tulcán'")) {
-            query.setObject(1, ID);
+                        "select pr.usuario_id,(select count(*) from rubro r join capitulo ca on ca.id=r.capitulo_id where ca.presupuesto_id=p.id) from presupuesto p join proyecto pr on pr.id=p.proyecto_id where p.public_id=? and pr.codigo='CMT-2023'")) {
+            query.setObject(1, id);
             try (var result = query.executeQuery()) {
                 assertTrue(result.next());
                 owner = result.getLong(1);
@@ -154,7 +157,7 @@ class ApuDocumentoEvidenceIT {
             long before = statistics.getPrepareStatementCount();
             long start = System.nanoTime();
             long heapBefore = heap();
-            var snapshot = captura.capturar(ID, owner, "apus", new OpcionesDocumento("pdf", Map.of()));
+            var snapshot = captura.capturar(id, owner, "apus", new OpcionesDocumento("pdf", Map.of()));
             long elapsed = System.nanoTime() - start;
             long queries = statistics.getPrepareStatementCount() - before;
             assertEquals(jakarta.transaction.Status.STATUS_NO_TRANSACTION, tm.getStatus());
@@ -190,7 +193,7 @@ class ApuDocumentoEvidenceIT {
             var rows = new ArrayList<SnapshotDocumento.Rubro>();
             PresupuestoDocumentoEvidenceIT.rubros(snapshot.capitulos(), rows);
             manifest.append("uuid=")
-                    .append(ID)
+                    .append(id)
                     .append(" precision=")
                     .append(snapshot.display())
                     .append(" persistedRubros=")
@@ -305,7 +308,7 @@ class ApuDocumentoEvidenceIT {
                                 "xlsx", Map.of("layout", name.contains("apilado") ? "apilado" : "pestanas"));
                 before = statistics.getPrepareStatementCount();
                 start = System.nanoTime();
-                var captured = captura.capturar(ID, owner, "apus", options);
+                var captured = captura.capturar(id, owner, "apus", options);
                 long captureQueries = statistics.getPrepareStatementCount() - before;
                 manifest.append(name)
                         .append(" captureElapsedNs=")
@@ -315,7 +318,7 @@ class ApuDocumentoEvidenceIT {
                         .append('\n');
                 assertTrue(
                         captured.preflight().exportable(), captured.preflight().toString());
-                // 17: desde V033 el cronograma sembrado está revisado y se compara la huella del presupuesto.
+                // 17: el cronograma de Tulcán está revisado y se compara la huella del presupuesto.
                 assertEquals(17, captureQueries);
                 assertEquals(jakarta.transaction.Status.STATUS_NO_TRANSACTION, tm.getStatus());
                 var contract = DocumentoContratoMapper.proyectar(captured, "apus", options);
@@ -325,10 +328,10 @@ class ApuDocumentoEvidenceIT {
             for (String name : List.of("seed-budget-xlsx", "seed-budget-portrait", "seed-budget-landscape")) {
                 var options = PresupuestoDocumentoFixture.opciones(
                         name.endsWith("xlsx") ? "xlsx" : "pdf", name.contains("landscape"));
-                var captured = captura.capturar(ID, owner, "presupuesto", options);
+                var captured = captura.capturar(id, owner, "presupuesto", options);
                 var contract = DocumentoContratoMapper.proyectar(captured, "presupuesto", options);
                 Files.writeString(DIRECTORY.resolve(name + "-projection.txt"), contract.toString());
-                assertEquals(ID, contract.snapshot().presupuestoId(), name + " budget identity");
+                assertEquals(id, contract.snapshot().presupuestoId(), name + " budget identity");
                 PresupuestoDocumentoEvidenceIT.contractRubros(contract, rows);
             }
             assertEquals(count, rows.size());
@@ -337,10 +340,8 @@ class ApuDocumentoEvidenceIT {
             manifest.append("canonicalTotalDriftCount=")
                     .append(drift.toString().lines().count())
                     .append('\n');
-            // V014 intentionally preserved source APU totals without recalculation. Raw drift is
-            // retained verbatim above; it is NOT an export failure and NOT global financial parity.
             manifest.append(
-                    "Financial history: V014 source-preserved; raw canonical differences are diagnostics, never normalized away. Fresh calculation-produced NUMERIC(14,6) parity remains pending.\n");
+                    "Raw canonical differences are diagnostics, never normalized away. Parity with the published APUs is asserted by TulcanRecalculoCompletoIT.\n");
         } finally {
             for (var pool : ManagementFactory.getMemoryPoolMXBeans())
                 if (pool.getPeakUsage() != null)

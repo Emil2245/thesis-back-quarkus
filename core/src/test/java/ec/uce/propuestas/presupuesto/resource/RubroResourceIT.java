@@ -48,7 +48,7 @@ import org.junit.jupiter.api.Test;
  *   <li>Cantidad inválida (≤ 0, ausente) → 400 validacion (RNF-09).</li>
  *   <li>Editar cantidad (PATCH) propaga el write-through; sólo cambia
  *       {@code cantidad}, deja el resto del rubro intacto.</li>
- *   <li>Eliminar rubro: APU sobrevive (D-09 + V001 §3); los rubros hermanos
+ *   <li>Eliminar rubro: APU sobrevive (D-09 + V001); los rubros hermanos
  *       compactan sus {@code item} a {@code capitulo.item + "." + 1..n};
  *       rubro prefix stale (riesgo Plan 022) se normaliza antes de devolver.</li>
  *   <li>Mirroring APU: el rubro hereda {@code codigo}, {@code descripcion},
@@ -792,7 +792,7 @@ class RubroResourceIT {
     }
 
     /**
-     * DELETE: el rubro se elimina; el APU sobrevive (D-09 + V001 §3); los rubros
+     * DELETE: el rubro se elimina; el APU sobrevive (D-09 + V001); los rubros
      * hermanos del mismo capítulo compactan sus {@code item} a
      * {@code capitulo.item + "." + 1..n}.
      */
@@ -836,7 +836,7 @@ class RubroResourceIT {
 
         // Persistencia: rubros compactados a "1.1" + "1.2" (el antiguo "1.3" pasó a "1.2")
         assertEquals(List.of("1.1", "1.2"), huellaRubros(presupuestoId));
-        // El APU del medio sigue existiendo (D-09 + V001 §3)
+        // El APU del medio sigue existiendo (D-09 + V001)
         assertEquals(1L, apuSigueExistiendo(apu2Id));
     }
 

@@ -6,6 +6,7 @@ import ec.uce.propuestas.documento.exportacion.CapturaDocumentoService;
 import ec.uce.propuestas.documento.exportacion.DocumentoContratoMapper;
 import ec.uce.propuestas.documento.exportacion.SnapshotDocumento;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
@@ -85,12 +86,13 @@ class PresupuestoDocumentoEvidenceIT {
     void capturaSeedYProyectaContratoFueraDeTransaccion() throws Exception {
         var directory = Path.of("build/bud03-evidence");
         Files.createDirectories(directory);
+        ProyectosSembrados.conTulcan(ds);
         UUID id;
         long caller;
         int persistedCount;
         try (var c = ds.getConnection();
                 var p = c.prepareStatement(
-                        "select p.public_id,pr.usuario_id,(select count(*) from rubro r join capitulo ca on ca.id=r.capitulo_id where ca.presupuesto_id=p.id) from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.nombre_proyecto='Cetro Médico Tulcán' and p.version=1")) {
+                        "select p.public_id,pr.usuario_id,(select count(*) from rubro r join capitulo ca on ca.id=r.capitulo_id where ca.presupuesto_id=p.id) from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.codigo='CMT-2023' and p.version=1")) {
             try (var r = p.executeQuery()) {
                 assertTrue(r.next());
                 id = r.getObject(1, UUID.class);
@@ -206,7 +208,7 @@ class PresupuestoDocumentoEvidenceIT {
             }
             assertEquals(298, persistedCount);
             assertEquals(persistedCount, rows.size());
-            // 17: desde V033 el cronograma sembrado está revisado y se compara la huella del presupuesto.
+            // 17: el cronograma de Tulcán está revisado y se compara la huella del presupuesto.
             assertEquals(17, captureQueries);
         } finally {
             for (var pool : ManagementFactory.getMemoryPoolMXBeans()) {

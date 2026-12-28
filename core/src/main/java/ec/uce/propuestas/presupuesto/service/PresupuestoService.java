@@ -31,7 +31,7 @@ import java.util.UUID;
  *       {@code Presupuesto(version=1, es_vigente=true)} en la misma
  *       transacción que {@code ProyectoService.crear}. La invariante
  *       «exactamente una vigente por proyecto» se valida por el índice
- *       único parcial {@code ux_presupuesto_vigente} (V001 §2.8); un
+ *       único parcial {@code ux_presupuesto_vigente} (V001); un
  *       intento de doble-create se traduce en
  *       {@link ProblemaException#conflicto}.</li>
  *   <li>{@link #listarVersiones(UUID, Long)} — versiones del proyecto

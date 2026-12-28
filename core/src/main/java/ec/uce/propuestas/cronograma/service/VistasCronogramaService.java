@@ -152,7 +152,7 @@ public class VistasCronogramaService {
                 .orElseThrow(() -> ProblemaException.noEncontrado("Cronograma no encontrado"));
 
         // Lock pesimista del presupuesto: serializa con PATCH/PUT/revisado y
-        // con cualquier mutación presupuestaria (V009, Plan 026 §4).
+        // con cualquier mutación presupuestaria (Plan 026 §4).
         presupuestoRepository.lockPresupuestoRow(cronograma.presupuestoId);
         cronogramaRepository.getEntityManager().refresh(cronograma);
         Presupuesto presupuesto = presupuestoRepository.findById(cronograma.presupuestoId);

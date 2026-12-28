@@ -20,8 +20,8 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 
 /**
- * Base recién migrada, con proyectos reales, para probar con tamaños de verdad (plan 054). Tulcán lo traen las
- * migraciones, a nombre de john; los de la UPEC se cargan de {@code semillas/} en la cuenta del administrador.
+ * Base recién migrada, con las cuentas de prueba, el catálogo y proyectos reales de {@code semillas/}, para probar
+ * con tamaños de verdad (plan 054). Tulcán es de john y no se puede copiar; los de la UPEC son del administrador.
  */
 public final class ProyectosSembrados {
 
@@ -34,7 +34,7 @@ public final class ProyectosSembrados {
     /** 818 APU y 130 capítulos. */
     public static final String RECEP = "RE-CEP-UPEC-2025-014";
 
-    public static final String ADMIN = "admin@uce.edu.ec";
+    public static final String ADMIN = CuentasDePrueba.ADMIN;
 
     /** Contenido de una versión, con cada fila identificada por su clave y sin ids ni fechas de escritura. */
     private static final String CONTENIDO = """
@@ -93,20 +93,45 @@ public final class ProyectosSembrados {
     }
 
     public static ProyectosSembrados migrar(DataSource ds) {
-        var flyway = Flyway.configure().dataSource(ds).locations("classpath:db/migration");
-        flyway.cleanDisabled(false).load().clean();
-        flyway.load().migrate();
-        ProyectosSembrados base = new ProyectosSembrados(ds);
+        ProyectosSembrados base = conTulcan(ds);
         base.cargarEjemplo(LICO, ADMIN);
         base.cargarEjemplo(RECEP, ADMIN);
         return base;
     }
 
+    /** Solo las cuentas, el catálogo y el Tulcán de john. */
+    public static ProyectosSembrados conTulcan(DataSource ds) {
+        ProyectosSembrados base = vacia(ds);
+        CuentasDePrueba.crear(ds);
+        base.cargarCatalogo();
+        // Otros identificadores: así cabe también el Tulcán de la semilla, en la cuenta del administrador.
+        base.ejecutar("SET ejemplos.cuenta = '" + ADMIN + "'; "
+                + base.semilla(TULCAN.toLowerCase()).replace("7abc-8001-", "7abc-9001-"));
+        base.ejecutar("UPDATE proyecto SET disponible_para_copiar = false, "
+                + "usuario_id = (SELECT id FROM usuario WHERE email = '" + CuentasDePrueba.JOHN + "')");
+        return base;
+    }
+
+    /** Lo que dejan las migraciones y nada más. */
+    public static ProyectosSembrados vacia(DataSource ds) {
+        var flyway = Flyway.configure().dataSource(ds).locations("classpath:db/migration");
+        flyway.cleanDisabled(false).load().clean();
+        flyway.load().migrate();
+        return new ProyectosSembrados(ds);
+    }
+
+    public void cargarCatalogo() {
+        ejecutar(semilla("catalogo-apu"));
+    }
+
     /** Lo mismo que {@code scripts/cargar-ejemplos.sh}, con un solo archivo de {@code semillas/}. */
     public void cargarEjemplo(String codigo, String correo) {
-        try (var archivos = Files.newDirectoryStream(Path.of("semillas"), "*-" + codigo.toLowerCase() + ".sql")) {
-            String semilla = Files.readString(archivos.iterator().next());
-            ejecutar("SET ejemplos.cuenta = '" + correo + "'; " + semilla);
+        ejecutar("SET ejemplos.cuenta = '" + correo + "'; " + semilla(codigo.toLowerCase()));
+    }
+
+    private String semilla(String nombre) {
+        try (var archivos = Files.newDirectoryStream(Path.of("semillas"), "*-" + nombre + ".sql")) {
+            return Files.readString(archivos.iterator().next());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

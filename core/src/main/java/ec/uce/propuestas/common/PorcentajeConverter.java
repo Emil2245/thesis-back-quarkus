@@ -5,7 +5,7 @@ import jakarta.persistence.Converter;
 import java.math.BigDecimal;
 
 /**
- * Porcentajes guardados en {@code NUMERIC(7,6)} (V032): al leerlos quedan con los decimales que
+ * Porcentajes guardados en {@code NUMERIC(7,6)} (V001): al leerlos quedan con los decimales que
  * tienen, 4 como mínimo. Así 0.1800 sigue saliendo como 0.1800 en la API y en los documentos, y
  * 0.127998 sale completo.
  */

@@ -43,7 +43,7 @@ import java.util.List;
  * histórico" del APU origen: cargar una plantilla nunca arrastra un precio
  * viejo, evita drift y garantiza paridad con APUs creados desde cero.
  *
- * <p><b>Tolerancia hacia atrás (seed V004):</b> el writer nunca emite
+ * <p><b>Tolerancia hacia atrás (snapshots antiguos):</b> el writer nunca emite
  * campos extra; el reader IGNORA silenciosamente las claves heredadas
  * {@code precioOverride}, {@code tarifaJornal}, {@code precioUnitarioTarifa},
  * {@code costo} y demás (orden, descripcion, publicId, etc.). Jackson está
@@ -234,7 +234,7 @@ public class SnapshotApuMapper {
         boolean hm = l.path("esHerramientaMenor").asBoolean(false);
         BigDecimal cantidad = decimalOrNull(l, "cantidad");
         BigDecimal rendimiento = decimalOrNull(l, "rendimiento");
-        // Ignoramos silenciosamente los campos de precio heredados del seed V004
+        // Ignoramos silenciosamente los campos de precio heredados de los snapshots antiguos
         // (precioOverride, tarifaJornal, precioUnitarioTarifa, costo) y los
         // campos auxiliares (orden, descripcion, seccionTipo, tipoInsumo, publicId).
         // El snapshot canónico no transporta precios — son irrelevantes al cargar

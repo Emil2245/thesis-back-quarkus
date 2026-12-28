@@ -26,8 +26,8 @@ import org.junit.jupiter.api.Test;
  * tituloEt1 y tituloEt2 — excluyendo IDs, owner, estado, logo, nombre del
  * proyecto (autoritativo del request al aplicar), lineage y timestamps.
  *
- * <p><b>Tolerancia hacia atrás (seed V004):</b> el reader IGNORA
- * silenciosamente los campos heredados del seed V004 (keys como
+ * <p><b>Tolerancia hacia atrás (snapshots antiguos):</b> el reader IGNORA
+ * silenciosamente los campos heredados de los snapshots antiguos (keys como
  * {@code apus[].codigo} dentro de capítulos, o campos de precio). El reader
  * también tolera la forma mínima {@code {"capitulos":[{"item":"1"}]}}.
  */
@@ -212,16 +212,16 @@ class SnapshotProyectoMapperTest {
 
     @Test
     void reader_tolera_seed_v004_minimo_sin_lanzar() {
-        // El seed V004 inserta:
+        // Los datos antiguos traían:
         //   {"capitulos":[{"item":"1","apus":[{"codigo":"REP-TR-001"}]}]}
-        // Forma heredada (pre-V006) — el reader debe tolerarla y no lanzar.
-        String legacyV004 = "{\"capitulos\":[{\"item\":\"1\",\"apus\":[{\"codigo\":\"REP-TR-001\"}]}]}";
-        SnapshotProyectoMapper.Snapshot snap = mapper.leer(legacyV004);
+        // Forma heredada — el reader debe tolerarla y no lanzar.
+        String heredado = "{\"capitulos\":[{\"item\":\"1\",\"apus\":[{\"codigo\":\"REP-TR-001\"}]}]}";
+        SnapshotProyectoMapper.Snapshot snap = mapper.leer(heredado);
 
         assertNotNull(snap);
-        assertNull(snap.cabecera(), "V004 mínimo no trae cabecera");
-        assertNull(snap.parametros(), "V004 mínimo no trae parametros");
-        assertNull(snap.titulos(), "V004 mínimo no trae titulos");
+        assertNull(snap.cabecera(), "Snapshot antiguo mínimo no trae cabecera");
+        assertNull(snap.parametros(), "Snapshot antiguo mínimo no trae parametros");
+        assertNull(snap.titulos(), "Snapshot antiguo mínimo no trae titulos");
         assertNotNull(snap.capitulos());
         assertEquals(1, snap.capitulos().size());
         SnapshotProyectoMapper.SnapshotCapitulo cap = snap.capitulos().get(0);
@@ -232,7 +232,7 @@ class SnapshotProyectoMapperTest {
 
     @Test
     void reader_tolera_campos_extra_conocidos_y_desconocidos() {
-        // El reader IGNORA silenciosamente campos extra del V004 (precios,
+        // El reader IGNORA silenciosamente campos extra de los snapshots antiguos (precios,
         // IDs, log) y de cualquier consumidor externo.
         String json = "{\"cabecera\":{\"codigo\":\"P-X\",\"anio\":2026,\"plazoEjecucion\":4,"
                 + "\"plazoUnidad\":\"MES\",\"direccionInstitucional\":\"UCE\",\"_legacy\":42},"
@@ -262,7 +262,7 @@ class SnapshotProyectoMapperTest {
         assertNotNull(mapper.leer(""));
         assertEquals(0, mapper.leer("{}").capitulos().size());
         assertEquals(0, mapper.leer("{\"capitulos\":[]}").capitulos().size());
-        // La cabecera null es backward-compatible con V004.
+        // La cabecera null es backward-compatible con los snapshots antiguos.
         assertNull(mapper.leer("{\"capitulos\":[]}").cabecera());
     }
 

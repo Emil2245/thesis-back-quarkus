@@ -420,7 +420,7 @@ class PlantillaApuServiceTest {
     }
 
     // =========================================================================
-    // E. V004 unknown price fields tolerados e ignorados
+    // E. campos heredados: unknown price fields tolerados e ignorados
     // =========================================================================
 
     @Test
@@ -429,7 +429,7 @@ class PlantillaApuServiceTest {
         Usuario alice = persistUsuario("alice@ex.com");
         PlantillaApu deAlice = persistPlantillaPersonalConSnapshot(
                 alice.id,
-                "Estilo V004",
+                "Estilo antiguo",
                 "{\"secciones\":["
                         + "{\"tipo\":\"EQUIPO\",\"lineas\":[{\"esHerramientaMenor\":true,"
                         + "\"tarifaJornal\":\"99.99\",\"costo\":\"999\"}]},"
@@ -445,7 +445,7 @@ class PlantillaApuServiceTest {
         assertNotNull(det.snapshotSecciones());
 
         // Las líneas no-HM deben estar bien parseadas, con los campos canónicos
-        // preservados y los precios heredados del V004 IGNORADOS (snapshot
+        // preservados y los precios heredados de los snapshots antiguos IGNORADOS (snapshot
         // price-free — Plan 04 §1). El record SnapshotLinea ya no expone el
         // campo de precio; si el reader lo expusiera, este test fallaría en
         // compilación.

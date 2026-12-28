@@ -526,7 +526,7 @@ class PlantillaProyectoServiceTest {
     @Transactional
     void TC_PP_32_aplicar_v004_minimo_no_viola_parametros_y_usa_defaults_editables() throws Exception {
         Usuario alice = persistUsuario("alice-v004@ex.com");
-        // Sembramos directamente la fila V004 mínimo (sin cabecera, sin
+        // Sembramos directamente la fila con el snapshot mínimo antiguo (sin cabecera, sin
         // parametros, sólo capitulos vacíos) y aplicamos.
         UUID plantillaPublicId;
         try (Connection con = ds.getConnection();
@@ -534,7 +534,7 @@ class PlantillaProyectoServiceTest {
                         con.prepareStatement("INSERT INTO plantilla_proyecto (usuario_id, nombre, snapshot_estructura) "
                                 + "VALUES (?, ?, ?::jsonb) RETURNING public_id")) {
             ps.setLong(1, alice.id);
-            ps.setString(2, "V004 mínimo");
+            ps.setString(2, "Snapshot antiguo mínimo");
             ps.setString(3, "{\"capitulos\":[]}");
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -543,7 +543,7 @@ class PlantillaProyectoServiceTest {
         }
 
         ProyectoDesdePlantillaResponse out =
-                plantillaProyectoService.aplicar(plantillaPublicId, "Nuevo desde V004", alice.id);
+                plantillaProyectoService.aplicar(plantillaPublicId, "Nuevo desde snapshot antiguo", alice.id);
 
         Proyecto nuevo = proyectoRepository
                 .findByPublicIdAndOwnerScope(out.proyecto().id(), alice.id)
@@ -580,7 +580,7 @@ class PlantillaProyectoServiceTest {
                 assertEquals("AUTOGENERADO", rs.getString("modo_codigo_rubro"));
             }
         }
-        assertFalse(out.tieneAdvertencias(), "V004 mínimo sin faltantes");
+        assertFalse(out.tieneAdvertencias(), "Snapshot antiguo mínimo sin faltantes");
     }
 
     @Test
@@ -632,14 +632,14 @@ class PlantillaProyectoServiceTest {
     @Transactional
     void TC_PP_34_aplicar_plantilla_sembrada_v004_con_capitulo_sin_descripcion() throws Exception {
         Usuario alice = persistUsuario("alice-v004-cap@ex.com");
-        // Forma exacta de la plantilla sembrada 0401 en V004: capítulo sin descripción.
+        // Forma exacta de la plantilla sembrada antes del plan 059: capítulo sin descripción.
         UUID plantillaPublicId;
         try (Connection con = ds.getConnection();
                 PreparedStatement ps =
                         con.prepareStatement("INSERT INTO plantilla_proyecto (usuario_id, nombre, snapshot_estructura) "
                                 + "VALUES (?, ?, ?::jsonb) RETURNING public_id")) {
             ps.setLong(1, alice.id);
-            ps.setString(2, "V004 con capítulo");
+            ps.setString(2, "Snapshot antiguo con capítulo");
             ps.setString(3, "{\"capitulos\":[{\"item\":\"1\",\"apus\":[{\"codigo\":\"REP-TR-001\"}]}]}");
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -647,8 +647,8 @@ class PlantillaProyectoServiceTest {
             }
         }
 
-        ProyectoDesdePlantillaResponse out =
-                plantillaProyectoService.aplicar(plantillaPublicId, "Nuevo desde V004 con capítulo", alice.id);
+        ProyectoDesdePlantillaResponse out = plantillaProyectoService.aplicar(
+                plantillaPublicId, "Nuevo desde snapshot antiguo con capítulo", alice.id);
 
         Proyecto nuevo = proyectoRepository
                 .findByPublicIdAndOwnerScope(out.proyecto().id(), alice.id)

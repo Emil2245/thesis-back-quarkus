@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * impide que se introduzca un campo de precio en {@link
  * ec.uce.propuestas.plantilla.service.SnapshotApuMapper.SnapshotFila} o en
  * {@link ec.uce.propuestas.plantilla.service.SnapshotApuMapper.SnapshotLinea}.
- * El reader ignora silenciosamente los campos heredados del seed V004
+ * El reader ignora silenciosamente los campos heredados de los snapshots antiguos
  * ({@code precioOverride}, {@code tarifaJornal}, {@code precioUnitarioTarifa},
  * {@code costo} y demás).
  */
@@ -70,7 +70,7 @@ class SnapshotApuMapperTest {
     @Test
     void reader_tolera_campos_extra_v004_y_ignora_precios() {
         // El reader IGNORA silenciosamente precioOverride, tarifaJornal,
-        // precioUnitarioTarifa, costo y demás campos heredados del workbook V004.
+        // precioUnitarioTarifa, costo y demás campos heredados del libro antiguo.
         String json = "{\"secciones\":["
                 + "{\"tipo\":\"EQUIPO\",\"lineas\":[{\"esHerramientaMenor\":true,"
                 + "\"tarifaJornal\":\"99.99\",\"costo\":\"999\"}]},"

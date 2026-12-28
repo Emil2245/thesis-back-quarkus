@@ -208,7 +208,7 @@ public class UsuarioAdminService {
     // =========================================================================
 
     /**
-     * Elimina un usuario. Si tiene proyectos propios (FK RESTRICT V001 §3),
+     * Elimina un usuario. Si tiene proyectos propios (FK RESTRICT V001),
      * captura la excepción de Hibernate/Postgres y la mapea a
      * {@link ProblemaException} 409 con código
      * {@code usuario-con-proyectos-impedido} (decisión 20 del acta 032).

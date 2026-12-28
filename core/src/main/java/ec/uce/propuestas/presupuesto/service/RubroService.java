@@ -49,7 +49,7 @@ import java.util.UUID;
  *       unidad y apuId permanecen; el write-through propaga el nuevo
  *       {@code precio_total} (cantidad × PU_2dp) al árbol.</li>
  *   <li>{@link #eliminar(UUID, UUID, UUID, Long)} — DELETE eliminar un rubro.
- *       El APU sobrevive (D-09 + V001 §3: la FK {@code rubro.apu_id →
+ *       El APU sobrevive (D-09 + V001: la FK {@code rubro.apu_id →
  *       apu.id} es {@code ON DELETE RESTRICT}, y al eliminarse el rubro
  *       el catálogo de APUs queda intacto y reutilizable). Tras el
  *       DELETE se compactan los rubros hermanos del capítulo
@@ -210,7 +210,7 @@ public class RubroService {
 
     /**
      * Plan 023 — elimina un rubro y devuelve el árbol recalculado. El APU
-     * sobrevive (D-09 + V001 §3); los rubros hermanos del capítulo se
+     * sobrevive (D-09 + V001); los rubros hermanos del capítulo se
      * compactan ({@link NumeracionRubros}) antes de recalcular.
      */
     @Transactional

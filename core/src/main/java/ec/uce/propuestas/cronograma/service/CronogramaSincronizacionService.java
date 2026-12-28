@@ -39,7 +39,7 @@ import java.util.Map;
  * <p>Reglas operativas:
  * <ul>
  *   <li>No-op si el presupuesto no tiene cronograma (P-32 + I-08).</li>
- *   <li>Eliminación de actividades huérfanas: V001 §2.13 fija
+ *   <li>Eliminación de actividades huérfanas: V001 fija
  *       {@code actividad.rubro_id} con {@code ON DELETE CASCADE}, por lo que
  *       borrar un rubro ya borra su actividad. Esta clase NO invoca
  *       {@code actividadRepository.delete} explícitamente; <em>confía en la

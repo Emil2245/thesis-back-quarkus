@@ -118,7 +118,7 @@ class PlantillasEntreProyectosRealesIT {
 
     /** 503AV3 no tiene fila de herramienta menor: vale 7.92 y la plantilla lo dejaba en 8.07. */
     private void elApuDeTulcanSinHerramientaMenorCuestaLoMismo() throws Exception {
-        String tulcan = uno("SELECT codigo FROM proyecto WHERE nombre_proyecto = 'Cetro Médico Tulcán'");
+        String tulcan = ProyectosSembrados.TULCAN;
         ApuResponse copia = copiarApu(tulcan, "503AV3", tulcan).apu();
         assertEquals(0, new BigDecimal("7.92").compareTo(copia.costoDirecto()), "" + copia.costoDirecto());
     }
@@ -127,7 +127,7 @@ class PlantillasEntreProyectosRealesIT {
     private void losInsumosComunesSeSiguenEncontrando() throws Exception {
         ejecutar("INSERT INTO proyecto (usuario_id, nombre_proyecto, anio, direccion_institucional) "
                 + "SELECT usuario_id, 'Obra vacía', 2026, 'UCE' FROM proyecto "
-                + "WHERE nombre_proyecto = 'Cetro Médico Tulcán'");
+                + "WHERE codigo = '" + ProyectosSembrados.TULCAN + "'");
         long vacio = Long.parseLong(uno("SELECT id FROM proyecto WHERE nombre_proyecto = 'Obra vacía'"));
         record DeTulcan(ReferenciaInsumo referencia, SeccionTipo tipo) {}
         List<DeTulcan> deTulcan = new ArrayList<>();
@@ -135,7 +135,7 @@ class PlantillasEntreProyectosRealesIT {
                 Statement st = c.createStatement();
                 ResultSet rs = st.executeQuery("SELECT i.codigo, i.descripcion, i.unidad, i.tipo FROM insumo i "
                         + "JOIN base_insumos b ON b.id = i.base_id JOIN proyecto y ON y.id = b.proyecto_id "
-                        + "WHERE y.nombre_proyecto = 'Cetro Médico Tulcán'")) {
+                        + "WHERE y.codigo = '" + ProyectosSembrados.TULCAN + "'")) {
             while (rs.next()) {
                 deTulcan.add(new DeTulcan(
                         new ReferenciaInsumo(rs.getString(1), rs.getString(2), rs.getString(3)),

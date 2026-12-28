@@ -35,7 +35,7 @@ import java.util.stream.Stream;
  * Plan 04 (P-26) — Servicio de plantillas APU. Cubre el ciclo:
  * listar/guardar/renombrar/eliminar/cargar. El snapshot JSONB se persiste
  * sin precios (writer price-free, DM §12) y se lee de forma tolerante
- * (campos extra del seed V004 se ignoran — Plan 04 §1, §N04 §B.4). La
+ * (campos extra de los snapshots antiguos se ignoran — Plan 04 §1, §N04 §B.4). La
  * autorización se aplica a nivel de servicio siguiendo el seam de
  * {@link PlantillaApuRepository#findByPublicIdAndOwnerScope}.
  *
@@ -119,7 +119,7 @@ public class PlantillaApuService {
     }
 
     // =========================================================================
-    // Detalle (lee snapshot y tolera campos extra del seed V004)
+    // Detalle (lee snapshot y tolera campos extra de los snapshots antiguos)
     // =========================================================================
 
     /**

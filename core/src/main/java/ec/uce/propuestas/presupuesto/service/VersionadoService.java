@@ -47,7 +47,7 @@ import java.util.UUID;
  *       bandera {@code es_vigente}: marca el presupuesto del path como
  *       vigente y desmarca cualquier otra vigente del mismo proyecto (la
  *       invariante «exactamente una vigente» la protege el índice único
- *       parcial {@code ux_presupuesto_vigente} de V001 §2.8; este servicio
+ *       parcial {@code ux_presupuesto_vigente} de V001; este servicio
  *       no introduce restricción nueva).</li>
  *   <li>{@link #eliminar(UUID, Long)} — borra físicamente el presupuesto si
  *       no es vigente (cascadea capítulos, rubros, APUs, secciones,
@@ -189,7 +189,7 @@ public class VersionadoService {
      * Resuelve owner; bloquea atómicamente la fila; cualquier otra vigente
      * del mismo proyecto pasa a {@code es_vigente = false} antes de activar la
      * nueva. La invariante «una vigente por proyecto» la protege el índice
-     * parcial único de V001 §2.8.
+     * parcial único de V001.
      */
     @Transactional
     public PresupuestoVersionResponse marcarVigente(UUID presupuestoPublicId, Long callerUsuarioId) {

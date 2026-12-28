@@ -36,7 +36,7 @@ class ProyectosUpecSeedIT {
     private static final String GRANDE = ProyectosSembrados.RECEP;
     private static final String TULCAN = ProyectosSembrados.TULCAN;
 
-    /** Tulcán también está, sin marcar, en la cuenta de john: lo traen las migraciones. */
+    /** Tulcán también está, sin marcar, en la cuenta de john. */
     private static final String EJEMPLO = "y.disponible_para_copiar";
 
     @Inject
@@ -165,6 +165,13 @@ class ProyectosUpecSeedIT {
                             + "(SELECT id FROM cronograma WHERE presupuesto_id = p.id) "
                             + "WHERE p.public_id = '" + f[1] + "'"),
                     f[3] + ": todos los rubros enlazados y pesos al 100 %");
+            // Los avances van como texto decimal: como número, JavaScript perdería cifras (plan 047).
+            assertEquals(
+                    "0",
+                    uno("SELECT count(*) FROM actividad a, jsonb_each(a.avance_por_periodo) e WHERE a.cronograma_id = "
+                            + "(SELECT id FROM cronograma WHERE public_id = '" + f[0] + "') "
+                            + "AND jsonb_typeof(e.value) <> 'string'"),
+                    f[3]);
             long owner = Long.parseLong(f[2]);
             var cronograma =
                     vistas.obtenerVistas(UUID.fromString(f[0]), owner).gantt().cronograma();
