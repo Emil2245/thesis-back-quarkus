@@ -101,8 +101,8 @@ herramienta menor, se añade como antes.
   mano no, porque el usuario acaba de elegirlo.
 - Si el proyecto tiene varios insumos iguales con otros códigos y no hay otro donde buscar, la fila queda
   pendiente y el aviso no menciona esos insumos.
-- Copiar una base entera (`CopiaBaseService`) sigue omitiendo los códigos existentes y los informa en
-  `omitidos`.
+- Copiar una base entera (`CopiaBaseService`) omitía los códigos existentes. Desde el
+  [061](061-copiar-con-precios-vigentes-y-duplicar.md) solo omite el mismo insumo.
 
 **Pruebas.** `InsumoDePlantillaIT`, `InsumoPrecioDistintoIT`, `IdentidadInsumoTest` y
 `PlantillasEntreProyectosRealesIT`, que usa los proyectos reales precargados: el martillo de LICO en RE-CEP,
