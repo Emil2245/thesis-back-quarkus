@@ -31,6 +31,7 @@ public final class InsumosDelProyecto {
     private final Map<String, List<Insumo>> deOtrasBases;
     private final Centrales centrales;
     private Map<IdentidadInsumo, List<Insumo>> porIdentidad;
+    private Map<String, List<Insumo>> porCentral;
 
     /**
      * @param bases  ids de las bases CENTRAL activas
@@ -119,17 +120,18 @@ public final class InsumosDelProyecto {
      * central se corrigiera después; no, si uno de los dos cambió de tipo o de unidad (plan 060).
      */
     Optional<Insumo> copiadoDelCentral(String codigo, IdentidadInsumo buscado) {
-        if (centrales.porId().isEmpty()) return Optional.empty();
-        String raiz = CodigoDerivado.raiz(codigo);
-        return deAntes.stream()
-                .filter(i -> i.insumoCentralId != null && buscado.mismoTipoYUnidad(i))
-                .filter(i -> {
-                    Insumo central = centrales.porId().get(i.insumoCentralId);
-                    return central != null
-                            && CodigoDerivado.raiz(central.codigo).equals(raiz)
-                            && buscado.esDe(central);
-                })
+        if (porCentral == null) {
+            porCentral = deAntes.stream()
+                    .filter(i -> centrales.porId().containsKey(i.insumoCentralId))
+                    .collect(Collectors.groupingBy(i -> CodigoDerivado.raiz(centralDe(i).codigo)));
+        }
+        return porCentral.getOrDefault(CodigoDerivado.raiz(codigo), List.of()).stream()
+                .filter(i -> buscado.esDe(centralDe(i)) && buscado.mismoTipoYUnidad(i))
                 .min(Comparator.comparing(i -> !i.codigo.equals(codigo)));
+    }
+
+    private Insumo centralDe(Insumo insumo) {
+        return centrales.porId().get(insumo.insumoCentralId);
     }
 
     Optional<Insumo> conCodigo(String codigo) {
