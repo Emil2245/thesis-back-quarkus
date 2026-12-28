@@ -1,6 +1,7 @@
 -- Las tres cuentas de prueba (plan 059). Lo ejecuta scripts/cuentas-de-prueba.sh; una cuenta que ya existe no
--- se toca. Las claves públicas y su uso están en docs/04-SEED-ESCENARIOS.md §1; CuentasSembradas.java conoce
--- estos hashes y, en producción, no deja entrar a un administrador que conserve el suyo.
+-- se toca. Si al final admin@uce.edu.ec no es un SUPER_ADMIN activo y verificado, falla y no crea nada. Las claves
+-- públicas están en docs/04-SEED-ESCENARIOS.md §1 y en CuentasSembradas.java: en producción, un administrador que
+-- conserve una no entra.
 -- La clave propia del administrador, si la hay, llega en el parámetro de sesión cuentas.clave_admin.
 
 DO $cuentas$
@@ -39,4 +40,10 @@ LOOP
     RAISE NOTICE '%: ya existía; no se toca', _cuenta.email;
   END IF;
 END LOOP;
+
+IF NOT EXISTS (SELECT 1 FROM usuario WHERE lower(email) = 'admin@uce.edu.ec' AND rol = 'SUPER_ADMIN'
+    AND activo AND email_verificado) THEN
+  RAISE EXCEPTION 'No se creó ninguna cuenta: admin@uce.edu.ec ya existía o cambió de correo, y no hay con ese correo '
+    'un SUPER_ADMIN activo y verificado. Corrija esa cuenta o bórrela, y repita.';
+END IF;
 END $cuentas$;

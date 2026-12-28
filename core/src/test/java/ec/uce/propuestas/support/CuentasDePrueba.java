@@ -27,8 +27,11 @@ public final class CuentasDePrueba {
         try (Connection c = ds.getConnection();
                 Statement st = c.createStatement()) {
             st.execute("SET cuentas.clave_admin = '" + claveAdmin.replace("'", "''") + "'");
-            st.execute(Files.readString(Path.of("scripts/cuentas-de-prueba.sql")));
-            st.execute("RESET cuentas.clave_admin");
+            try {
+                st.execute(Files.readString(Path.of("scripts/cuentas-de-prueba.sql")));
+            } finally {
+                st.execute("RESET cuentas.clave_admin");
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (SQLException e) {

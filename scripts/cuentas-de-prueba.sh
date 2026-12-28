@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Crea las tres cuentas de prueba: admin@uce.edu.ec (SUPER_ADMIN), john@uce.edu.ec y ana@gmail.com (plan 059).
-# Se ejecuta con las migraciones aplicadas. Repetirlo no cambia una cuenta que ya existe.
+# Se ejecuta con las migraciones aplicadas. Repetirlo no cambia una cuenta que ya existe. Si admin@uce.edu.ec ya
+# existe y no es un SUPER_ADMIN activo y verificado, no crea nada y sale con 3.
 #
 #   scripts/cuentas-de-prueba.sh <psql con su conexión…>
 #
@@ -11,10 +12,12 @@
 # Con docker y kubectl hace falta -i. Las claves de prueba son públicas (docs/04-SEED-ESCENARIOS.md §1). Para
 # dar otra al administrador, póngala en la variable SEED_ADMIN_PASSWORD, la misma que lee Core: viaja por la
 # entrada estándar, nunca como argumento. En el perfil prod, Core no deja entrar al administrador con la pública.
+# Con la variable, el usuario de psql necesita permiso CREATE en la base (instala y quita pgcrypto), y un servidor
+# con log_statement=all escribiría la clave en su registro.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  sed -n '2,13p' "$0" >&2
+  sed -n '2,16p' "$0" >&2
   exit 2
 fi
 
