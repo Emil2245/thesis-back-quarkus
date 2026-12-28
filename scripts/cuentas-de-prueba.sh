@@ -15,6 +15,7 @@
 # Con la variable, el usuario de psql necesita permiso CREATE en la base (instala y quita pgcrypto), y un servidor
 # con log_statement=all escribiría la clave en su registro.
 set -euo pipefail
+source "$(dirname "$0")/enviar-sql.sh"
 
 if [[ $# -lt 1 ]]; then
   sed -n '2,16p' "$0" >&2
@@ -40,4 +41,4 @@ fi
   [[ -z $clave ]] || printf "SET LOCAL cuentas.clave_admin = '%s';\n" "${clave//\'/\'\'}"
   cat "$(dirname "$0")/cuentas-de-prueba.sql"
   echo "COMMIT;"
-} | "$@" -qX -v ON_ERROR_STOP=1
+} | enviar_sql "Cuentas de prueba creadas." "$@"

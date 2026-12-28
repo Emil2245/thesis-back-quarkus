@@ -14,6 +14,7 @@
 #
 # Al final dice cuántos ejemplos se pueden copiar. Si uno no se vería, explica por qué y sale con 3.
 set -euo pipefail
+source "$(dirname "$0")/enviar-sql.sh"
 
 if [[ $# -lt 2 ]]; then
   sed -n '2,16p' "$0" >&2
@@ -34,5 +35,4 @@ semillas=("$(dirname "$0")"/../semillas/ejemplos/*.sql)
   echo "SET client_encoding = 'UTF8'; BEGIN; SET LOCAL client_min_messages = notice; SET LOCAL ejemplos.cuenta = '$correo';"
   cat "${semillas[@]}"
   echo "COMMIT;"
-  echo '\echo Carga terminada.'
-} | "$@" -qX -v ON_ERROR_STOP=1
+} | enviar_sql "Carga terminada." "$@"

@@ -12,6 +12,7 @@
 # Con docker y kubectl hace falta -i: los datos viajan por la entrada estándar. La clave, si se pide, va en
 # PGPASSWORD o ~/.pgpass, nunca como argumento. Todo ocurre en una transacción: si algo falla no queda nada.
 set -euo pipefail
+source "$(dirname "$0")/enviar-sql.sh"
 
 if [[ $# -lt 1 ]]; then
   sed -n '2,13p' "$0" >&2
@@ -27,5 +28,4 @@ catalogo=("$(dirname "$0")"/../semillas/catalogo/*.sql)
   echo "SET client_encoding = 'UTF8'; BEGIN; SET LOCAL client_min_messages = notice;"
   cat "${catalogo[@]}"
   echo "COMMIT;"
-  echo '\echo Catálogo cargado.'
-} | "$@" -qX -v ON_ERROR_STOP=1
+} | enviar_sql "Catálogo cargado." "$@"
