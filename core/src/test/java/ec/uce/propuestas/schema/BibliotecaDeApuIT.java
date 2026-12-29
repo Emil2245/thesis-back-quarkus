@@ -432,6 +432,27 @@ class BibliotecaDeApuIT {
                         .nombre());
     }
 
+    /** Un guion entre espacios separa; pegado a la palabra, la excluye. */
+    @Test
+    void al_pegar_el_nombre_de_una_plantilla_sale_esa_plantilla() {
+        List<String> nombres = base.leer("SELECT DISTINCT nombre FROM plantilla_apu WHERE tipo = 'SISTEMA'");
+        assertTrue(nombres.stream().filter(n -> n.contains(" - ")).count() >= 20);
+        assertEquals(
+                List.of(),
+                nombres.stream()
+                        .filter(n -> buscar(n).items().stream()
+                                .noneMatch(p -> p.nombre().equals(n)))
+                        .toList());
+
+        assertEquals(buscar("hormigón losa").total(), buscar("hormigón - losa").total());
+        assertEquals(35, buscar("hormigón -losa").total());
+        assertEquals(35, buscar("hormigón - -losa -").total());
+        assertEquals(17, buscar("eléctri -").total());
+        // Un nombre con un guion pegado se encuentra entero; en cualquier otra búsqueda, ese guion excluye.
+        assertTrue(nombres.stream().anyMatch(n -> n.startsWith("Sum. inst. bomba 1 -motor ")));
+        assertEquals(0, buscar("bomba 1 -motor hidroneumático").total());
+    }
+
     /** Con la búsqueda entera, las dos primeras tardaban más de 20 s. */
     @Test
     void una_busqueda_enorme_no_ocupa_la_base() {

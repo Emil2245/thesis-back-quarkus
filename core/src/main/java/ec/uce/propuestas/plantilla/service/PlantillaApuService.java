@@ -111,6 +111,12 @@ public class PlantillaApuService {
     /** Hasta 255 caracteres sin partir una palabra. Si la primera ya es más larga, se parte. */
     private static final Pattern BUSQUEDA = Pattern.compile("(?s)^(?:.{0,255}(?![\\p{L}\\p{M}\\p{N}])|.{255})");
 
+    /** Un guion sin palabra pegada, como en «Puerta - Incluye cerradura»: PostgreSQL excluiría la que sigue. */
+    private static final Pattern GUION_SUELTO = Pattern.compile("(?<!\\S)-+(?!\\S)");
+
+    /** Ante una letra. «10 -15» no: PostgreSQL guarda «-15» como un número y ya lo encuentra así. */
+    private static final Pattern GUION_QUE_EXCLUYE = Pattern.compile("(?<!\\S)-+(?=\\p{L})");
+
     /**
      * Plan 001 — PostgreSQL FTS search with stable pagination and owner scope.
      *
@@ -119,7 +125,14 @@ public class PlantillaApuService {
      */
     public Page<PlantillaApuResumenResponse> buscar(
             Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q, int page, int size) {
-        if (q != null) q = comienzo(q.strip());
+        if (q != null) {
+            // Primero el corte: los nombres de la biblioteca están cortados contando sus guiones.
+            q = comienzo(q.strip());
+            // «Bomba 1 -motor…» es el nombre de una plantilla: pegado entero, su guion no excluye.
+            Matcher excluye = GUION_QUE_EXCLUYE.matcher(q);
+            if (excluye.find() && plantillaApuRepository.hayConNombre(q, callerUsuarioId)) q = excluye.replaceAll(" ");
+            q = GUION_SUELTO.matcher(q).replaceAll(" ");
+        }
         Comparacion comparacion = Comparacion.RAICES;
         long total = plantillaApuRepository.contarBusqueda(callerUsuarioId, tipos, q, comparacion);
         // Con un guion no: «-losas» ya no excluiría «losa».

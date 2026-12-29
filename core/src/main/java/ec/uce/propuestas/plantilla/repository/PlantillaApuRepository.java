@@ -127,6 +127,16 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
         }
     }
 
+    /** Si alguna de las que el caller puede ver se llama exactamente así. */
+    public boolean hayConNombre(String nombre, Long callerUsuarioId) {
+        return count(
+                        "nombre = ?1 and (tipo = ?2 or usuarioId = ?3)",
+                        nombre,
+                        PlantillaApu.Tipo.SISTEMA,
+                        callerUsuarioId)
+                > 0;
+    }
+
     /** Plan 001 — paginated PostgreSQL FTS search with owner scope. */
     public List<PlantillaApu> buscar(
             Long callerUsuarioId,

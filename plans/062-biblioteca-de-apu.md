@@ -175,12 +175,13 @@ python3 scripts/genera_semillas.py generar --comprobar   # 7 archivos, al día
   | 40 exclusiones, «-z -z…» | 1,9 s | menos de 0,17 s |
   | Lo peor que se halló en 255 caracteres, 85 exclusiones | — | 0,17 s |
 
+- **Un guion entre espacios no excluye** (2026-12-29); pegado a la palabra, «-losa», sí. Al pegar su nombre no salían 23 de
+  las 694; ahora salen todas. Una se llama «Sum. inst. bomba 1 -motor…»: si la búsqueda es el nombre exacto de una
+  plantilla, ese guion tampoco excluye. La tabla de arriba no cambia.
 - La lista completa (`GET /plantillas-apu`, sin paginar) son 219 KB y unos 75 ms.
 
 Límites conocidos:
 
-- Un guion entre espacios excluye la palabra que sigue: al pegar «Puerta tamborada - Incluye cerradura» no sale esa
-  plantilla. Les pasa a 23 de las 694.
 - «hormigón» no encuentra los que dicen «HS».
 - A igual relevancia, el orden es alfabético: con «excavación» sale primero un desalojo.
 - La lista del administrador busca por texto contenido, con tildes.
