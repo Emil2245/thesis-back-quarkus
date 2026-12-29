@@ -7,15 +7,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.apu.dto.ApuCrearRequest;
 import ec.uce.propuestas.apu.service.ApuCrudService;
+import ec.uce.propuestas.common.dto.Page;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import ec.uce.propuestas.insumo.service.IdentidadInsumo;
+import ec.uce.propuestas.plantilla.admin.PlantillaApuAdminService;
+import ec.uce.propuestas.plantilla.admin.dto.PlantillaApuAdminResponse;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.dto.OrigenPlantillaResponse;
 import ec.uce.propuestas.plantilla.dto.PlantillaApuCrearRequest;
+import ec.uce.propuestas.plantilla.dto.PlantillaApuResumenResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.service.PlantillaApuService;
 import ec.uce.propuestas.plantilla.service.PlantillaProyectoService;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteRequest;
+import ec.uce.propuestas.presupuesto.dto.PlantillaLoteResponse;
 import ec.uce.propuestas.presupuesto.service.PlantillaLoteService;
 import ec.uce.propuestas.proyecto.ejemplo.CopiaProyectoService;
 import ec.uce.propuestas.proyecto.ejemplo.CopiarProyectoRequest;
@@ -32,6 +37,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +60,11 @@ class BibliotecaDeApuIT {
     /** Un APU de cubiertas que usa {@code EQ-0001}, el martillo neumático. */
     private static final String PICADO = "Picado y retiro de masillado existente";
 
+    private static final String MARTILLO = "public_id = '0192f6c4-7c8a-7abc-8102-020000000001'";
+
+    private static final String NO_DISPONIBLE = "«Martillo neumático» (h) no está disponible en la base de insumos. "
+            + "Elige otro insumo en la fila o completa su precio";
+
     @Inject
     DataSource ds;
 
@@ -62,6 +73,9 @@ class BibliotecaDeApuIT {
 
     @Inject
     PlantillaApuService plantillas;
+
+    @Inject
+    PlantillaApuAdminService deAdministracion;
 
     @Inject
     PlantillaProyectoService deProyectos;
@@ -168,18 +182,18 @@ class BibliotecaDeApuIT {
                             .id()
                     + "'");
             String insumos = base.leer("SELECT count(*) " + delProyecto(copia)).getFirst();
+            conCapitulo(vacio);
             List<UUID> ids = List.copyOf(plantillas.keySet());
-            for (int i = 0; i < ids.size(); i += 20) {
-                var lote = lotes.aplicar(
-                        presupuesto(copia),
-                        new PlantillaLoteRequest(null, ids.subList(i, Math.min(i + 20, ids.size()))),
-                        john);
-                for (var r : lote.resultados()) {
-                    assertEquals(List.of(), r.advertencias(), r.plantillaNombre());
-                    String costo = base.leer(
-                                    "SELECT trim_scale(costo_directo) FROM apu WHERE public_id = '" + r.apuId() + "'")
-                            .getFirst();
-                    assertEquals(esperado.get(plantillas.get(r.plantillaId())), costo, r.plantillaNombre());
+            // También todas juntas en el vacío: el documento repite nombres con otro precio, y vale el de cada una.
+            for (long proyecto : List.of(vacio, copia)) {
+                for (int i = 0; i < ids.size(); i += 20) {
+                    for (var r : enLote(proyecto, ids.subList(i, Math.min(i + 20, ids.size())))) {
+                        assertEquals(List.of(), r.advertencias(), r.plantillaNombre());
+                        String costo = base.leer("SELECT trim_scale(costo_directo) FROM apu WHERE public_id = '"
+                                        + r.apuId() + "'")
+                                .getFirst();
+                        assertEquals(esperado.get(plantillas.get(r.plantillaId())), costo, r.plantillaNombre());
+                    }
                 }
             }
             assertEquals(
@@ -208,21 +222,51 @@ class BibliotecaDeApuIT {
         assertEquals(0, new BigDecimal("6.125").compareTo(aviso.precioProyecto()));
         assertEquals(0, new BigDecimal("4.85").compareTo(aviso.precioReferencia()));
         assertEquals(
-                "«Martillo neumático» (h) ya estaba en el proyecto a 6.125 y se mantiene. "
+                "En tu proyecto, «Martillo neumático» (h) cuesta 6.125 y se usa ese precio. "
                         + "En la base de insumos cuesta 4.85",
                 aviso.mensaje());
         assertEquals(
                 List.of("6.125000"),
                 base.leer("SELECT i.precio_unitario " + delProyecto(proyecto) + "AND i.descripcion LIKE 'Martillo%'"));
 
-        base.ejecutar("INSERT INTO capitulo (presupuesto_id, item, descripcion, orden) SELECT id, '1', 'Obra', 1 "
-                + "FROM presupuesto WHERE proyecto_id = " + proyecto);
-        var lote = lotes.aplicar(
-                presupuesto(proyecto),
-                new PlantillaLoteRequest(null, List.of(plantilla, plantilla("Picado y retiro de gres"))),
-                john);
-        assertEquals(List.of(aviso), lote.resultados().getFirst().advertencias());
-        assertEquals(List.of(aviso), lote.resultados().get(1).advertencias());
+        conCapitulo(proyecto);
+        for (var r : enLote(proyecto, List.of(plantilla, plantilla("Picado y retiro de gres")))) {
+            assertEquals(List.of(aviso), r.advertencias());
+        }
+
+        // Una plantilla antigua solo trae el código: no se sabe si el de la base es el mismo, y no se compara.
+        base.ejecutar("INSERT INTO plantilla_apu (nombre, tipo, unidad, snapshot_secciones) VALUES ('Antigua', "
+                + "'SISTEMA', 'u', '{\"secciones\": [{\"tipo\": \"EQUIPO\", \"lineas\": "
+                + "[{\"insumoCodigo\": \"EQ-0001\", \"cantidad\": \"1\", \"rendimiento\": \"1\"}]}]}')");
+        long conMartillo = proyectoVacio();
+        aplicar(conMartillo, plantilla);
+        base.ejecutar("UPDATE insumo SET precio_unitario = 6.125 WHERE id = (SELECT i.id " + delProyecto(conMartillo)
+                + "AND i.codigo = 'EQ-0001')");
+        assertEquals(List.of(), aplicar(conMartillo, plantilla("Antigua")));
+        assertEquals(List.of("EQ-0001|Martillo neumático|6.125000"), equipos(conMartillo));
+    }
+
+    /** El cemento lo trae la primera del lote: el aviso de la segunda no puede decir que ya estaba. */
+    @Test
+    void en_un_lote_sobre_un_proyecto_vacio_el_aviso_de_precio_tambien_es_cierto() {
+        long proyecto = proyectoVacio();
+        conCapitulo(proyecto);
+        String conCemento = "SELECT p.public_id " + LINEAS + "AND l->>'insumoDescripcion' ILIKE 'cemento portland' "
+                + "AND p.snapshot_secciones#>>'{origen,proceso}' = '%s' ORDER BY p.id LIMIT 1";
+        List<UUID> dos = Stream.of("COTO-CSB-TU-2025-001", "RE-CEP-UPEC-2025-014")
+                .map(d -> UUID.fromString(base.leer(conCemento.formatted(d)).getFirst()))
+                .toList();
+
+        var resultados = enLote(proyecto, dos);
+
+        assertEquals(List.of(), resultados.getFirst().advertencias());
+        assertEquals(
+                List.of("En tu proyecto, «Cemento portland» (kg) cuesta 0.16 y se usa ese precio. "
+                        + "En la base de insumos cuesta 0.18"),
+                resultados.get(1).advertencias().stream()
+                        .map(AdvertenciaPlantillaResponse::mensaje)
+                        .filter(m -> m.contains("«Cemento"))
+                        .toList());
     }
 
     /** {@code EQ-0001} es el martillo de cubiertas y la retroexcavadora de la estancia. */
@@ -244,23 +288,23 @@ class BibliotecaDeApuIT {
 
     @Test
     void si_el_administrador_corrige_o_borra_el_insumo_central_la_plantilla_sigue_sirviendo() {
-        String martillo = "public_id = '0192f6c4-7c8a-7abc-8102-020000000001'";
         base.ejecutar("UPDATE insumo SET descripcion = 'Martillo demoledor', codigo = 'EQ-9999', "
-                + "precio_unitario = 5 WHERE " + martillo);
+                + "precio_unitario = 5 WHERE " + MARTILLO);
         long corregido = proyectoVacio();
         assertEquals(List.of(), aplicar(corregido, plantilla(PICADO)));
         assertEquals(List.of("EQ-9999|Martillo demoledor|5.000000"), equipos(corregido));
         assertEquals(List.of(), aplicar(corregido, plantilla(PICADO)));
         assertEquals(1, equipos(corregido).size());
 
-        base.ejecutar("DELETE FROM insumo WHERE " + martillo);
+        base.ejecutar("DELETE FROM insumo WHERE " + MARTILLO);
         // Ni el proyecto que lo copió con otro texto ni uno vacío: el EQ-0001 que queda es una retroexcavadora.
         for (long proyecto : List.of(corregido, proyectoVacio())) {
             List<String> antes = equipos(proyecto);
             List<AdvertenciaPlantillaResponse> avisos = aplicar(proyecto, plantilla(PICADO));
             assertEquals(
-                    List.of("codigo-de-otro-insumo"),
-                    avisos.stream().map(AdvertenciaPlantillaResponse::motivo).toList());
+                    List.of(NO_DISPONIBLE),
+                    avisos.stream().map(AdvertenciaPlantillaResponse::mensaje).toList());
+            assertEquals("no-existe-en-base-proyecto", avisos.getFirst().motivo());
             assertEquals("EQ-0001", avisos.getFirst().insumoCodigo());
             assertEquals(antes, equipos(proyecto));
             assertEquals(
@@ -270,6 +314,74 @@ class BibliotecaDeApuIT {
                             + "JOIN presupuesto p ON p.id = a.presupuesto_id WHERE p.proyecto_id = " + proyecto
                             + " AND d.insumo_id IS NULL AND NOT d.es_herramienta_menor"));
         }
+    }
+
+    /** El proyecto tiene uno hecho a mano, con el texto nuevo y sin enlace. */
+    @Test
+    void el_texto_corregido_del_central_reconoce_el_insumo_del_proyecto() {
+        base.ejecutar("UPDATE insumo SET descripcion = 'Martillo demoledor' WHERE " + MARTILLO);
+        long proyecto = proyectoVacio();
+        base.ejecutar("WITH b AS (INSERT INTO base_insumos (nombre, tipo, proyecto_id) VALUES ('Obra', 'PROYECTO', "
+                + proyecto + ") RETURNING id) INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, "
+                + "precio_unitario) SELECT id, 'MD', 'EQUIPO', 'Martillo demoledor', 'h', 4.85 FROM b");
+
+        assertEquals(List.of(), aplicar(proyecto, plantilla(PICADO)));
+        assertEquals(List.of("MD|Martillo demoledor|4.850000"), equipos(proyecto));
+    }
+
+    /** Un precio por caja no sirve para una cantidad en unidades, y el de una base archivada ya no se ofrece. */
+    @Test
+    void si_el_central_cambio_de_unidad_o_su_base_esta_archivada_la_fila_queda_pendiente() {
+        base.ejecutar("UPDATE insumo SET unidad = 'caja' WHERE public_id = '0192f6c4-7c8a-7abc-8102-020000000022'");
+        assertEquals(
+                List.of("MAT-0009|no-existe-en-base-proyecto|«Rejilla de aluminio tipo cúpula 110mm» (u) no está "
+                        + "disponible en la base de insumos. Elige otro insumo en la fila o completa su precio"),
+                aplicar(proyectoVacio(), plantilla("Rejilla tipo cúpula 110 mm")).stream()
+                        .map(a -> a.insumoCodigo() + "|" + a.motivo() + "|" + a.mensaje())
+                        .toList());
+
+        // La base archivada también: el EQ-0001 que queda es una retroexcavadora que el usuario no tiene.
+        base.ejecutar("UPDATE base_insumos SET archivada = true WHERE nombre LIKE '%LICO%'");
+        long proyecto = proyectoVacio();
+        assertTrue(aplicar(proyecto, plantilla(PICADO)).stream()
+                .anyMatch(a -> a.mensaje().equals(NO_DISPONIBLE)));
+        assertEquals(List.of(), equipos(proyecto));
+    }
+
+    /** Por el comienzo de cada palabra; las que ya se encontraban van primero (plan 062). */
+    @Test
+    void se_busca_por_el_comienzo_de_la_palabra() {
+        // La raíz los reconoce a todos menos a los tres últimos, que se comparan tal como están escritos.
+        Map<String, Long> esperado = Map.ofEntries(
+                Map.entry("excav", 20L),
+                Map.entry("excavaciones", 20L),
+                Map.entry("110", 14L),
+                Map.entry("tubería pvc 110", 4L),
+                Map.entry("pvc 3/4\"", 3L),
+                Map.entry("\"hormigón simple\"", 9L),
+                Map.entry("hormigón -losa", 35L),
+                Map.entry("-losa -tubo", 680L),
+                Map.entry("eléctri", 17L),
+                Map.entry("desagü", 6L),
+                Map.entry("contra", 15L));
+        assertEquals(
+                esperado,
+                esperado.keySet().stream()
+                        .collect(Collectors.toMap(q -> q, q -> buscar(q).total())));
+
+        List<String> tubos = buscar("tubo").items().stream()
+                .limit(7)
+                .map(PlantillaApuResumenResponse::nombre)
+                .toList();
+        assertTrue(tubos.stream().allMatch(n -> n.toLowerCase().matches(".*\\btubos?\\b.*")), "" + tubos);
+        for (String q : List.of(
+                "&|!():*'\"-", "'", "''", "tubo'", "a\\b", "!tubo", "\"", "-", "tubo &", "x".repeat(3000), "🚧", " ")) {
+            assertTrue(buscar(q).total() >= 0, q);
+        }
+    }
+
+    private Page<PlantillaApuResumenResponse> buscar(String q) {
+        return plantillas.buscar(john, List.of(PlantillaApu.Tipo.SISTEMA), q, 0, 20);
     }
 
     /** El texto del ejemplo no se corrige y el de la base central sí: los une el identificador. */
@@ -315,11 +427,26 @@ class BibliotecaDeApuIT {
         var deLaLista = plantillas.listar(john, PICADO).getFirst();
         assertEquals(new OrigenPlantillaResponse("Cubiertas UPEC", "LICO-UPEC-2026-004", "1"), deLaLista.origen());
         assertEquals(deLaLista.origen(), plantillas.detalle(id, john).origen());
+        assertEquals(
+                deLaLista.origen(),
+                PlantillaApuAdminResponse.from(
+                                deAdministracion.listar(PICADO, 0, 1).getFirst())
+                        .origen());
         assertEquals(null, deLaLista.descripcionRubro());
         assertTrue(
                 plantillas.buscar(john, List.of(PlantillaApu.Tipo.SISTEMA), "picado masillado", 0, 20).items().stream()
                         .anyMatch(
                                 p -> p.id().equals(id) && p.origen().proyecto().equals("Cubiertas UPEC")));
+    }
+
+    private void conCapitulo(long proyecto) {
+        base.ejecutar("INSERT INTO capitulo (presupuesto_id, item, descripcion, orden) SELECT id, '1', 'Obra', 1 "
+                + "FROM presupuesto WHERE proyecto_id = " + proyecto);
+    }
+
+    private List<PlantillaLoteResponse.Resultado> enLote(long proyecto, List<UUID> plantillas) {
+        return lotes.aplicar(presupuesto(proyecto), new PlantillaLoteRequest(null, plantillas), john)
+                .resultados();
     }
 
     private List<String> equipos(long proyecto) {
