@@ -26,7 +26,8 @@ if [[ ${1:-} == --solo-admin ]]; then
   mensaje="Administrador creado, sin las otras cuentas de prueba."
   shift
 fi
-if [[ $# -lt 1 ]]; then
+# Una opción mal escrita no es el comando de psql.
+if [[ $# -lt 1 || $1 == -* ]]; then
   sed -n '2,18p' "$0" >&2
   exit 2
 fi

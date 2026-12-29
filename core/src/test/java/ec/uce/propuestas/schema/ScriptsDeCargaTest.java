@@ -39,6 +39,9 @@ class ScriptsDeCargaTest {
                         .start()
                         .waitFor(),
                 "falta psql");
+        for (String mal : List.of("--soloadmin", "--solo-admin=si", "-h")) {
+            assertEquals(2, ejecutar(List.of("scripts/cuentas-de-prueba.sh", mal), "exit 0"), mal);
+        }
     }
 
     private static int ejecutar(List<String> script, String psql) throws Exception {
