@@ -14,6 +14,9 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.hibernate.SessionFactory;
@@ -257,6 +260,29 @@ public final class ProyectosSembrados {
             Thread.sleep(20);
         }
         throw new AssertionError("nadie llegó a esperar");
+    }
+
+    /**
+     * Pide algo con un borrado hecho y sin confirmar, y lo confirma cuando la petición ya espera.
+     *
+     * @param que la tabla y la condición, {@code insumo WHERE …}
+     */
+    public <T> T mientrasSeBorra(String que, Callable<T> peticion) throws Exception {
+        try (Connection admin = ds.getConnection();
+                Statement st = admin.createStatement();
+                var hilos = Executors.newSingleThreadExecutor()) {
+            admin.setAutoCommit(false);
+            try {
+                assertTrue(st.executeUpdate("DELETE FROM " + que) > 0, "no hay nada que borrar: " + que);
+                Future<T> respuesta = hilos.submit(peticion);
+                esperarBloqueo();
+                admin.commit();
+                return respuesta.get();
+            } finally {
+                admin.rollback();
+                admin.setAutoCommit(true);
+            }
+        }
     }
 
     /** Sentencias que prepara Hibernate mientras corre la acción. */

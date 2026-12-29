@@ -131,6 +131,11 @@ public final class InsumosDelProyecto {
         return centrales.bases().contains(central.baseId);
     }
 
+    /** Si se copió de otro insumo de la misma base central: aunque el texto sea igual, el documento los distingue. */
+    boolean vieneDeOtroDeSuBase(Insumo insumo, Insumo central) {
+        return IdentidadInsumo.deOtroDeLaMismaBase(centralDe(insumo), central);
+    }
+
     /** El insumo que ya estaba y se copió de este central, si sigue siendo del mismo tipo y unidad. */
     Optional<Insumo> copiadoDe(Insumo central, String codigo) {
         IdentidadInsumo buscado = IdentidadInsumo.de(central);

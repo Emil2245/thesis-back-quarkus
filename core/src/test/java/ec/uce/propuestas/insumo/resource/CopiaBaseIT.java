@@ -11,12 +11,8 @@ import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +105,30 @@ class CopiaBaseIT {
         assertEquals(List.of("P|Codo|1.000000", "P (2)|Tubo|1.000000", "P (3)|Tubo|1.000000"), insumos(obra));
     }
 
+    /** El documento distingue los dos aditivos: tener uno no es tener el otro. Los de otra base sí son el mismo. */
+    @Test
+    void tener_un_insumo_de_la_base_no_deja_fuera_a_su_igual() {
+        long origen = base("CENTRAL", "A|Aditivo", "B|Aditivo");
+        long conLosDos = proyecto();
+        copiada(conLosDos, "CENTRAL", origen);
+        for (var fuente : Map.of("CENTRAL", origen, "PROYECTO", conLosDos).entrySet()) {
+            long obra = proyecto("B|Aditivo");
+            base.ejecutar(
+                    "UPDATE insumo SET insumo_central_id = (SELECT id FROM insumo WHERE codigo = 'B' AND base_id = "
+                            + origen + ") WHERE base_id = (SELECT id FROM base_insumos WHERE proyecto_id = " + obra
+                            + ")");
+            assertEquals(
+                    List.of("Z"),
+                    copiada(obra, "CENTRAL", base("CENTRAL", "Z|Aditivo")).get("omitidos"));
+
+            assertEquals(
+                    List.of("B"),
+                    copiada(obra, fuente.getKey(), fuente.getValue()).get("omitidos"));
+            assertEquals(0, copiada(obra, fuente.getKey(), fuente.getValue()).get("copiados"));
+            assertEquals(List.of("B|Aditivo|1.000000", "A|Aditivo|1.000000"), insumos(obra), fuente.getKey());
+        }
+    }
+
     @Test
     void dos_copias_a_la_vez_no_eligen_el_mismo_codigo() throws Exception {
         long una = base("CENTRAL", "X|Cemento");
@@ -164,23 +184,9 @@ class CopiaBaseIT {
 
     // ── Apoyo ────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Pide la copia con el borrado hecho y sin confirmar, y lo confirma cuando la copia ya espera. */
+    /** La copia mientras se borra lo que se está copiando. */
     private Response mientrasSeBorra(String que, long obra, String fuente, long origen) throws Exception {
-        try (Connection admin = ds.getConnection();
-                Statement st = admin.createStatement();
-                var hilos = Executors.newSingleThreadExecutor()) {
-            admin.setAutoCommit(false);
-            try {
-                st.executeUpdate("DELETE FROM " + que);
-                Future<Response> copia = hilos.submit(() -> copiar(obra, fuente, origen));
-                base.esperarBloqueo();
-                admin.commit();
-                return copia.get();
-            } finally {
-                admin.rollback();
-                admin.setAutoCommit(true);
-            }
-        }
+        return base.mientrasSeBorra(que, () -> copiar(obra, fuente, origen));
     }
 
     private Map<String, Object> copiada(long obra, String fuente, long origen) {

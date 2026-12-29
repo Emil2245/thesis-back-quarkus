@@ -27,12 +27,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Copia/duplica una base de insumos hacia otra base (P-14). Un insumo que el proyecto ya tiene se omite, aunque
  * sea con otro código, y se conserva el suyo. Si el código es de otro insumo, entra con uno derivado (plan 061):
  * dos bases centrales numeran cada una los suyos. «El mismo» es el que lo es para una plantilla: enlazado con el
- * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}.
+ * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}, salvo que se copiara de
+ * otro insumo de la misma base central.
  *
  * <p>Plan 07 — el {@code baseId} y el {@code proyectoId} del request son
  * identidades externas UUIDv7. La validación UUIDv7 se aplica en la frontera
@@ -159,6 +161,11 @@ public class CopiaBaseService {
         Map<Long, List<Insumo>> porCentral = deAntes.stream()
                 .filter(i -> i.insumoCentralId != null)
                 .collect(Collectors.groupingBy(i -> i.insumoCentralId));
+        Map<Long, Insumo> centrales = insumoRepository
+                .listarPorIds(Stream.concat(porCentral.keySet().stream(), vivos.stream())
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(c -> c.id, c -> c));
         Set<String> ocupados = new HashSet<>(porCodigo.keySet());
 
         List<String> omitidos = new ArrayList<>();
@@ -172,7 +179,9 @@ public class CopiaBaseService {
                             ins,
                             central == null ? List.of() : porCentral.getOrDefault(central, List.of()),
                             codigo -> Optional.ofNullable(porCodigo.get(codigo)))
-                    .or(() -> Optional.ofNullable(unicos.get(IdentidadInsumo.de(ins))));
+                    .or(() -> Optional.ofNullable(unicos.get(IdentidadInsumo.de(ins)))
+                            .filter(i -> !IdentidadInsumo.deOtroDeLaMismaBase(
+                                    centrales.get(i.insumoCentralId), centrales.get(central))));
             Insumo usado;
             if (estaba.isPresent()) {
                 usado = estaba.get();

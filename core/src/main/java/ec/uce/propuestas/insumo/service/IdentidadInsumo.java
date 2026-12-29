@@ -31,6 +31,17 @@ public record IdentidadInsumo(TipoInsumo tipo, String descripcion, String unidad
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getFirst()));
     }
 
+    /**
+     * Dos insumos de una misma base central son distintos aunque tengan el mismo texto: el documento les puso otro
+     * código, y a menudo otro precio (plan 062). Entre bases distintas sí es el mismo.
+     *
+     * @param uno  puede ser nulo, si el insumo del proyecto no viene de ninguno
+     * @param otro lo mismo
+     */
+    public static boolean deOtroDeLaMismaBase(Insumo uno, Insumo otro) {
+        return uno != null && otro != null && uno.baseId.equals(otro.baseId) && !uno.id.equals(otro.id);
+    }
+
     public boolean esDe(Insumo insumo) {
         return equals(de(insumo));
     }
