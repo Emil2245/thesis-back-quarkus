@@ -271,6 +271,28 @@ class InsumoEnlazadoIT {
         assertEquals(List.of("1211"), base.leer("SELECT count(*) " + delProyecto(proyecto)));
     }
 
+    /**
+     * Cubiertas trae dos aguas y dos amoladoras, con su precio, y Tulcán una de cada: entran las dos. Con tres en el
+     * proyecto, la única de la estancia tampoco se confunde con ninguna.
+     */
+    @Test
+    void las_tres_bases_centrales_entran_sin_perder_un_precio() {
+        long proyecto = proyectoVacio();
+        UUID destino = publico("proyecto", proyecto);
+        List<String> resultado = new ArrayList<>();
+        for (int vuelta = 0; vuelta < 2; vuelta++) {
+            for (String central : List.of(TULCAN, LICO, RECEP)) {
+                var r = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(central), destino), john);
+                resultado.add(r.copiados() + " " + r.omitidos().size());
+            }
+        }
+        assertEquals(List.of("621 0", "25 0", "591 16", "0 621", "0 25", "0 607"), resultado);
+        assertEquals(
+                List.of("0.900000", "0.320000", "0.220000", "0.850000"),
+                base.leer("SELECT i.precio_unitario " + delProyecto(proyecto)
+                        + "AND lower(i.descripcion) = 'agua' ORDER BY i.id"));
+    }
+
     /** El mismo código y el mismo insumo, con otro precio o ya sin enlace: se queda el del proyecto. */
     @Test
     void copiar_una_base_no_pisa_ni_repite_el_insumo_que_ya_estaba() {

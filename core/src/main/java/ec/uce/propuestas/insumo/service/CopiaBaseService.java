@@ -19,6 +19,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +34,8 @@ import java.util.stream.Stream;
  * Copia/duplica una base de insumos hacia otra base (P-14). Un insumo que el proyecto ya tiene se omite, aunque
  * sea con otro código, y se conserva el suyo. Si el código es de otro insumo, entra con uno derivado (plan 061):
  * dos bases centrales numeran cada una los suyos. «El mismo» es el que lo es para una plantilla: enlazado con el
- * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}, salvo que se copiara de
- * otro insumo de la misma base central.
+ * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}, en el proyecto y en la base
+ * que se copia, salvo que viniera de otro insumo de la misma base central.
  *
  * <p>Plan 07 — el {@code baseId} y el {@code proyectoId} del request son
  * identidades externas UUIDv7. La validación UUIDv7 se aplica en la frontera
@@ -157,7 +158,9 @@ public class CopiaBaseService {
         // Solo cuentan los que ya estaban: dos insumos iguales de la misma base entran los dos.
         List<Insumo> deAntes = insumoRepository.listarDeBase(destinoBase.id);
         Map<String, Insumo> porCodigo = deAntes.stream().collect(Collectors.toMap(i -> i.codigo, i -> i));
-        Map<IdentidadInsumo, Insumo> unicos = IdentidadInsumo.unicos(deAntes);
+        Map<IdentidadInsumo, Insumo> unicos = new HashMap<>(IdentidadInsumo.unicos(deAntes));
+        // De dos iguales en la base, no se sabe cuál es el del proyecto: omitir uno perdería su precio.
+        unicos.keySet().retainAll(IdentidadInsumo.unicos(deLaBase).keySet());
         Map<Long, List<Insumo>> porCentral = deAntes.stream()
                 .filter(i -> i.insumoCentralId != null)
                 .collect(Collectors.groupingBy(i -> i.insumoCentralId));
