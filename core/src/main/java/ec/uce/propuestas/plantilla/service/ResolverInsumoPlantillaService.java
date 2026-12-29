@@ -45,6 +45,9 @@ import java.util.stream.Stream;
  *       {@link ResolverInsumoProyectoService}.</li>
  * </ol>
  *
+ * <p>Un documento puede traer dos insumos con el mismo texto y distinto precio: uno del proyecto que se copió del
+ * otro no vale por su texto (plan 062).
+ *
  * <p>Una plantilla antigua no trae descripción ni unidad; para ella basta el código y el tipo, como antes.
  *
  * <p>Si nada coincide, la fila queda pendiente: sin insumo, con precio 0, y con la descripción y la unidad
@@ -233,8 +236,11 @@ public class ResolverInsumoPlantillaService {
         List<IdentidadInsumo> textos = Stream.concat(identidad.stream(), central.map(IdentidadInsumo::de).stream())
                 .distinct()
                 .toList();
-        Predicate<Insumo> esElMismo =
-                i -> identidad.isEmpty() ? i.tipo == tipo : textos.contains(IdentidadInsumo.de(i));
+        Predicate<Insumo> esElMismo = i -> identidad.isEmpty()
+                ? i.tipo == tipo
+                : textos.contains(IdentidadInsumo.de(i))
+                        && central.filter(c -> delProyecto.vieneDeOtroDeSuBase(i, c))
+                                .isEmpty();
         Optional<Insumo> conEseCodigo = delProyecto.conCodigo(codigo);
 
         Optional<Insumo> usado = identidad.isEmpty()
@@ -248,6 +254,7 @@ public class ResolverInsumoPlantillaService {
                                 .findFirst())
                         .or(() -> textos.stream()
                                 .flatMap(t -> delProyecto.unicoDeAntes(t).stream())
+                                .filter(esElMismo)
                                 .findFirst());
 
         List<Insumo> enOtrasBases = delProyecto
@@ -277,11 +284,10 @@ public class ResolverInsumoPlantillaService {
                     .ifPresent(i -> avisos.add(AdvertenciaPlantillaResponse.otroPrecio(codigo, elegido, i)));
             return new Resultado(usado, avisos);
         }
-        Optional<Insumo> otro = conEseCodigo.or(() -> enOtrasBases.stream().findFirst());
-        return Resultado.pendiente(
-                identidad.isEmpty() || otro.isEmpty()
-                        ? AdvertenciaPlantillaResponse.noExiste(codigo)
-                        : AdvertenciaPlantillaResponse.otroInsumo(referencia, otro.get()));
+        if (identidad.isEmpty()) return Resultado.pendiente(AdvertenciaPlantillaResponse.noExiste(codigo));
+        return Resultado.pendiente(conEseCodigo
+                .map(otro -> AdvertenciaPlantillaResponse.otroInsumo(referencia, otro))
+                .orElseGet(() -> AdvertenciaPlantillaResponse.noDisponible(referencia)));
     }
 
     /**

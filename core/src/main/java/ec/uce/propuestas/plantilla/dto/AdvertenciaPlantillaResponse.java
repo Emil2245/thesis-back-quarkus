@@ -15,9 +15,9 @@ import java.math.BigDecimal;
  * código de máquina del catálogo; {@code mensaje} es una guía accionable
  * para el usuario (Plan 04 §9 — "completar el precio o agregar el insumo").
  *
- * <p>Cuatro motivos. Con dos la fila queda sin precio: el insumo no existe en ninguna base visible, o su código
- * existe pero es de otro. Con los otros sí tiene precio: el código era de otro insumo del proyecto y se usó
- * el de la plantilla con un código derivado; o el proyecto ya tenía el insumo a otro precio, y se mantiene el
+ * <p>Cuatro motivos. Con dos la fila queda sin precio: el insumo no existe en ninguna base visible, o además su
+ * código es de otro insumo del proyecto. Con los otros sí tiene precio: el código era de otro insumo del proyecto y
+ * se usó el de la plantilla con un código derivado; o el proyecto ya tenía el insumo a otro precio, y se mantiene el
  * suyo (plan 062). Solo este último trae los campos que siguen a {@code mensaje}.
  *
  * <p>{@link JsonInclude#NON_NULL} omite campos nulos para que las advertencias
@@ -44,8 +44,7 @@ public record AdvertenciaPlantillaResponse(
     public static final String MOTIVO_CODIGO_DERIVADO = "insumo-con-codigo-derivado";
     public static final String MOTIVO_OTRO_PRECIO = "insumo-con-otro-precio";
 
-    public static final String MENSAJE_NO_EXISTE =
-            "Completar el precio o agregar el insumo correspondiente en la base del proyecto";
+    public static final String MENSAJE_NO_EXISTE = "Completa el precio o agrega el insumo en la base del proyecto";
 
     private AdvertenciaPlantillaResponse(String insumoCodigo, String motivo, String mensaje) {
         this(insumoCodigo, motivo, mensaje, null, null, null, null, null);
@@ -55,9 +54,18 @@ public record AdvertenciaPlantillaResponse(
         return new AdvertenciaPlantillaResponse(insumoCodigo, MOTIVO_NO_EXISTE, MENSAJE_NO_EXISTE);
     }
 
+    /** Ni el proyecto ni ninguna base a la vista tienen el insumo, quizá porque se borró o se archivó su base. */
+    public static AdvertenciaPlantillaResponse noDisponible(ReferenciaInsumo buscado) {
+        String mensaje =
+                "«%s» (%s) no está disponible en la base de insumos. Elige otro insumo en la fila o completa su precio"
+                        .formatted(buscado.descripcion(), buscado.unidad());
+        return new AdvertenciaPlantillaResponse(buscado.codigo(), MOTIVO_NO_EXISTE, mensaje);
+    }
+
+    /** @param encontrado el insumo del proyecto que tiene ese código */
     public static AdvertenciaPlantillaResponse otroInsumo(ReferenciaInsumo buscado, Insumo encontrado) {
         String mensaje =
-                "La plantilla usa «%s» (%s), pero ese código es de «%s» (%s). Elegir el insumo en la fila o completar su precio"
+                "La plantilla usa «%s» (%s), pero en tu proyecto ese código es de «%s» (%s). Elige el insumo en la fila o completa su precio"
                         .formatted(buscado.descripcion(), buscado.unidad(), encontrado.descripcion, encontrado.unidad);
         return new AdvertenciaPlantillaResponse(buscado.codigo(), MOTIVO_OTRO_INSUMO, mensaje);
     }
@@ -67,14 +75,15 @@ public record AdvertenciaPlantillaResponse(
      * @param usado       el de la plantilla, con el código que recibió
      */
     public static AdvertenciaPlantillaResponse codigoDerivado(String codigo, Insumo delProyecto, Insumo usado) {
-        String mensaje = "En el proyecto ese código es de «%s» (%s). Se usó «%s» (%s), a %s, con el código %s"
+        String mensaje = "«%s» (%s), a %s, está en tu proyecto con el código %s, porque %s es de «%s» (%s)"
                 .formatted(
-                        delProyecto.descripcion,
-                        delProyecto.unidad,
                         usado.descripcion,
                         usado.unidad,
                         importe(usado.precioUnitario),
-                        usado.codigo);
+                        usado.codigo,
+                        codigo,
+                        delProyecto.descripcion,
+                        delProyecto.unidad);
         return new AdvertenciaPlantillaResponse(codigo, MOTIVO_CODIGO_DERIVADO, mensaje);
     }
 
@@ -84,7 +93,8 @@ public record AdvertenciaPlantillaResponse(
      * @param deFuera el mismo insumo en la base de la que se habría copiado
      */
     public static AdvertenciaPlantillaResponse otroPrecio(String codigo, Insumo usado, Insumo deFuera) {
-        String mensaje = "«%s» (%s) ya estaba en el proyecto a %s y se mantiene. En la base de insumos cuesta %s"
+        // No dice que ya estaba: pudo traerlo otra plantilla del mismo lote.
+        String mensaje = "En tu proyecto, «%s» (%s) cuesta %s y se usa ese precio. En la base de insumos cuesta %s"
                 .formatted(
                         usado.descripcion,
                         usado.unidad,

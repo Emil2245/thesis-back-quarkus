@@ -105,7 +105,8 @@ class InsumoDePlantillaIT {
         JsonPath creado = aplicarProyecto(plantilla)
                 .statusCode(200)
                 .body("advertencias", hasSize(1))
-                .body("advertencias[0].motivo", equalTo(OTRO_INSUMO))
+                // El código es de una retroexcavadora que está en la base, no en el proyecto.
+                .body("advertencias[0].motivo", equalTo(NO_EXISTE))
                 .extract()
                 .jsonPath();
 
@@ -206,8 +207,8 @@ class InsumoDePlantillaIT {
                 .body("advertencias.motivo", contains(OTRO_INSUMO))
                 .body(
                         "advertencias[0].mensaje",
-                        equalTo("La plantilla usa «Martillo» (h), pero ese código es de «Martillo de 20 kg» (h). "
-                                + "Elegir el insumo en la fila o completar su precio"));
+                        equalTo("La plantilla usa «Martillo» (h), pero en tu proyecto ese código es de "
+                                + "«Martillo de 20 kg» (h). Elige el insumo en la fila o completa su precio"));
 
         central("EQUIPO", "Martillo", "h", "5.10");
         ValidatableResponse creado = cargarApu(origen, plantilla)
@@ -217,8 +218,8 @@ class InsumoDePlantillaIT {
                 .body("advertencias[0].motivo", equalTo(DERIVADO))
                 .body(
                         "advertencias[0].mensaje",
-                        equalTo("En el proyecto ese código es de «Martillo de 20 kg» (h). "
-                                + "Se usó «Martillo» (h), a 5.10, con el código " + codigo + " (2)"));
+                        equalTo("«Martillo» (h), a 5.10, está en tu proyecto con el código " + codigo + " (2), porque "
+                                + codigo + " es de «Martillo de 20 kg» (h)"));
         for (Map<String, Object> fila : filas(creado, "EQUIPO")) {
             assertEquals("Martillo", fila.get("descripcion"));
         }
