@@ -242,12 +242,6 @@ public class ApuCrudService {
         return respuestaCompleta(_validar(apuId));
     }
 
-    public Apu buscarPorPublicId(UUID publicId) {
-        return apuRepository
-                .findByPublicId(publicId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("APU no encontrado"));
-    }
-
     @Transactional
     public ApuResponse editarCabecera(Long apuId, ApuPatchRequest req) {
         bloquearProyectoDeApu(apuId);

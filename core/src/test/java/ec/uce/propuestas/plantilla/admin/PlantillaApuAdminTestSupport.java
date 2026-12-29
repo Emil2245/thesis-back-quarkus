@@ -50,8 +50,7 @@ final class PlantillaApuAdminTestSupport {
         return login.path("accessToken");
     }
 
-    static String crearApuDeUsuario(RecordingEnviadorCorreo mailbox, String email, String codigo) {
-        String token = AuthSupport.registrarConToken(mailbox, email);
+    static String crearApu(String token, String codigo) {
         String proyectoId = given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of(

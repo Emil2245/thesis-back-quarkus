@@ -40,8 +40,9 @@ public class PlantillaApuAdminService {
         return plantillaRepository.contarSistemaAdmin(q);
     }
 
+    /** Solo desde un APU de un proyecto suyo: el de otro usuario responde 404, igual que si no existiera (RNF-05). */
     @Transactional
-    public PlantillaApu crear(PlantillaSistemaCrearRequest request) {
+    public PlantillaApu crear(PlantillaSistemaCrearRequest request, Long adminId) {
         if (request == null || request.nombre() == null || request.nombre().isBlank()) {
             throw ProblemaException.validacion("El nombre es obligatorio");
         }
@@ -49,8 +50,8 @@ public class PlantillaApuAdminService {
             throw ProblemaException.validacion("nombre excede 200 caracteres");
         }
         Apu apu = apuRepository
-                .findByPublicId(request.desdeApuId())
-                .orElseThrow(() -> ProblemaException.validacion("El APU de origen no existe"));
+                .findByPublicIdAndOwnerScope(request.desdeApuId(), adminId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("APU no encontrado"));
 
         PlantillaApu plantilla = new PlantillaApu();
         plantilla.nombre = request.nombre().trim();

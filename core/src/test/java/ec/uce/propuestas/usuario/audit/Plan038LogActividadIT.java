@@ -239,7 +239,9 @@ class Plan038LogActividadIT {
         var creado = apuCrudService
                 .crear(presupuesto.id, new ApuCrearRequest("APU-AUD", "APU auditoría", "u"), contexto.usuario.id)
                 .apu();
-        Apu apu = apuRepository.findByPublicId(creado.id()).orElseThrow();
+        Apu apu = apuRepository
+                .findByPublicIdAndOwnerScope(creado.id(), contexto.usuario.id)
+                .orElseThrow();
 
         apuCrudService.editarCabecera(
                 apu.id,

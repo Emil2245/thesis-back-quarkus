@@ -17,6 +17,7 @@ import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,10 +38,10 @@ class PlantillaApuAdminResourceIT {
     }
 
     @Test
-    void TC_P40_01_admin_crea_sistema_cross_owner_y_usuario_la_ve() throws Exception {
+    void TC_P40_01_admin_crea_sistema_desde_un_apu_suyo_y_usuario_la_ve() throws Exception {
         String userToken = AuthSupport.registrarConToken(mailbox, "visible-p40@ex.com");
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-p40@ex.com", "P40-01");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-p40@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-01");
 
         Response creada = given().contentType(JSON)
                 .header("Authorization", "Bearer " + adminToken)
@@ -76,8 +77,8 @@ class PlantillaApuAdminResourceIT {
 
     @Test
     void admin_lista_con_page_q_y_tipo_default_sistema() {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-list@ex.com", "P40-L");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-list@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-L");
         PlantillaApuAdminTestSupport.crearPlantilla(adminToken, apuId, "Alfa sistema");
         PlantillaApuAdminTestSupport.crearPlantilla(adminToken, apuId, "Beta sistema");
 
@@ -97,8 +98,8 @@ class PlantillaApuAdminResourceIT {
 
     @Test
     void admin_edita_y_borra_sistema_con_logs_exitosos() throws Exception {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-mut@ex.com", "P40-M");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-mut@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-M");
         String plantillaId = PlantillaApuAdminTestSupport.crearPlantilla(adminToken, apuId, "Antes");
 
         given().contentType(JSON)
@@ -123,8 +124,8 @@ class PlantillaApuAdminResourceIT {
 
     @Test
     void descripcion_text_supera_500_caracteres_sin_tope_artificial() {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-text@ex.com", "P40-T");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-text@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-T");
         String descripcion = "x".repeat(800);
 
         given().contentType(JSON)
@@ -149,6 +150,38 @@ class PlantillaApuAdminResourceIT {
                 .body("codigo", equalTo("validacion"));
     }
 
+    /** El de otro usuario responde lo mismo que uno que no existe, también si es de otro administrador. */
+    @Test
+    void solo_se_publica_un_apu_propio() throws Exception {
+        String usuario = AuthSupport.registrarConToken(mailbox, "dueno-p40@ex.com");
+        String otroAdmin = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "otro-admin-p40@ex.com");
+        String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-propio@ex.com");
+        String noExiste = publicar(adminToken, UUID_V7_INEXISTENTE)
+                .then()
+                .statusCode(404)
+                .body("codigo", equalTo("no-encontrado"))
+                .extract()
+                .asString();
+
+        for (String dueno : List.of(usuario, otroAdmin)) {
+            String ajeno = PlantillaApuAdminTestSupport.crearApu(dueno, "P40-AJENO");
+            Response r = publicar(adminToken, ajeno);
+            assertEquals(404 + noExiste, r.statusCode() + r.asString());
+        }
+        assertEquals(0, contarLogsTotales());
+
+        publicar(adminToken, PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-MIO"))
+                .then()
+                .statusCode(201);
+    }
+
+    private static Response publicar(String token, String apuId) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("desdeApuId", apuId, "nombre", "De la obra"))
+                .post("/api/v1/admin/plantillas-apu");
+    }
+
     @Test
     void rechazos_no_emiten_y_usan_errores_canonicos() throws Exception {
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-errors@ex.com");
@@ -156,15 +189,6 @@ class PlantillaApuAdminResourceIT {
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + adminToken)
                 .body(Map.of("desdeApuId", UUID_V4, "nombre", "Inválida"))
-                .when()
-                .post("/api/v1/admin/plantillas-apu")
-                .then()
-                .statusCode(400)
-                .body("codigo", equalTo("validacion"));
-
-        given().contentType(JSON)
-                .header("Authorization", "Bearer " + adminToken)
-                .body(Map.of("desdeApuId", UUID_V7_INEXISTENTE, "nombre", "Inexistente"))
                 .when()
                 .post("/api/v1/admin/plantillas-apu")
                 .then()
