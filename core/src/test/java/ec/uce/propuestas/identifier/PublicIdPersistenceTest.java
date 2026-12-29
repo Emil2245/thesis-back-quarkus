@@ -21,9 +21,7 @@ import ec.uce.propuestas.insumo.entity.TipoBase;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
-import ec.uce.propuestas.plantilla.entity.PlantillaProyecto;
 import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
-import ec.uce.propuestas.plantilla.repository.PlantillaProyectoRepository;
 import ec.uce.propuestas.presupuesto.entity.Capitulo;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
 import ec.uce.propuestas.presupuesto.entity.Rubro;
@@ -83,7 +81,6 @@ class PublicIdPersistenceTest {
             BaseInsumos.class,
             Insumo.class,
             PlantillaApu.class,
-            PlantillaProyecto.class,
             Capitulo.class,
             Rubro.class,
             Cronograma.class,
@@ -130,9 +127,6 @@ class PublicIdPersistenceTest {
     PlantillaApuRepository plantillaApuRepository;
 
     @Inject
-    PlantillaProyectoRepository plantillaProyectoRepository;
-
-    @Inject
     CapituloRepository capituloRepository;
 
     @Inject
@@ -150,7 +144,7 @@ class PublicIdPersistenceTest {
                 Statement statement = connection.createStatement()) {
             statement.execute("TRUNCATE TABLE cronograma, actividad, apu_detalle, apu_seccion, apu, "
                     + "rubro, capitulo, presupuesto, insumo, base_insumos, "
-                    + "plantilla_apu, plantilla_proyecto, "
+                    + "plantilla_apu, "
                     + "parametros_proyecto, firmante, proyecto, "
                     + "token_usuario, refresh_token, usuario RESTART IDENTITY CASCADE");
         }
@@ -191,7 +185,6 @@ class PublicIdPersistenceTest {
         assertRepositoryHasOwnerScopeResolver(baseInsumosRepository, "BaseInsumos");
         assertRepositoryHasOwnerScopeResolver(insumoRepository, "Insumo");
         assertRepositoryHasOwnerScopeResolver(plantillaApuRepository, "PlantillaApu");
-        assertRepositoryHasOwnerScopeResolver(plantillaProyectoRepository, "PlantillaProyecto");
         assertRepositoryHasOwnerScopeResolver(capituloRepository, "Capitulo");
         assertRepositoryHasOwnerScopeResolver(rubroRepository, "Rubro");
         assertRepositoryHasOwnerScopeResolver(cronogramaRepository, "Cronograma");
@@ -222,7 +215,6 @@ class PublicIdPersistenceTest {
         assertFkLong(Firmante.class, "proyectoId");
         assertFkLong(Insumo.class, "baseId");
         assertFkLong(PlantillaApu.class, "usuarioId");
-        assertFkLong(PlantillaProyecto.class, "usuarioId");
         assertFkLong(Presupuesto.class, "proyectoId");
         assertFkLong(Presupuesto.class, "origenId");
         assertFkLong(Proyecto.class, "usuarioId");
@@ -329,7 +321,6 @@ class PublicIdPersistenceTest {
         BaseInsumos base = persistBasePersonal(owner.id, "Personal Base");
         Insumo insumo = persistInsumo(base.id, "PER-EQ-001", "EQUIPO");
         PlantillaApu plantilla = persistPlantillaApu(owner.id);
-        PlantillaProyecto plantillaProyecto = persistPlantillaProyecto(owner.id);
         Capitulo capitulo = persistCapitulo(presupuesto.id, "1");
         Rubro rubro = persistRubro(capitulo.id, apu.id, "1.1", "APU-1");
         Cronograma cronograma = persistCronograma(presupuesto.id);
@@ -343,7 +334,6 @@ class PublicIdPersistenceTest {
         assertOwnerScopePresent(baseInsumosRepository, base.publicId, owner.id, "BaseInsumos");
         assertOwnerScopePresent(insumoRepository, insumo.publicId, owner.id, "Insumo");
         assertOwnerScopePresent(plantillaApuRepository, plantilla.publicId, owner.id, "PlantillaApu");
-        assertOwnerScopePresent(plantillaProyectoRepository, plantillaProyecto.publicId, owner.id, "PlantillaProyecto");
         assertOwnerScopePresent(capituloRepository, capitulo.publicId, owner.id, "Capitulo");
         assertOwnerScopePresent(rubroRepository, rubro.publicId, owner.id, "Rubro");
         assertOwnerScopePresent(cronogramaRepository, cronograma.publicId, owner.id, "Cronograma");
@@ -357,7 +347,6 @@ class PublicIdPersistenceTest {
         assertOwnerScopeEmpty(baseInsumosRepository, base.publicId, foreign.id, "BaseInsumos");
         assertOwnerScopeEmpty(insumoRepository, insumo.publicId, foreign.id, "Insumo");
         assertOwnerScopeEmpty(plantillaApuRepository, plantilla.publicId, foreign.id, "PlantillaApu");
-        assertOwnerScopeEmpty(plantillaProyectoRepository, plantillaProyecto.publicId, foreign.id, "PlantillaProyecto");
         assertOwnerScopeEmpty(capituloRepository, capitulo.publicId, foreign.id, "Capitulo");
         assertOwnerScopeEmpty(rubroRepository, rubro.publicId, foreign.id, "Rubro");
         assertOwnerScopeEmpty(cronogramaRepository, cronograma.publicId, foreign.id, "Cronograma");
@@ -653,16 +642,6 @@ class PublicIdPersistenceTest {
         plantilla.createdAt = Instant.now();
         plantilla.updatedAt = Instant.now();
         plantillaApuRepository.persist(plantilla);
-        return plantilla;
-    }
-
-    private PlantillaProyecto persistPlantillaProyecto(Long ownerId) {
-        PlantillaProyecto plantilla = new PlantillaProyecto();
-        plantilla.usuarioId = ownerId;
-        plantilla.nombre = "Plantilla proyecto personal";
-        plantilla.fechaCreacion = Instant.now();
-        plantilla.snapshotEstructura = "{}";
-        plantillaProyectoRepository.persist(plantilla);
         return plantilla;
     }
 

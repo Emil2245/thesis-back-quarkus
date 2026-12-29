@@ -123,9 +123,9 @@ class NumeracionRubrosIT {
         sinRepetidos(m.presupuesto());
     }
 
-    /** Una versión o una plantilla guardada con la numeración antigua se corrige en la copia; el origen no se toca. */
+    /** La copia de una versión corrige la numeración antigua; la del proyecto la conserva y la corrige su primer cambio. */
     @Test
-    void copiar_la_version_y_crear_desde_plantilla_corrigen_la_numeracion_antigua() {
+    void la_numeracion_antigua_se_corrige_al_copiar_la_version_o_al_cambiar_la_copia_del_proyecto() {
         Mixto m = mixto("p49-copias@ex.com");
         numerarComoAntes(m.presupuesto());
         Map<String, String> antigua = rubros(m.presupuesto());
@@ -138,22 +138,29 @@ class NumeracionRubrosIT {
         assertEquals(corregida, rubros(copia));
         assertEquals(antigua, rubros(m.presupuesto()));
 
-        String plantilla = m.obra.req()
-                .body(Map.of("nombre", "Con numeración antigua"))
-                .post("/api/v1/proyectos/" + m.obra.proyectoId + "/guardar-plantilla")
+        String nuevo = m.obra.req()
+                .body(Map.of("contenido", "ESTRUCTURA"))
+                .post("/api/v1/proyectos/" + m.obra.proyectoId + "/copias")
                 .then()
                 .statusCode(201)
-                .extract()
-                .path("id");
-        String nuevo = m.obra.req()
-                .body(Map.of("nombre", "Desde plantilla"))
-                .post("/api/v1/proyectos/desde-plantilla/" + plantilla)
-                .then()
                 .extract()
                 .path("proyecto.id");
         String presupuestoNuevo =
                 m.obra.leer("/api/v1/proyectos/" + nuevo + "/presupuestos").getString("[0].presupuestoId");
+        assertEquals(antigua, rubros(presupuestoNuevo));
+        m.obra.req()
+                .body(Map.of(
+                        "descripcion",
+                        "Sub C",
+                        "parentId",
+                        m.obra.arbol(presupuestoNuevo).getString("capitulos[0].id")))
+                .post("/api/v1/presupuestos/" + presupuestoNuevo + "/capitulos")
+                .then()
+                .statusCode(201);
+        corregida.put("D1", "1.4");
+        corregida.put("D2", "1.5");
         assertEquals(corregida, rubros(presupuestoNuevo));
+        assertEquals(antigua, rubros(m.presupuesto()));
     }
 
     @Test

@@ -27,7 +27,7 @@ import org.hibernate.Session;
 @ApplicationScoped
 class CopiaDeProyecto {
 
-    /** Nace en borrador, sin marcar y sin plantilla de origen. El logo va en la fila, así que se copia. */
+    /** Nace en borrador y sin marcar. El logo va en la fila, así que se copia. */
     static final TablaCopiada PROYECTO = new TablaCopiada(
             "proyecto",
             List.of(
@@ -43,14 +43,7 @@ class CopiaDeProyecto {
                     "titulo_et_1",
                     "titulo_et_2"),
             Map.of("usuario_id", ":usuario", "nombre_proyecto", "coalesce(cast(:nombre as text), o.nombre_proyecto)"),
-            Set.of(
-                    "id",
-                    "public_id",
-                    "estado",
-                    "disponible_para_copiar",
-                    "plantilla_proyecto_origen_id",
-                    "created_at",
-                    "updated_at"),
+            Set.of("id", "public_id", "estado", "disponible_para_copiar", "created_at", "updated_at"),
             "proyecto o where o.id = :origen");
 
     /** Un proyecto usa una sola base; si por error tuviera más, sus insumos se tratan como ajenos. */

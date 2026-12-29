@@ -11,6 +11,7 @@ import ec.uce.propuestas.insumo.service.IdentidadInsumo;
 import ec.uce.propuestas.insumo.service.ResolverInsumoProyectoService;
 import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
+import ec.uce.propuestas.plantilla.service.SnapshotApuMapper.SnapshotFila;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -140,7 +141,7 @@ public class ResolverInsumoPlantillaService {
             String codigo,
             String descripcion,
             String unidad,
-            List<? extends FilaDePlantilla> filas,
+            List<SnapshotFila> filas,
             boolean sinHerramientaMenor,
             InsumosDelProyecto insumos,
             Set<AdvertenciaPlantillaResponse> advertencias) {
@@ -154,7 +155,7 @@ public class ResolverInsumoPlantillaService {
             armadas.add(herramientaMenor(SeccionTipo.EQUIPO));
             usadas.put(SeccionTipo.EQUIPO, 1);
         }
-        for (FilaDePlantilla f : filas) {
+        for (SnapshotFila f : filas) {
             SeccionTipo seccion;
             try {
                 seccion = SeccionTipo.valueOf(f.seccionTipo());
@@ -183,7 +184,7 @@ public class ResolverInsumoPlantillaService {
     }
 
     private ApuDePlantilla.Fila conInsumo(
-            FilaDePlantilla origen,
+            SnapshotFila origen,
             SeccionTipo seccion,
             InsumosDelProyecto insumos,
             Set<AdvertenciaPlantillaResponse> advertencias) {

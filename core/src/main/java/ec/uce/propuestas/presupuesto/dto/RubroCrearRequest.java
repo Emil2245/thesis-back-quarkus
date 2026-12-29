@@ -18,8 +18,8 @@ import java.util.UUID;
  *       de UUIDv7 en frontera (Plan 07 / WU-03) vía {@code UuidV7.parse}.</li>
  *   <li>{@code cantidad} > 0 validado vía {@code @DecimalMin("0.000001")} y
  *       {@code @NotNull}. La columna BD {@code rubro.cantidad} admite
- *       {@code >= 0} en V001 (sólo para reconstrucción
- *       desde plantilla de proyecto, Plan 016), pero la API REST P-29
+ *       {@code >= 0} en V001 (sólo para copiar la
+ *       estructura de un proyecto, Plan 061), pero la API REST P-29
  *       sigue estricta: cantidad > 0 (v1.1 §2.6).</li>
  * </ul>
  *

@@ -76,7 +76,7 @@ public final class ProyectosSembrados {
     /** Lo que tiene un proyecto aparte de sus versiones. */
     private static final String CONTENIDO_DE_PROYECTO = """
             SELECT concat_ws(' | ', 'proyecto', to_jsonb(y) - '{id,public_id,usuario_id,nombre_proyecto,estado,
-                   disponible_para_copiar,plantilla_proyecto_origen_id,created_at,updated_at}'::text[])
+                   disponible_para_copiar,created_at,updated_at}'::text[])
             FROM proyecto y WHERE y.id = :y
             UNION ALL
             SELECT concat_ws(' | ', 'parametros', to_jsonb(q) - '{proyecto_id,updated_at}'::text[])

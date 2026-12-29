@@ -75,8 +75,7 @@ public class SnapshotApuMapper {
             BigDecimal porcentajeHerramientaMenor,
             String insumoDescripcion,
             String insumoUnidad,
-            UUID insumoCentralId)
-            implements FilaDePlantilla {
+            UUID insumoCentralId) {
 
         public SnapshotFila(
                 String seccionTipo,
@@ -101,7 +100,6 @@ public class SnapshotApuMapper {
                     insumo.centralId());
         }
 
-        @Override
         public ReferenciaInsumo insumo() {
             return new ReferenciaInsumo(insumoCentralId, insumoCodigo, insumoDescripcion, insumoUnidad);
         }

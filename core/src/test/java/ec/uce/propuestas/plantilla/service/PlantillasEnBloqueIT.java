@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.plantilla.dto.PlantillaApuCrearRequest;
-import ec.uce.propuestas.plantilla.dto.ProyectoDesdePlantillaResponse;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteRequest;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteResponse;
 import ec.uce.propuestas.presupuesto.service.PlantillaLoteService;
@@ -21,7 +20,7 @@ import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Plan 055: guardar y aplicar plantillas hace las mismas consultas con 298 y con 818 APU. */
+/** Plan 055: aplicar plantillas hace las mismas consultas con 298 y con 818 APU. */
 @QuarkusTest
 class PlantillasEnBloqueIT {
 
@@ -30,9 +29,6 @@ class PlantillasEnBloqueIT {
 
     @Inject
     EntityManagerFactory fabrica;
-
-    @Inject
-    PlantillaProyectoService deProyecto;
 
     @Inject
     PlantillaApuService deApu;
@@ -51,65 +47,6 @@ class PlantillasEnBloqueIT {
                 + ProyectosSembrados.ADMIN + "') WHERE codigo = '" + ProyectosSembrados.TULCAN + "'");
         tulcan = base.version(ProyectosSembrados.TULCAN, 1);
         recep = base.version(ProyectosSembrados.RECEP, 1);
-    }
-
-    @Test
-    void una_plantilla_de_proyecto_no_hace_mas_consultas_con_mas_apu() {
-        assertEquals(
-                ProyectosSembrados.consultas(fabrica, () -> guardar(tulcan)),
-                ProyectosSembrados.consultas(fabrica, () -> guardar(recep)),
-                "guardar");
-        // Las dos encuentran insumos que copiar; sin ninguno se ahorrarían las consultas que los guardan.
-        ponerEnElCatalogo(tulcan);
-        ponerEnElCatalogo(recep);
-        UUID deTulcan = guardar(tulcan);
-        UUID deRecep = guardar(recep);
-        assertEquals(consultas(() -> aplicar(deTulcan)), consultas(() -> aplicar(deRecep)), "aplicar");
-    }
-
-    /** Con todos los insumos en el catálogo del usuario, cada APU cuesta lo mismo que en el original. */
-    @Test
-    void una_plantilla_de_818_apu_reproduce_filas_y_costos_con_los_precios_del_catalogo() {
-        ponerEnElCatalogo(recep);
-        UUID plantilla = guardar(recep);
-
-        ProyectoDesdePlantillaResponse nuevo = aplicar(plantilla);
-
-        assertEquals(List.of(), nuevo.advertencias());
-        long version =
-                Long.parseLong(base.leer("SELECT p.id FROM presupuesto p JOIN proyecto y ON y.id = p.proyecto_id "
-                                + "WHERE y.public_id = '" + nuevo.proyecto().id() + "'")
-                        .getFirst());
-        for (String sql : List.of(
-                // Costos de cada APU y su lugar en el presupuesto.
-                "SELECT concat_ws('|', c.item, padre.item, c.descripcion, c.orden, r.item, r.codigo, r.descripcion, "
-                        + "r.unidad, r.precio_unitario, a.codigo, a.descripcion, a.unidad, "
-                        + "a.porcentaje_herramienta_menor, a.costo_directo, a.costo_indirecto, a.costo_total, "
-                        + "a.precio_unitario) FROM capitulo c LEFT JOIN capitulo padre ON padre.id = c.parent_id "
-                        + "LEFT JOIN rubro r ON r.capitulo_id = c.id LEFT JOIN apu a ON a.id = r.apu_id "
-                        + "WHERE c.presupuesto_id = :v ORDER BY c.id, r.id",
-                "SELECT concat_ws('|', a.codigo, s.tipo, s.orden, s.subtotal, d.orden, i.codigo, i.precio_unitario, "
-                        + "to_jsonb(d) - '{id,public_id,seccion_id,insumo_id,descripcion,unidad}'::text[]) FROM apu a "
-                        + "JOIN apu_seccion s ON s.apu_id = a.id LEFT JOIN apu_detalle d ON d.seccion_id = s.id "
-                        + "LEFT JOIN insumo i ON i.id = d.insumo_id WHERE a.presupuesto_id = :v "
-                        + "ORDER BY a.id, s.orden, d.orden")) {
-            List<String> original = base.leer(sql.replace(":v", Long.toString(recep.id())));
-            assertTrue(original.size() >= 818, "" + original.size());
-            assertEquals(original, base.leer(sql.replace(":v", Long.toString(version))));
-        }
-        // El texto es el de su insumo central, ya corregido, y no el del ejemplo (plan 062).
-        assertEquals(
-                List.of("true|0"),
-                base.leer(
-                        "SELECT concat_ws('|', (count(*) > 0)::text, count(*) FILTER (WHERE (d.descripcion, d.unidad) "
-                                + "IS DISTINCT FROM (c.descripcion, c.unidad))) FROM apu a JOIN apu_seccion s ON s.apu_id = a.id "
-                                + "JOIN apu_detalle d ON d.seccion_id = s.id JOIN insumo i ON i.id = d.insumo_id "
-                                + "JOIN insumo c ON c.id = i.insumo_central_id WHERE a.presupuesto_id = " + version));
-        assertEquals(
-                List.of("611"),
-                base.leer("SELECT count(*) FROM insumo i JOIN base_insumos b ON b.id = i.base_id JOIN proyecto y "
-                        + "ON y.id = b.proyecto_id WHERE y.public_id = '"
-                        + nuevo.proyecto().id() + "'"));
     }
 
     /** El mismo lote en un presupuesto de 298 APU y en otro de 818, con plantillas de pocas y de muchas filas. */
@@ -140,16 +77,6 @@ class PlantillasEnBloqueIT {
                                 + " AND (n.costo_total <> o.costo_total OR r.precio_total IS DISTINCT FROM n.precio_unitario)"));
     }
 
-    /** Copia los insumos del proyecto a una base personal de su dueño. */
-    private void ponerEnElCatalogo(Version v) {
-        base.ejecutar("INSERT INTO base_insumos (nombre, tipo, usuario_id) VALUES ('Mis precios', 'PERSONAL', "
-                + v.usuarioId() + ")");
-        base.ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
-                + "SELECT (SELECT max(id) FROM base_insumos), i.codigo, i.tipo, i.descripcion, i.unidad, i.precio_unitario "
-                + "FROM insumo i JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = " + v.proyectoId()
-                + " ORDER BY i.id");
-    }
-
     /** 20 plantillas con las APU de RE-CEP que menos o más filas tienen. */
     private List<UUID> plantillas(String orden) {
         return base
@@ -176,16 +103,6 @@ class PlantillasEnBloqueIT {
                 .getFirst();
         return lotes.aplicar(
                 v.publicId(), new PlantillaLoteRequest(UUID.fromString(capitulo), plantillas), v.usuarioId());
-    }
-
-    private UUID guardar(Version v) {
-        return deProyecto
-                .guardarDesdeProyecto(v.proyecto(), "Plantilla", null, v.usuarioId())
-                .id();
-    }
-
-    private ProyectoDesdePlantillaResponse aplicar(UUID plantilla) {
-        return deProyecto.aplicar(plantilla, "Desde plantilla", recep.usuarioId());
     }
 
     /**

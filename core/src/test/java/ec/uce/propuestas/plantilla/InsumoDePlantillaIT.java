@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
-import io.restassured.path.json.JsonPath;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -92,31 +91,12 @@ class InsumoDePlantillaIT {
     }
 
     @Test
-    void plantilla_de_proyecto_no_toma_otro_insumo_con_el_mismo_codigo() throws Exception {
-        String martillo = insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85");
-        String capitulo = origen.capitulo("Obra");
-        origen.rubro(capitulo, apuCon("EQUIPO", martillo), "1");
-        String otroApu = origen.apu("A2");
-        origen.fila(otroApu, "EQUIPO", martillo, "1", "1");
-        origen.rubro(capitulo, otroApu, "1");
-        String plantilla = plantillaDeProyecto();
+    void plantilla_de_apu_no_toma_el_insumo_de_una_base_central_con_el_mismo_codigo() throws Exception {
+        String plantilla =
+                plantillaDeApu(apuCon("EQUIPO", insumo(origen, "EQUIPO", "Martillo neumático", "h", "4.85")));
         central("EQUIPO", "Retroexcavadora", "h", "32.40");
 
-        JsonPath creado = aplicarProyecto(plantilla)
-                .statusCode(200)
-                .body("advertencias", hasSize(1))
-                // El código es de una retroexcavadora que está en la base, no en el proyecto.
-                .body("advertencias[0].motivo", equalTo(NO_EXISTE))
-                .extract()
-                .jsonPath();
-
-        assertEquals(List.of(), insumosDe(creado.getString("proyecto.id")));
-        assertEquals(
-                List.of(
-                        "Martillo neumático|h|0.000000",
-                        "Martillo neumático|h|0.000000",
-                        "Martillo neumático|h|0.000000"),
-                filasDeProyecto(creado.getString("proyecto.id"), "EQUIPO"));
+        quedaPendiente(plantilla);
     }
 
     // ── Se sigue buscando en las demás bases, en el mismo orden ──────────────
@@ -392,8 +372,13 @@ class InsumoDePlantillaIT {
         assertFalse(tieneHerramientaMenor(copia));
         assertCostoDirecto("19.70", copia.extract().jsonPath().getString("costoDirecto"));
 
-        String deProyecto =
-                aplicarProyecto(plantillaDeProyecto()).extract().jsonPath().getString("proyecto.id");
+        String deProyecto = origen.req()
+                .body(Map.of("contenido", "ESTRUCTURA"))
+                .post("/api/v1/proyectos/" + origen.proyectoId + "/copias")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("proyecto.id");
         assertEquals(0, filasHerramientaMenor(deProyecto));
 
         // Con la fila en el original, la copia también la tiene.
@@ -457,27 +442,10 @@ class InsumoDePlantillaIT {
                 .path("id");
     }
 
-    private String plantillaDeProyecto() {
-        return origen.req()
-                .body(Map.of("nombre", "Plantilla de prueba"))
-                .post("/api/v1/proyectos/" + origen.proyectoId + "/guardar-plantilla")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("id");
-    }
-
     private ValidatableResponse cargarApu(ObraApi destino, String plantilla) {
         return destino.req()
                 .body(Map.of("descripcion", "Desde plantilla", "unidad", "u", "plantillaId", plantilla))
                 .post("/api/v1/presupuestos/" + destino.presupuestoId + "/apus")
-                .then();
-    }
-
-    private ValidatableResponse aplicarProyecto(String plantilla) {
-        return origen.req()
-                .body(Map.of("nombre", "Obra nueva"))
-                .post("/api/v1/proyectos/desde-plantilla/" + plantilla)
                 .then();
     }
 
@@ -577,15 +545,6 @@ class InsumoDePlantillaIT {
                         JOIN apu a ON a.id = s.apu_id JOIN presupuesto p ON p.id = a.presupuesto_id
                         JOIN proyecto y ON y.id = p.proyecto_id WHERE d.es_herramienta_menor AND y.public_id = ?::uuid
                         """, proyecto).getFirst());
-    }
-
-    private List<String> filasDeProyecto(String proyecto, String seccion) throws Exception {
-        return leer("""
-                SELECT concat_ws('|', d.descripcion, d.unidad, d.costo) FROM apu_detalle d
-                JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a ON a.id = s.apu_id
-                JOIN presupuesto p ON p.id = a.presupuesto_id JOIN proyecto y ON y.id = p.proyecto_id
-                WHERE NOT d.es_herramienta_menor AND y.public_id = ?::uuid AND s.tipo = ? ORDER BY d.id
-                """, proyecto, seccion);
     }
 
     private List<String> insumosDe(String proyecto) throws Exception {

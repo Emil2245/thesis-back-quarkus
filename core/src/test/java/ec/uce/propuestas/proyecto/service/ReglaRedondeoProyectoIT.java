@@ -238,24 +238,17 @@ class ReglaRedondeoProyectoIT {
     }
 
     @Test
-    void un_proyecto_creado_desde_plantilla_lleva_la_regla_y_el_mismo_precio_en_apu_y_rubro() {
-        ObraApi obra = nueva("p48-plantilla@ex.com");
+    void copiar_la_estructura_lleva_la_regla_y_el_mismo_precio_en_apu_y_rubro() {
+        ObraApi obra = nueva("p48-copia@ex.com");
         obraDeEjemplo(obra);
         cambiarRegla(obra, cuerpo(PerfilRedondeo.PRECIO_A_5.regla().conEmpates(RoundingMode.HALF_EVEN)))
                 .then()
                 .statusCode(200);
-        String plantilla = obra.req()
-                .body(Map.of("nombre", "Con regla"))
-                .post("/api/v1/proyectos/" + obra.proyectoId + "/guardar-plantilla")
+        String nuevo = obra.req()
+                .body(Map.of("contenido", "ESTRUCTURA"))
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/copias")
                 .then()
                 .statusCode(201)
-                .extract()
-                .path("id");
-        String nuevo = obra.req()
-                .body(Map.of("nombre", "Desde plantilla"))
-                .post("/api/v1/proyectos/desde-plantilla/" + plantilla)
-                .then()
-                .statusCode(200) // 200 y no 201: avisa de que los insumos propios quedan sin precio
                 .extract()
                 .path("proyecto.id");
 
@@ -265,7 +258,13 @@ class ReglaRedondeoProyectoIT {
         assertEquals(CI, p.getString("porcentajeIndirecto"));
         String presupuesto =
                 leer(obra, "/api/v1/proyectos/" + nuevo + "/presupuestos").getString("[0].presupuestoId");
-        String apu = obra.arbol(presupuesto).getString("capitulos[0].rubros[0].apuId");
+        String apu = obra.req()
+                .body(Map.of("codigo", "A2", "descripcion", "APU A2", "unidad", "u"))
+                .post("/api/v1/presupuestos/" + presupuesto + "/apus")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
         String insumo = obra.req()
                 .body(Map.of(
                         "codigo", "MT-9",
@@ -279,10 +278,16 @@ class ReglaRedondeoProyectoIT {
                 .extract()
                 .path("id");
         obra.fila(apu, "MATERIAL", insumo, "2.412", null);
+        String capitulo = obra.arbol(presupuesto).getString("capitulos[0].id");
+        obra.req()
+                .body(Map.of("apuId", apu, "cantidad", "1"))
+                .post("/api/v1/presupuestos/" + presupuesto + "/capitulos/" + capitulo + "/rubros")
+                .then()
+                .statusCode(201);
 
         // 2.412 × 5.61 = 13.53132 → 13.53; × 1.127998 = 15.26181294 → 15.26181
         igual("15.26181", leer(obra, "/api/v1/apus/" + apu).getString("precioUnitario"));
-        igual("15.26181", obra.arbol(presupuesto).getString("capitulos[0].rubros[0].precioUnitario"));
+        igual("15.26181", obra.arbol(presupuesto).getString("capitulos[0].rubros[1].precioUnitario"));
     }
 
     /** Material 12.34 y CI 25 %: costo 15.425; precio 15.43 hacia arriba y 15.42 al par. */

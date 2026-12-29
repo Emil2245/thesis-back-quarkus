@@ -21,15 +21,15 @@ class SchemaBaselineIT {
     private static final Set<String> TABLES =
             names("usuario,refresh_token,token_usuario,proyecto,firmante,parametros_sistema,parametros_proyecto,"
                     + "base_insumos,insumo,unidad_catalogo,presupuesto,capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,"
-                    + "plantilla_proyecto,cronograma,actividad,valor_referencia,log_actividad,descuento_global_snapshot,"
+                    + "cronograma,actividad,valor_referencia,log_actividad,descuento_global_snapshot,"
                     + "presupuesto_descuento_global,presupuesto_rubro,cronograma_actividad,"
                     + "documento_exportacion,documento_descarga_ticket,intento_inicio_sesion,recalculo_pendiente");
     private static final Set<String> PUBLIC_TABLES =
             names("usuario,firmante,proyecto,presupuesto,capitulo,rubro,apu,apu_detalle,base_insumos,insumo,"
-                    + "plantilla_apu,plantilla_proyecto,cronograma,actividad,log_actividad");
+                    + "plantilla_apu,cronograma,actividad,log_actividad");
     private static final Set<String> IDENTITY_TABLES =
             names("usuario,refresh_token,token_usuario,proyecto,firmante,base_insumos,insumo,presupuesto,"
-                    + "capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,plantilla_proyecto,cronograma,actividad,presupuesto_rubro,cronograma_actividad,"
+                    + "capitulo,apu,apu_seccion,apu_detalle,rubro,plantilla_apu,cronograma,actividad,presupuesto_rubro,cronograma_actividad,"
                     + "log_actividad,documento_exportacion");
     private static final Set<String> RANGES = names(
             "rango_hm_min,rango_hm_max,rango_ci_min,rango_ci_max,rango_descuento_min,rango_descuento_max,rango_iva_min,rango_iva_max");
@@ -89,15 +89,14 @@ class SchemaBaselineIT {
             assertEquals(4, value.scale(), range);
         }
         assertColumns(
-                "proyecto:titulo_et_1:text,proyecto:titulo_et_2:text,proyecto:plantilla_proyecto_origen_id:bigint,"
+                "proyecto:titulo_et_1:text,proyecto:titulo_et_2:text,"
                         + "apu:especificacion_tecnica:text,plantilla_apu:especificacion_tecnica:text,plantilla_apu:snapshot_secciones:jsonb,"
-                        + "plantilla_proyecto:snapshot_estructura:jsonb,descuento_global_snapshot:porcentaje_aplicado:numeric,"
+                        + "descuento_global_snapshot:porcentaje_aplicado:numeric,"
                         + "descuento_global_snapshot:valores_originales:jsonb,presupuesto_descuento_global:porcentaje_actual:numeric,"
                         + "presupuesto_rubro:presupuesto_id:bigint,presupuesto_rubro:apu_id:bigint,cronograma_actividad:presupuesto_id:bigint,cronograma_actividad:rubro_id:bigint");
-        assertForeignKeys(
-                "base_insumos:usuario_id:usuario,insumo:insumo_central_id:insumo,proyecto:plantilla_proyecto_origen_id:plantilla_proyecto,"
-                        + "presupuesto_rubro:presupuesto_id:presupuesto,presupuesto_rubro:apu_id:apu,"
-                        + "cronograma_actividad:presupuesto_id:presupuesto,cronograma_actividad:rubro_id:rubro");
+        assertForeignKeys("base_insumos:usuario_id:usuario,insumo:insumo_central_id:insumo,"
+                + "presupuesto_rubro:presupuesto_id:presupuesto,presupuesto_rubro:apu_id:apu,"
+                + "cronograma_actividad:presupuesto_id:presupuesto,cronograma_actividad:rubro_id:rubro");
     }
 
     @Test

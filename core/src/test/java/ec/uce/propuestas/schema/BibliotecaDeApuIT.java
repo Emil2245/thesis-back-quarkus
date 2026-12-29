@@ -18,7 +18,6 @@ import ec.uce.propuestas.plantilla.dto.PlantillaApuCrearRequest;
 import ec.uce.propuestas.plantilla.dto.PlantillaApuResumenResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.service.PlantillaApuService;
-import ec.uce.propuestas.plantilla.service.PlantillaProyectoService;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteRequest;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteResponse;
 import ec.uce.propuestas.presupuesto.service.PlantillaLoteService;
@@ -76,9 +75,6 @@ class BibliotecaDeApuIT {
 
     @Inject
     PlantillaApuAdminService deAdministracion;
-
-    @Inject
-    PlantillaProyectoService deProyectos;
 
     @Inject
     PlantillaLoteService lotes;
@@ -424,18 +420,24 @@ class BibliotecaDeApuIT {
         assertEquals(List.of(), aplicar(proyecto, personal));
         assertEquals(List.of("EQ-0001|Martillo neumático|4.850000"), equipos(proyecto));
 
-        UUID deProyecto = deProyectos
-                .guardarDesdeProyecto(publicoDe(copia), "Obra", null, john)
-                .id();
-        var nuevo = deProyectos.aplicar(deProyecto, "Otra obra", john);
+        // Los 11 APU en un lote: cada insumo sale de su base central con el texto corregido.
+        List<UUID> todas = base
+                .leer("SELECT a.id FROM apu a JOIN presupuesto p ON p.id = a.presupuesto_id WHERE p.es_vigente "
+                        + "AND p.proyecto_id = " + copia + " ORDER BY a.id")
+                .stream()
+                .map(id -> plantillas
+                        .guardarDesdeApu(Long.parseLong(id), new PlantillaApuCrearRequest("APU " + id, null), john)
+                        .id())
+                .toList();
+        long otra = proyectoVacio();
+        conCapitulo(otra);
         // Solo falta el que no está en la base central, una herramienta menor escrita como equipo.
         assertEquals(
                 List.of("EQ-0005"),
-                nuevo.advertencias().stream()
+                enLote(otra, todas).stream()
+                        .flatMap(r -> r.advertencias().stream())
                         .map(AdvertenciaPlantillaResponse::insumoCodigo)
                         .toList());
-        long otra = numero(
-                "SELECT id FROM proyecto WHERE public_id = '" + nuevo.proyecto().id() + "'");
         assertEquals(
                 List.of("25|25"),
                 base.leer("SELECT concat_ws('|', count(*), count(i.insumo_central_id)) " + delProyecto(otra)));
@@ -536,11 +538,6 @@ class BibliotecaDeApuIT {
 
     private UUID plantilla(String nombre) {
         return UUID.fromString(base.leer("SELECT public_id FROM plantilla_apu WHERE nombre = '" + nombre + "'")
-                .getFirst());
-    }
-
-    private UUID publicoDe(long proyecto) {
-        return UUID.fromString(base.leer("SELECT public_id FROM proyecto WHERE id = " + proyecto)
                 .getFirst());
     }
 

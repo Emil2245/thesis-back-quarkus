@@ -23,18 +23,13 @@ import org.hibernate.Session;
 /**
  * Plan 055 — guarda lo que sale de una plantilla con una sentencia por tabla, tenga las filas que tenga. Las
  * filas viajan como un JSON que PostgreSQL abre con {@code jsonb_to_recordset}, y cada una encuentra a su padre
- * por la clave que es única en la versión, como en {@code CopiaDeVersion}: el ítem del capítulo, el código del
- * APU y el tipo de la sección.
+ * por la clave que es única en la versión, como en {@code CopiaDeVersion}: el código del APU y el tipo de la
+ * sección.
  *
  * <p>Los importes entran en cero: quien llama recalcula después.
  */
 @ApplicationScoped
 public class AltaEnBloque {
-
-    public record CapituloNuevo(String item, String padre, String descripcion, int orden) {}
-
-    public record RubroNuevo(
-            String capitulo, String apu, String item, String codigo, String descripcion, String unidad) {}
 
     private record InsumoNuevo(
             String codigo,
@@ -164,33 +159,6 @@ public class AltaEnBloque {
                         + "join apu_seccion s on s.apu_id = a.id and s.tipo = f.tipo order by f.n",
                 presupuestoId,
                 filas);
-    }
-
-    void guardarCapitulos(Long presupuestoId, List<CapituloNuevo> capitulos) {
-        insertar(
-                "insert into capitulo (presupuesto_id, item, descripcion, orden, total) "
-                        + "select :presupuesto, item, descripcion, orden, 0 from jsonb_to_recordset(cast(:filas as jsonb)) "
-                        + "as f(n int, item text, descripcion text, orden smallint) order by n",
-                presupuestoId,
-                capitulos);
-        insertar(
-                "update capitulo c set parent_id = p.id from jsonb_to_recordset(cast(:filas as jsonb)) "
-                        + "as f(item text, padre text) join capitulo p on p.presupuesto_id = :presupuesto "
-                        + "and p.item = f.padre where c.presupuesto_id = :presupuesto and c.item = f.item",
-                presupuestoId,
-                capitulos);
-    }
-
-    void guardarRubros(Long presupuestoId, List<RubroNuevo> rubros) {
-        insertar(
-                "insert into rubro (capitulo_id, apu_id, item, codigo, descripcion, unidad, cantidad, precio_unitario, "
-                        + "precio_total) select c.id, a.id, f.item, f.codigo, f.descripcion, f.unidad, 0, 0, 0 "
-                        + "from jsonb_to_recordset(cast(:filas as jsonb)) as f(n int, capitulo text, apu text, "
-                        + "item text, codigo text, descripcion text, unidad text) "
-                        + "join capitulo c on c.presupuesto_id = :presupuesto and c.item = f.capitulo "
-                        + "join apu a on a.presupuesto_id = :presupuesto and a.codigo = f.apu order by f.n",
-                presupuestoId,
-                rubros);
     }
 
     private void insertar(String sql, Long presupuestoId, List<?> filas) {

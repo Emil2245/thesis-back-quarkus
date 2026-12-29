@@ -168,10 +168,21 @@ class CopiaDeProyectoIT {
     void copiar_no_hace_mas_consultas_con_mas_apu() {
         Version tulcan = base.version(ProyectosSembrados.TULCAN, 1);
         Version recep = base.version(ProyectosSembrados.RECEP, 1);
-        long con298 = ProyectosSembrados.consultas(fabrica, () -> copiar(tulcan, null));
-        long con818 = ProyectosSembrados.consultas(fabrica, () -> copiar(recep, null));
-        assertEquals(con298, con818);
-        assertTrue(con818 <= 30, "consultas de la copia: " + con818);
+        for (ContenidoCopia contenido : ContenidoCopia.values()) {
+            var req = new CopiarProyectoRequest(null, contenido.name());
+            long con298 =
+                    ProyectosSembrados.consultas(fabrica, () -> copias.copiarEjemplo(tulcan.proyecto(), john, req));
+            long con818 =
+                    ProyectosSembrados.consultas(fabrica, () -> copias.copiarEjemplo(recep.proyecto(), john, req));
+            assertEquals(con298, con818, "copiar " + contenido);
+            assertTrue(con818 <= 30, "consultas de la copia: " + con818);
+            assertEquals(
+                    ProyectosSembrados.consultas(
+                            fabrica, () -> copias.duplicar(tulcan.proyecto(), tulcan.usuarioId(), req)),
+                    ProyectosSembrados.consultas(
+                            fabrica, () -> copias.duplicar(recep.proyecto(), recep.usuarioId(), req)),
+                    "duplicar " + contenido);
+        }
     }
 
     /** El fallo llega en la última tabla, con todo lo demás ya escrito. */

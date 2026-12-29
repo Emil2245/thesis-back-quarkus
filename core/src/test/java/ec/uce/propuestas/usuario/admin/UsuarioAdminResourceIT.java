@@ -782,7 +782,6 @@ class UsuarioAdminResourceIT {
                 "/admin/usuarios",
                 "/admin/bases-centrales",
                 "/admin/plantillas-apu",
-                "/admin/plantillas-proyecto",
                 "/admin/valores-referencia",
                 "/admin/logs")) {
             assertEquals(200, comoAdmin(ab[0], "GET", ruta, null).statusCode(), ruta);

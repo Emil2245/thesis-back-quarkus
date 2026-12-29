@@ -68,20 +68,6 @@ CREATE TABLE token_usuario (
 -- =====================================================================================================
 -- Proyectos
 -- =====================================================================================================
-CREATE TABLE plantilla_proyecto (
-  id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  public_id           UUID        NOT NULL UNIQUE DEFAULT uuidv7(),
-  usuario_id          BIGINT      REFERENCES usuario(id) ON DELETE CASCADE,
-  nombre              TEXT        NOT NULL,
-  fecha_creacion      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  snapshot_estructura JSONB       NOT NULL,
-  descripcion         TEXT,
-  tipo                VARCHAR(10) NOT NULL DEFAULT 'PERSONAL' CHECK (tipo IN ('SISTEMA','PERSONAL')),
-  CONSTRAINT ck_plantilla_proyecto_tipo_dueno
-    CHECK ((tipo = 'SISTEMA' AND usuario_id IS NULL)
-        OR (tipo = 'PERSONAL' AND usuario_id IS NOT NULL))
-);
-
 CREATE TABLE proyecto (
   id                           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   public_id                    UUID         NOT NULL UNIQUE DEFAULT uuidv7(),
@@ -100,7 +86,6 @@ CREATE TABLE proyecto (
   logo                         BYTEA,
   titulo_et_1                  TEXT,
   titulo_et_2                  TEXT,
-  plantilla_proyecto_origen_id BIGINT       REFERENCES plantilla_proyecto(id) ON DELETE SET NULL,
   created_at                   TIMESTAMPTZ  NOT NULL DEFAULT now(),
   updated_at                   TIMESTAMPTZ  NOT NULL DEFAULT now(),
   -- Solo cuenta si el dueño es un SUPER_ADMIN activo (plan 055).
@@ -521,7 +506,6 @@ CREATE INDEX ix_firmante_proyecto          ON firmante(proyecto_id);
 CREATE INDEX ix_actividad_cronograma       ON actividad(cronograma_id);
 CREATE INDEX ix_plantilla_usuario          ON plantilla_apu(usuario_id);
 CREATE INDEX ix_plantilla_apu_busqueda_fts ON plantilla_apu USING GIN (busqueda_fts);
-CREATE INDEX ix_plantilla_proyecto_usuario ON plantilla_proyecto(usuario_id);
 CREATE INDEX ix_log_fecha                  ON log_actividad(created_at DESC);
 CREATE INDEX ix_log_usuario                ON log_actividad(usuario_id);
 CREATE UNIQUE INDEX ux_log_actividad_public_id ON log_actividad(public_id);
@@ -552,7 +536,7 @@ DO $$
 DECLARE
   _tabla TEXT;
 BEGIN
-  FOREACH _tabla IN ARRAY ARRAY['usuario', 'plantilla_proyecto', 'proyecto', 'firmante', 'base_insumos', 'insumo',
+  FOREACH _tabla IN ARRAY ARRAY['usuario', 'proyecto', 'firmante', 'base_insumos', 'insumo',
       'presupuesto', 'capitulo', 'apu', 'apu_detalle', 'rubro', 'plantilla_apu', 'cronograma', 'actividad'] LOOP
     EXECUTE format('CREATE TRIGGER trg_public_id_immutable BEFORE UPDATE OF public_id ON %I '
       'FOR EACH ROW EXECUTE FUNCTION fn_assert_public_id_immutable()', _tabla);

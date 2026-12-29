@@ -18,9 +18,8 @@ import org.hibernate.generator.EventType;
  * BIGINT (internos).
  *
  * <p>La columna {@code cantidad} admite {@code >= 0} (V001) para
- * soportar rubros pendientes reconstruidos desde plantilla de proyecto
- * (Plan 06). La API REST (Plan 023) sigue exigiendo {@code cantidad > 0}
- * vía los DTOs.
+ * la copia de solo la estructura de un proyecto (Plan 061). La API REST
+ * (Plan 023) sigue exigiendo {@code cantidad > 0} vía los DTOs.
  */
 @Entity
 @Table(name = "rubro")
