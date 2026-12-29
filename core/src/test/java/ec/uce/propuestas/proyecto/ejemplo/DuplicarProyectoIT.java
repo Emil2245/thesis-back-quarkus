@@ -118,10 +118,13 @@ class DuplicarProyectoIT {
         for (Response r : List.of(
                 duplicar(john, "no-es-uuid", null, null),
                 duplicar(john, tulcan.proyecto(), "x".repeat(201), null),
+                duplicar(john, tulcan.proyecto(), null, "CASI_TODO"),
+                duplicar(john, tulcan.proyecto(), null, ""),
+                ObraApi.req(john).body("{\"contenido\": 1}").post(copias(tulcan.proyecto())),
+                copiarEjemplo("CASI_TODO"),
                 ObraApi.req(john).post(copias(tulcan.proyecto())))) {
             r.then().statusCode(400).body("codigo", equalTo("validacion"));
         }
-        duplicar(john, tulcan.proyecto(), null, "CASI_TODO").then().statusCode(400);
         assertEquals(antes, proyectos());
 
         // Un administrador sí duplica lo suyo, y por aquí con sus propios precios y firmantes.
@@ -188,6 +191,31 @@ class DuplicarProyectoIT {
                     List.of(201, 201, 204), r.stream().map(Response::statusCode).toList());
             assertEquals(original, base.contenidoDeProyecto(id(r.getFirst())));
             duplicar(john, tulcan.proyecto(), null, null).then().statusCode(404);
+        }
+    }
+
+    /** La copia pedida mientras se guardan los parámetros lleva los nuevos, con los importes que les tocan. */
+    @Test
+    void duplicar_espera_a_quien_edita_los_parametros() throws Exception {
+        List<String> antes = base.contenidoDeProyecto(tulcan.proyectoId());
+        String indirecto = base.leer("SELECT porcentaje_indirecto FROM parametros_proyecto WHERE proyecto_id = "
+                        + tulcan.proyectoId())
+                .getFirst();
+        try (ColaDeBloqueos cola =
+                ColaDeBloqueos.retener(ds, "proyecto", tulcan.proyecto().toString())) {
+            cola.encolar(() -> ObraApi.req(john)
+                    .body(Map.of(
+                            "porcentajeHerramientaMenor", "0.0700",
+                            "porcentajeIndirecto", indirecto,
+                            "iva", "0.1300",
+                            "moneda", "USD"))
+                    .put(PROYECTOS + tulcan.proyecto() + "/parametros"));
+            cola.encolar(() -> duplicar(john, tulcan.proyecto(), null, null));
+            List<Response> r = cola.soltar();
+            assertEquals(List.of(200, 201), r.stream().map(Response::statusCode).toList());
+            List<String> editado = base.contenidoDeProyecto(tulcan.proyectoId());
+            assertNotEquals(antes, editado);
+            assertEquals(editado, base.contenidoDeProyecto(id(r.getLast())));
         }
     }
 

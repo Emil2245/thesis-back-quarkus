@@ -209,7 +209,7 @@ class PreciosDeLaCopiaIT {
     void tambien_toma_los_precios_vigentes_si_solo_se_copia_la_estructura() {
         subirCentrales("true");
         var copia =
-                copias.copiarEjemplo(lico.proyecto(), john, new CopiarProyectoRequest(null, ContenidoCopia.ESTRUCTURA));
+                copias.copiarEjemplo(lico.proyecto(), john, new CopiarProyectoRequest(null, "ESTRUCTURA"));
         assertEquals("25 1 [0.000000]", resumen(copia));
         long todo = id(copiar(ProyectosSembrados.LICO));
         // Los APU son los de la copia completa; solo faltan las cantidades.

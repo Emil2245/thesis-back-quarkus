@@ -53,14 +53,14 @@ public class CopiaProyectoService {
     public CopiaProyectoResponse copiarEjemplo(UUID ejemploId, Long usuarioId, CopiarProyectoRequest req) {
         Long origen = bloquear(consulta(EJEMPLO, ejemploId), "Proyecto de ejemplo no encontrado");
         // Los firmantes son personas de otra cuenta: no se copian.
-        Long nuevo = copiaDeProyecto.copiar(origen, usuarioId, nombre(req), req.contenido(), false);
+        Long nuevo = copiaDeProyecto.copiar(origen, usuarioId, nombre(req), req.queCopiar(), false);
         var precios = preciosVigentesService.aplicar(nuevo);
         // Sin cambios de precio los importes ya son los del ejemplo, y no se tocan.
         if (precios.cambiados() > 0) {
             vistasCronogramaService.recalcularConservandoRevision(
                     nuevo, () -> recalculoService.recalcularHmProyecto(nuevo));
         }
-        return terminar(ejemploId, nuevo, usuarioId, "ejemplo", req.contenido(), precios);
+        return terminar(ejemploId, nuevo, usuarioId, "ejemplo", req.queCopiar(), precios);
     }
 
     /** También para un administrador: por aquí solo copia lo suyo. */
@@ -69,9 +69,9 @@ public class CopiaProyectoService {
         Long origen =
                 bloquear(consulta(PROPIO, proyectoId).setParameter("usuario", usuarioId), "Proyecto no encontrado");
         Long nuevo = copiaDeProyecto.copiar(
-                origen, usuarioId, nombre(req), req.contenido(), req.contenido() == ContenidoCopia.TODO);
+                origen, usuarioId, nombre(req), req.queCopiar(), req.queCopiar() == ContenidoCopia.TODO);
         return terminar(
-                proyectoId, nuevo, usuarioId, "propio", req.contenido(), new PreciosVigentesService.Resultado(0, 0));
+                proyectoId, nuevo, usuarioId, "propio", req.queCopiar(), new PreciosVigentesService.Resultado(0, 0));
     }
 
     /**
