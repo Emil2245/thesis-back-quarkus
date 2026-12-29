@@ -192,8 +192,14 @@ public class ResolverInsumoProyectoService {
         Optional<Insumo> enlazado =
                 enlazados.stream().filter(buscado::mismoTipoYUnidad).findFirst();
         if (enlazado.isPresent()) return enlazado;
+        return conSuCodigoODerivado(origen, conCodigo, buscado::esDe);
+    }
+
+    /** El primero que sirve de los que tienen su código, o el {@code (2)}, el {@code (3)}… hasta uno libre. */
+    static Optional<Insumo> conSuCodigoODerivado(
+            Insumo origen, Function<String, Optional<Insumo>> conCodigo, Predicate<Insumo> sirve) {
         Optional<Insumo> ocupante = conCodigo.apply(origen.codigo);
-        for (int numero = 2; ocupante.isPresent() && !buscado.esDe(ocupante.get()); numero++) {
+        for (int numero = 2; ocupante.isPresent() && !sirve.test(ocupante.get()); numero++) {
             ocupante = conCodigo.apply(CodigoDerivado.derivar(origen.codigo, numero));
         }
         return ocupante;

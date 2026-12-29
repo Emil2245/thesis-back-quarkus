@@ -27,6 +27,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -35,7 +38,8 @@ import java.util.stream.Stream;
  * sea con otro código, y se conserva el suyo. Si el código es de otro insumo, entra con uno derivado (plan 061):
  * dos bases centrales numeran cada una los suyos. «El mismo» es el que lo es para una plantilla: enlazado con el
  * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}, en el proyecto y en la base
- * que se copia, salvo que viniera de otro insumo de la misma base central.
+ * que se copia, salvo que viniera de otro insumo de la misma base central. Cada insumo del proyecto es el mismo que
+ * uno solo de la base: omitir otro por él perdería su precio.
  *
  * <p>Plan 07 — el {@code baseId} y el {@code proyectoId} del request son
  * identidades externas UUIDv7. La validación UUIDv7 se aplica en la frontera
@@ -169,34 +173,47 @@ public class CopiaBaseService {
                         .collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(c -> c.id, c -> c));
+        // Si su central se acaba de borrar, se copia sin enlace.
+        Function<Insumo, Long> centralDe = ins -> {
+            Long enlace = esCentral ? ins.id : ins.insumoCentralId;
+            return enlace != null && vivos.contains(enlace) ? enlace : null;
+        };
+        Map<Insumo, Insumo> estaban = yaEstaban(
+                deLaBase,
+                List.of(
+                        (ins, sirve) -> Optional.ofNullable(centralDe.apply(ins))
+                                .flatMap(central -> porCentral.getOrDefault(central, List.of()).stream()
+                                        .filter(sirve.and(IdentidadInsumo.de(ins)::mismoTipoYUnidad))
+                                        .findFirst()),
+                        (ins, sirve) -> Optional.ofNullable(porCodigo.get(ins.codigo))
+                                .filter(sirve.and(IdentidadInsumo.de(ins)::esDe)),
+                        (ins, sirve) -> ResolverInsumoProyectoService.conSuCodigoODerivado(
+                                ins,
+                                codigo -> Optional.ofNullable(porCodigo.get(codigo)),
+                                sirve.and(IdentidadInsumo.de(ins)::esDe)),
+                        (ins, sirve) -> Optional.ofNullable(unicos.get(IdentidadInsumo.de(ins)))
+                                .filter(sirve)
+                                .filter(i -> !IdentidadInsumo.deOtroDeLaMismaBase(
+                                        centrales.get(i.insumoCentralId), centrales.get(centralDe.apply(ins))))));
         Set<String> ocupados = new HashSet<>(porCodigo.keySet());
 
         List<String> omitidos = new ArrayList<>();
         List<OtroCodigo> copiadosConOtroCodigo = new ArrayList<>();
         List<OtroCodigo> omitidosConOtroCodigo = new ArrayList<>();
         for (Insumo ins : deLaBase) {
-            Long enlace = esCentral ? ins.id : ins.insumoCentralId;
-            // Si su central se acaba de borrar, se copia sin enlace.
-            Long central = enlace != null && vivos.contains(enlace) ? enlace : null;
-            Optional<Insumo> estaba = ResolverInsumoProyectoService.elMismo(
-                            ins,
-                            central == null ? List.of() : porCentral.getOrDefault(central, List.of()),
-                            codigo -> Optional.ofNullable(porCodigo.get(codigo)))
-                    .or(() -> Optional.ofNullable(unicos.get(IdentidadInsumo.de(ins)))
-                            .filter(i -> !IdentidadInsumo.deOtroDeLaMismaBase(
-                                    centrales.get(i.insumoCentralId), centrales.get(central))));
-            Insumo usado;
-            if (estaba.isPresent()) {
-                usado = estaba.get();
+            Insumo usado = estaban.get(ins);
+            boolean estaba = usado != null;
+            if (estaba) {
                 omitidos.add(ins.codigo);
             } else {
-                usado = ResolverInsumoProyectoService.copiaConCodigoLibre(ins, central, ocupados::contains);
+                usado = ResolverInsumoProyectoService.copiaConCodigoLibre(
+                        ins, centralDe.apply(ins), ocupados::contains);
                 usado.baseId = destinoBase.id;
                 insumoRepository.persist(usado);
                 ocupados.add(usado.codigo);
             }
             if (!usado.codigo.equals(ins.codigo)) {
-                (estaba.isPresent() ? omitidosConOtroCodigo : copiadosConOtroCodigo)
+                (estaba ? omitidosConOtroCodigo : copiadosConOtroCodigo)
                         .add(new OtroCodigo(ins.codigo, usado.codigo, usado.descripcion));
             }
         }
@@ -217,5 +234,27 @@ public class CopiaBaseService {
                         "cantidadOmitidos",
                         omitidos.size()));
         return new CopiaBaseResultadoResponse(copiados, omitidos, copiadosConOtroCodigo, omitidosConOtroCodigo);
+    }
+
+    /**
+     * Qué insumo del proyecto es cada uno de la base. Las maneras de reconocerlo van de la más segura a la menos, cada
+     * una para toda la base, y ninguna devuelve uno que ya es el de otro.
+     *
+     * @param maneras buscan el insumo del proyecto, entre los que sirven
+     */
+    private static Map<Insumo, Insumo> yaEstaban(
+            List<Insumo> deLaBase, List<BiFunction<Insumo, Predicate<Insumo>, Optional<Insumo>>> maneras) {
+        Map<Insumo, Insumo> estaban = new HashMap<>();
+        Set<Insumo> tomados = new HashSet<>();
+        for (var manera : maneras) {
+            for (Insumo ins : deLaBase) {
+                if (estaban.containsKey(ins)) continue;
+                manera.apply(ins, i -> !tomados.contains(i)).ifPresent(i -> {
+                    estaban.put(ins, i);
+                    tomados.add(i);
+                });
+            }
+        }
+        return estaban;
     }
 }

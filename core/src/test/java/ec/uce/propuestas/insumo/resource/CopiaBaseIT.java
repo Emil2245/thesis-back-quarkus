@@ -147,6 +147,26 @@ class CopiaBaseIT {
         }
     }
 
+    /** «A (2)» del proyecto es el «A (2)» de la base, no también el «A», que tiene otro precio. */
+    @Test
+    void un_insumo_del_proyecto_no_deja_fuera_a_dos_de_la_base() {
+        for (String fuente : List.of("CENTRAL", "PERSONAL")) {
+            long origen = base(fuente, "A|Aditivo", "A (2)|Aditivo");
+            base.ejecutar("UPDATE insumo SET precio_unitario = 9.9 WHERE codigo = 'A' AND base_id = " + origen);
+            long obra = proyecto("A (2)|Aditivo");
+            long conSuCodigoOcupado = proyecto("A|Codo", "A (2)|Aditivo");
+
+            for (long una : List.of(obra, conSuCodigoOcupado)) {
+                assertEquals(List.of("A (2)"), copiada(una, fuente, origen).get("omitidos"));
+                assertEquals(0, copiada(una, fuente, origen).get("copiados"));
+            }
+            assertEquals(List.of("A (2)|Aditivo|1.000000", "A|Aditivo|9.900000"), insumos(obra));
+            assertEquals(
+                    List.of("A|Codo|1.000000", "A (2)|Aditivo|1.000000", "A (3)|Aditivo|9.900000"),
+                    insumos(conSuCodigoOcupado));
+        }
+    }
+
     /** Solo uno de los dos iguales de la base central llegó al proyecto que se copia; el otro proyecto tiene el otro. */
     @Test
     void el_de_otro_proyecto_no_se_confunde_con_su_igual() {

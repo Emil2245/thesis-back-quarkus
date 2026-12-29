@@ -65,6 +65,9 @@ proyecto. Con las cantidades originales puestas, el total es el del original.
   estancia son 17. Sin enlace y con otro código solo vale si hay uno en el proyecto y uno en la base: entre dos iguales
   no se sabe cuál es. Hasta el 2026-12-29 no se miraba la base, y de dos insumos iguales a 1.10 y 9.90 se perdía el
   segundo si el proyecto ya tenía el primero.
+- **Cada insumo del proyecto es el mismo que uno solo de la base.** Si la base trae `A` y `A (2)` iguales y el proyecto
+  tiene `A (2)`, ese es el suyo y el `A` entra con su precio. Primero cuentan los enlaces, luego el código, los
+  derivados y, al final, el texto.
 - **Solo cuenta lo que había antes de la copia.** Dos insumos iguales de la misma base entran los dos, también si el
   proyecto ya tenía uno de ellos ([`062`](062-biblioteca-de-apu.md)).
 - **Otro distinto con el mismo código** entra con uno derivado, `EQ-0001 (2)`.
@@ -138,6 +141,7 @@ Antes del mapa, duplicar el de 818 APU tardaba entre 2,69 y 3,01 s.
 | Dos copias de base a la vez; borrar el central mientras se copia | Códigos distintos; 200 o 404, nunca 500 | `CopiaBaseIT` |
 | De dos iguales en la base, el proyecto tiene uno | Entra el otro, con su precio; repetir no añade nada | `CopiaBaseIT` |
 | Tulcán, cubiertas y estancia, dos veces | 621, 25 y 591; después, 0 | `InsumoEnlazadoIT` |
+| Dos iguales en la base y uno en el proyecto, con el código de uno de ellos | Entra el otro, con su precio | `CopiaBaseIT` |
 | Borrar una base mientras otra operación tiene sus insumos | 409 `operacion-simultanea`; al repetir, 204 | `CopiaBaseIT` |
 | Importar un CSV o agregar plantillas que se cruzan con otra operación | 409 `operacion-simultanea` | `ImportacionInsumoCsvIT`, `PlantillaLoteResourceIT` |
 | Duplicar mientras se editan los parámetros | La copia lleva los nuevos | `DuplicarProyectoIT` |
