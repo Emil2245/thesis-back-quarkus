@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
@@ -161,6 +162,25 @@ class ImportacionInsumoCsvIT {
                 .then()
                 .statusCode(200)
                 .body("total", equalTo(1));
+    }
+
+    /** El archivo estaba bien: hay que pedir que se intente de nuevo, no culpar a una fila. */
+    @Test
+    void si_se_cruza_con_otra_operacion_pide_intentarlo_de_nuevo() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-cruce@ex.com");
+        obra.insumo("M-1", "MATERIAL", "10");
+        String csv = "codigo,tipo,descripcion,unidad,precio\nM-1,MATERIAL,Insumo M-1,h,11.00\n";
+
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "UPDATE insumo SET precio_unitario = 12 WHERE codigo = 'M-1'",
+                "SELECT 1 FROM proyecto FOR UPDATE",
+                () -> obra.importarInsumos(csv));
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
+        assertEquals("10.000000", campo("M-1", "precio_unitario"));
+        assertEquals(1, obra.importarInsumos(csv).<Integer>path("actualizados"));
     }
 
     /** Un archivo ilegible es culpa del archivo: 400 con el motivo, nunca 500, en las tres rutas de importación. */

@@ -12,13 +12,9 @@ import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -189,25 +185,13 @@ class CopiaBaseIT {
         Callable<Response> borrar =
                 () -> ObraApi.req(admin).delete("/api/v1/admin/bases-centrales/" + publico("base_insumos", origen));
 
-        try (Connection otra = ds.getConnection();
-                Statement st = otra.createStatement();
-                var hilos = Executors.newSingleThreadExecutor()) {
-            otra.setAutoCommit(false);
-            try {
-                // PostgreSQL cancela a quien antes se cansa de esperar: así es siempre el borrado.
-                st.execute("SET LOCAL deadlock_timeout = '1min'");
-                st.executeUpdate("UPDATE insumo SET precio_unitario = 2 WHERE insumo_central_id IS NOT NULL");
-                Future<Response> borrado = hilos.submit(borrar);
-                base.esperarBloqueo();
-                st.execute("SELECT 1 FROM insumo WHERE base_id = " + origen + " FOR KEY SHARE");
-                borrado.get().then().statusCode(409);
-                assertEquals("operacion-simultanea", borrado.get().path("codigo"));
-                otra.commit();
-            } finally {
-                otra.rollback();
-                otra.setAutoCommit(true);
-            }
-        }
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "UPDATE insumo SET precio_unitario = 2 WHERE insumo_central_id IS NOT NULL",
+                "SELECT 1 FROM insumo WHERE base_id = " + origen + " FOR KEY SHARE",
+                borrar);
+        assertEquals(409, r.statusCode());
+        assertEquals("operacion-simultanea", r.path("codigo"));
         assertEquals(204, borrar.call().statusCode());
     }
 

@@ -10,8 +10,10 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
@@ -170,6 +172,25 @@ class PlantillaLoteResourceIT {
         for (String tabla : List.of("apu", "rubro", "log_actividad where evento = 'apu.creado'")) {
             assertEquals(0L, count("select count(*) from " + tabla), tabla);
         }
+    }
+
+    @Test
+    void si_se_cruza_con_otra_operacion_pide_intentarlo_de_nuevo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "p55-cruce@ex.com");
+        String presupuestoId = presupuestoDeProyecto(crearProyecto(token));
+        crearCapitulo(token, presupuestoId, "Obras");
+        UUID plantilla = sembrarPlantillaSistema("Cruzada");
+
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "SELECT 1 FROM capitulo FOR UPDATE",
+                "SELECT 1 FROM proyecto FOR UPDATE",
+                () -> aplicar(token, presupuestoId, plantilla).extract().response());
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
+        assertEquals(0L, count("select count(*) from apu"));
+        aplicar(token, presupuestoId, plantilla).statusCode(201);
     }
 
     private static ValidatableResponse aplicar(String token, String presupuestoId, UUID... plantillas) {

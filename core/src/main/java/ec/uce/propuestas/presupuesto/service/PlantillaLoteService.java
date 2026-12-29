@@ -5,6 +5,7 @@ import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.apu.service.ApuCrudService;
 import ec.uce.propuestas.common.ErrorPayload;
+import ec.uce.propuestas.common.GlobalExceptionMapper;
 import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
@@ -184,6 +185,7 @@ public class PlantillaLoteService {
         } catch (ProblemaException e) {
             throw e;
         } catch (RuntimeException e) {
+            if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
             throw new ProblemaException(400, FALLIDA, "No se pudieron agregar las plantillas seleccionadas.");
         }
     }
@@ -195,6 +197,7 @@ public class PlantillaLoteService {
         } catch (ProblemaException e) {
             throw fallo(indice, plantillaId, e);
         } catch (RuntimeException e) {
+            if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
             throw fallo(indice, plantillaId);
         }
     }

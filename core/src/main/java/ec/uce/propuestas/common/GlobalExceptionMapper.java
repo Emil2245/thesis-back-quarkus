@@ -54,7 +54,7 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
         }
 
         // Interbloqueo: PostgreSQL canceló esta operación para que la otra terminara. No se guardó nada.
-        if (tieneSqlState(t, "40P01")) {
+        if (esInterbloqueo(t)) {
             return Response.status(409)
                     .entity(new ErrorPayload(
                             "operacion-simultanea",
@@ -67,6 +67,11 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
         return Response.status(500)
                 .entity(new ErrorPayload("servidor", "Error interno del servidor"))
                 .build();
+    }
+
+    /** Quien convierte los fallos en un 400 debe dejar pasar este: los datos estaban bien. */
+    public static boolean esInterbloqueo(Throwable t) {
+        return tieneSqlState(t, "40P01");
     }
 
     private static boolean tieneSqlState(Throwable t, String estado) {

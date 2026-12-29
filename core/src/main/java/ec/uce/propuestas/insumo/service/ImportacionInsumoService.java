@@ -1,6 +1,7 @@
 package ec.uce.propuestas.insumo.service;
 
 import ec.uce.propuestas.apu.repository.ApuRepository;
+import ec.uce.propuestas.common.GlobalExceptionMapper;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.insumo.dto.ErrorFila;
 import ec.uce.propuestas.insumo.dto.ImportResultadoResponse;
@@ -116,6 +117,7 @@ public class ImportacionInsumoService {
                 }
                 errores.add(new ErrorFila(num, "general", e.getMessage()));
             } catch (PersistenceException e) {
+                if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
                 // La transacción quedó abortada: seguir informaría filas que no se guardan.
                 LOG.error("Importación CSV: la base rechazó una fila", e);
                 throw ProblemaException.validacion(

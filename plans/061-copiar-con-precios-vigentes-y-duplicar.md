@@ -91,7 +91,8 @@ con qué código está en el proyecto (`omitidosConOtroCodigo`), pero no que el 
 
 **Borrar una base central archivada** quita el enlace de los insumos copiados. Si a la vez alguien importa un CSV que los
 cambia, cada operación espera a la otra y PostgreSQL cancela una. Era un 500; ahora es un 409 `operacion-simultanea` que
-pide intentarlo de nuevo, en cualquier ruta donde ocurra. No se guarda nada y repetirla basta.
+pide intentarlo de nuevo, en cualquier ruta donde ocurra. No se guarda nada y repetirla basta. Quien convierte fallos de
+la base en un 400, como el CSV y las plantillas en lote, lo deja pasar (`GlobalExceptionMapper.esInterbloqueo`).
 
 ## Velocidad
 
@@ -138,4 +139,5 @@ Antes del mapa, duplicar el de 818 APU tardaba entre 2,69 y 3,01 s.
 | De dos iguales en la base, el proyecto tiene uno | Entra el otro, con su precio; repetir no añade nada | `CopiaBaseIT` |
 | Tulcán, cubiertas y estancia, dos veces | 621, 25 y 591; después, 0 | `InsumoEnlazadoIT` |
 | Borrar una base mientras otra operación tiene sus insumos | 409 `operacion-simultanea`; al repetir, 204 | `CopiaBaseIT` |
+| Importar un CSV o agregar plantillas que se cruzan con otra operación | 409 `operacion-simultanea` | `ImportacionInsumoCsvIT`, `PlantillaLoteResourceIT` |
 | Duplicar mientras se editan los parámetros | La copia lleva los nuevos | `DuplicarProyectoIT` |

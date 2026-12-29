@@ -6,6 +6,7 @@ import io.restassured.response.Response;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,9 @@ import javax.sql.DataSource;
 public final class ColaDeBloqueos implements AutoCloseable {
 
     private static final Duration LIMITE = Duration.ofSeconds(30);
+
+    private static final String ESPERANDO =
+            "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
 
     private final DataSource ds;
     private final Connection retenedor;
@@ -53,6 +57,35 @@ public final class ColaDeBloqueos implements AutoCloseable {
         while (esperando() < peticiones.size()) {
             assertTrue(System.nanoTime() < limite, "la petición " + peticiones.size() + " no llegó a esperar");
             Thread.sleep(20);
+        }
+    }
+
+    /**
+     * La respuesta de una petición que PostgreSQL cancela por un interbloqueo: otra operación retiene algo que la
+     * petición necesita y, cuando ya la espera, pide algo que la petición tiene.
+     */
+    public static Response interbloqueada(DataSource ds, String retiene, String pide, Callable<Response> peticion)
+            throws Exception {
+        try (Connection otra = ds.getConnection();
+                Statement st = otra.createStatement();
+                ExecutorService hilos = Executors.newSingleThreadExecutor()) {
+            otra.setAutoCommit(false);
+            try {
+                // PostgreSQL cancela a quien antes se cansa de esperar: así es siempre la petición.
+                st.execute("SET LOCAL deadlock_timeout = '1min'");
+                st.execute(retiene);
+                Future<Response> respuesta = hilos.submit(peticion);
+                long limite = System.nanoTime() + LIMITE.toNanos();
+                while (filas(otra, ESPERANDO) == 0) {
+                    assertTrue(System.nanoTime() < limite, "la petición no llegó a esperar");
+                    Thread.sleep(20);
+                }
+                st.execute(pide);
+                return respuesta.get();
+            } finally {
+                otra.rollback();
+                otra.setAutoCommit(true);
+            }
         }
     }
 
@@ -89,9 +122,7 @@ public final class ColaDeBloqueos implements AutoCloseable {
 
     private long esperando() throws Exception {
         try (Connection con = ds.getConnection()) {
-            return filas(
-                    con,
-                    "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+            return filas(con, ESPERANDO);
         }
     }
 
