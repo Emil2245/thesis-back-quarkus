@@ -3,7 +3,10 @@ package ec.uce.propuestas.insumo.service;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import java.text.Normalizer;
+import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Lo que hace que dos insumos sean el mismo: tipo, descripción y unidad (plan 053). El código no basta,
@@ -19,6 +22,13 @@ public record IdentidadInsumo(TipoInsumo tipo, String descripcion, String unidad
 
     public static IdentidadInsumo de(Insumo insumo) {
         return new IdentidadInsumo(insumo.tipo, insumo.descripcion, insumo.unidad);
+    }
+
+    /** Cada insumo que no se repite en la lista. Los repetidos no están: pueden tener precios distintos. */
+    public static Map<IdentidadInsumo, Insumo> unicos(Collection<Insumo> insumos) {
+        return insumos.stream().collect(Collectors.groupingBy(IdentidadInsumo::de)).entrySet().stream()
+                .filter(e -> e.getValue().size() == 1)
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getFirst()));
     }
 
     public boolean esDe(Insumo insumo) {

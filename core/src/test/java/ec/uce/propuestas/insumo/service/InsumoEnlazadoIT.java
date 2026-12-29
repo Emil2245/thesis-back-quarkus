@@ -214,21 +214,22 @@ class InsumoEnlazadoIT {
 
     /**
      * Las dos bases de la UPEC numeran desde EQ-0001 y sus 25 códigos comunes son de insumos distintos: el segundo
-     * entra con un código derivado. Repetir la copia no añade nada (plan 061).
+     * entra con un código derivado. El albañil es el mismo con otro código, así que no se repite; el agua y la amoladora
+     * están dos veces en la primera, con dos precios, y entran. Repetir la copia no añade nada (plan 061).
      */
     @Test
-    void dos_bases_centrales_con_los_mismos_codigos_entran_enteras() {
+    void dos_bases_centrales_con_los_mismos_codigos_entran_sin_perder_ninguno() {
         long proyecto = proyectoVacio();
         UUID destino = publico("proyecto", proyecto);
         var primera = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(LICO), destino), john);
         var segunda = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(RECEP), destino), john);
 
         assertEquals(
-                "25 [] 607 []",
+                "25 [] 606 [MO-0008]",
                 primera.copiados() + " " + primera.omitidos() + " " + segunda.copiados() + " " + segunda.omitidos());
         String derivado = "i.codigo LIKE '% (2)'";
         assertEquals(
-                List.of("632|632|25"),
+                List.of("631|631|25"),
                 base.leer("SELECT concat_ws('|', count(*), count(DISTINCT i.insumo_central_id), "
                         + "count(*) FILTER (WHERE " + derivado + ")) " + delProyecto(proyecto)));
         // Cada uno conserva los datos y el precio del suyo; solo cambia el código de los derivados.
@@ -249,6 +250,25 @@ class InsumoEnlazadoIT {
         long tercero = proyectoVacio();
         bases.copiar(new CopiarBaseRequest("PROYECTO", destino, publico("proyecto", tercero)), john);
         assertEquals(codigos(proyecto), codigos(tercero));
+    }
+
+    /** Tulcán y la estancia tienen 17 insumos iguales con otro código y otro precio: se quedan los del proyecto. */
+    @Test
+    void lo_que_ya_estaba_con_otro_codigo_no_se_repite_al_copiar_otra_base() {
+        long proyecto = proyectoVacio();
+        UUID destino = publico("proyecto", proyecto);
+        bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(TULCAN), destino), john);
+        String filas = "SELECT to_jsonb(i)::text " + delProyecto(proyecto) + "ORDER BY i.id LIMIT 621";
+        List<String> deTulcan = base.leer(filas);
+
+        var r = bases.copiar(new CopiarBaseRequest("CENTRAL", UUID.fromString(RECEP), destino), john);
+
+        assertEquals(
+                "590 17 17",
+                r.copiados() + " " + r.omitidos().size() + " "
+                        + r.omitidosConOtroCodigo().size());
+        assertEquals(deTulcan, base.leer(filas));
+        assertEquals(List.of("1211"), base.leer("SELECT count(*) " + delProyecto(proyecto)));
     }
 
     /** El mismo código y el mismo insumo, con otro precio o ya sin enlace: se queda el del proyecto. */

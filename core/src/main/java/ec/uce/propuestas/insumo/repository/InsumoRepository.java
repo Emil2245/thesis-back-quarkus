@@ -11,12 +11,14 @@ import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.hibernate.Session;
 
 /** Acceso a {@code insumo}. Reglas de negocio en los services. */
 @ApplicationScoped
@@ -65,6 +67,28 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
     public List<Insumo> listarDeBase(Long baseId) {
         return find("baseId = :baseId order by id", Parameters.with("baseId", baseId))
                 .list();
+    }
+
+    /**
+     * Bloquea estos insumos centrales, y antes sus bases, para copiarlos o enlazarlos. Quien borre uno espera a que
+     * termine la copia; si ya lo estaba borrando, se le espera aquí. Cambiar un precio no choca con este bloqueo.
+     *
+     * @return los que siguen existiendo
+     */
+    public Set<Long> bloquearCentrales(Collection<Long> centrales) {
+        if (centrales.isEmpty()) return Set.of();
+        Set<Long> vivos = Set.of();
+        for (String sql : List.of(
+                "select b.id from base_insumos b where b.id in (select c.base_id from insumo c where c.id = any(:ids)) "
+                        + "order by b.id for key share",
+                "select c.id from insumo c where c.id = any(:ids) order by c.id for key share")) {
+            vivos = new HashSet<>(getEntityManager()
+                    .unwrap(Session.class)
+                    .createNativeQuery(sql, Long.class)
+                    .setParameter("ids", centrales.toArray(Long[]::new))
+                    .getResultList());
+        }
+        return vivos;
     }
 
     /** Los de una base que se copiaron de ese insumo central, del más antiguo al más nuevo. */

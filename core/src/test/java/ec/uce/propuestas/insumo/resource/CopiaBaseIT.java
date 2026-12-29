@@ -1,0 +1,242 @@
+package ec.uce.propuestas.insumo.resource;
+
+import static io.restassured.RestAssured.given;
+import static io.restassured.http.ContentType.JSON;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import ec.uce.propuestas.support.ColaDeBloqueos;
+import ec.uce.propuestas.support.CuentasDePrueba;
+import ec.uce.propuestas.support.ObraApi;
+import ec.uce.propuestas.support.ProyectosSembrados;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Plan 061: copiar una base entera a un proyecto. Qué entra, qué se omite, qué se cuenta y qué pasa a la vez. */
+@QuarkusTest
+class CopiaBaseIT {
+
+    @Inject
+    DataSource ds;
+
+    ProyectosSembrados base;
+    String john;
+    long johnId;
+
+    @BeforeEach
+    void migrar() {
+        base = ProyectosSembrados.vacia(ds);
+        CuentasDePrueba.crear(ds);
+        johnId = numero("SELECT id FROM usuario WHERE email = '" + CuentasDePrueba.JOHN + "'");
+        john = given().contentType(JSON)
+                .body(Map.of("email", CuentasDePrueba.JOHN, "password", "User123123", "recordarSesion", false))
+                .post("/api/v1/auth/login")
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("accessToken");
+    }
+
+    /** Las dos fuentes reconocen lo mismo: una base personal no tiene enlaces, solo la identidad. */
+    @Test
+    void dice_cuales_estaban_y_cuales_entraron_con_otro_codigo() {
+        for (String fuente : List.of("CENTRAL", "PERSONAL")) {
+            long origen =
+                    base(fuente, "X|Cemento", "X (2)|Cal", "A-1|ARENA  fina", "G-1|Grava", "C-1|Clavo", "C-2|Clavo");
+            // Dos gravas: no se sabe cuál es la de la base, así que entra la suya.
+            long obra = proyecto("X|Ladrillo", "M-9|Arena fina", "M-10|Grava", "M-11|Grava");
+            base.ejecutar("UPDATE insumo SET precio_unitario = 7.77 WHERE codigo = 'M-9'");
+
+            Map<String, Object> primera = copiada(obra, fuente, origen);
+
+            assertEquals(
+                    Map.of(
+                            "copiados",
+                            5,
+                            "omitidos",
+                            List.of("A-1"),
+                            "copiadosConOtroCodigo",
+                            List.of(otro("X", "X (2)", "Cemento"), otro("X (2)", "X (3)", "Cal")),
+                            "omitidosConOtroCodigo",
+                            List.of(otro("A-1", "M-9", "Arena fina"))),
+                    primera);
+            List<String> insumos = List.of(
+                    "X|Ladrillo|1.000000",
+                    "M-9|Arena fina|7.770000",
+                    "M-10|Grava|1.000000",
+                    "M-11|Grava|1.000000",
+                    "X (2)|Cemento|1.000000",
+                    "X (3)|Cal|1.000000",
+                    "G-1|Grava|1.000000",
+                    "C-1|Clavo|1.000000",
+                    "C-2|Clavo|1.000000");
+            assertEquals(insumos, insumos(obra));
+
+            assertEquals(
+                    Map.of(
+                            "copiados",
+                            0,
+                            "omitidos",
+                            List.of("X", "X (2)", "A-1", "G-1", "C-1", "C-2"),
+                            "copiadosConOtroCodigo",
+                            List.of(),
+                            "omitidosConOtroCodigo",
+                            List.of(
+                                    otro("X", "X (2)", "Cemento"),
+                                    otro("X (2)", "X (3)", "Cal"),
+                                    otro("A-1", "M-9", "Arena fina"))),
+                    copiada(obra, fuente, origen));
+            assertEquals(insumos, insumos(obra));
+        }
+    }
+
+    /** El segundo tubo encuentra el código que acaba de tomar el primero, que es igual: no es que ya estuviera. */
+    @Test
+    void dos_iguales_de_la_misma_base_entran_los_dos_aunque_cambien_de_codigo() {
+        long obra = proyecto("P|Codo");
+        Map<String, Object> r = copiada(obra, "CENTRAL", base("CENTRAL", "P|Tubo", "P (2)|Tubo"));
+        assertEquals(2, r.get("copiados"));
+        assertEquals(List.of("P|Codo|1.000000", "P (2)|Tubo|1.000000", "P (3)|Tubo|1.000000"), insumos(obra));
+    }
+
+    @Test
+    void dos_copias_a_la_vez_no_eligen_el_mismo_codigo() throws Exception {
+        long una = base("CENTRAL", "X|Cemento");
+        long otra = base("CENTRAL", "X|Cal");
+        long obra = proyecto("X|Ladrillo");
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", publico("proyecto", obra))) {
+            cola.encolar(() -> copiar(obra, "CENTRAL", una));
+            cola.encolar(() -> copiar(obra, "CENTRAL", otra));
+            assertEquals(
+                    List.of(200, 200),
+                    cola.soltar().stream().map(Response::statusCode).toList());
+        }
+        assertEquals(List.of("X|Ladrillo|1.000000", "X (2)|Cemento|1.000000", "X (3)|Cal|1.000000"), insumos(obra));
+    }
+
+    @Test
+    void si_estan_borrando_un_insumo_central_entran_los_demas() throws Exception {
+        long origen = base("CENTRAL", "X|Cemento", "Y|Cal");
+        long obra = proyecto();
+        Response r = mientrasSeBorra("insumo WHERE codigo = 'X'", obra, "CENTRAL", origen);
+        r.then().statusCode(200);
+        assertEquals(1, r.<Integer>path("copiados"));
+        assertEquals(List.of("Y|Cal|1.000000"), insumos(obra));
+    }
+
+    @Test
+    void si_estan_borrando_la_base_central_es_un_404() throws Exception {
+        long origen = base("CENTRAL", "X|Cemento", "Y|Cal");
+        long obra = proyecto();
+        Response r = mientrasSeBorra("base_insumos WHERE id = " + origen, obra, "CENTRAL", origen);
+        r.then().statusCode(404);
+        assertEquals("no-encontrado", r.path("codigo"));
+        assertEquals(List.of(), insumos(obra));
+    }
+
+    /** Lo que se copia de otro proyecto no se pierde porque se borre el central del que vino. */
+    @Test
+    void si_estan_borrando_el_central_de_otro_proyecto_entra_sin_enlace() throws Exception {
+        long central = base("CENTRAL", "X|Cemento", "Y|Cal");
+        long origen = proyecto();
+        copiada(origen, "CENTRAL", central);
+        long obra = proyecto();
+
+        Response r = mientrasSeBorra("insumo WHERE codigo = 'X' AND base_id = " + central, obra, "PROYECTO", origen);
+
+        r.then().statusCode(200);
+        assertEquals(List.of("X|Cemento|1.000000", "Y|Cal|1.000000"), insumos(obra));
+        assertEquals(
+                List.of("Y"),
+                base.leer("SELECT i.codigo FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                        + "WHERE i.insumo_central_id IS NOT NULL AND b.proyecto_id = " + obra));
+    }
+
+    // ── Apoyo ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Pide la copia con el borrado hecho y sin confirmar, y lo confirma cuando la copia ya espera. */
+    private Response mientrasSeBorra(String que, long obra, String fuente, long origen) throws Exception {
+        try (Connection admin = ds.getConnection();
+                Statement st = admin.createStatement();
+                var hilos = Executors.newSingleThreadExecutor()) {
+            admin.setAutoCommit(false);
+            try {
+                st.executeUpdate("DELETE FROM " + que);
+                Future<Response> copia = hilos.submit(() -> copiar(obra, fuente, origen));
+                base.esperarBloqueo();
+                admin.commit();
+                return copia.get();
+            } finally {
+                admin.rollback();
+                admin.setAutoCommit(true);
+            }
+        }
+    }
+
+    private Map<String, Object> copiada(long obra, String fuente, long origen) {
+        return copiar(obra, fuente, origen).then().statusCode(200).extract().path("");
+    }
+
+    /** @param origen id de la base o, si la fuente es PROYECTO, del proyecto */
+    private Response copiar(long obra, String fuente, long origen) {
+        String tabla = fuente.equals("PROYECTO") ? "proyecto" : "base_insumos";
+        return ObraApi.req(john)
+                .body(Map.of("fuenteTipo", fuente, "baseId", publico(tabla, origen)))
+                .post("/api/v1/proyectos/" + publico("proyecto", obra) + "/insumos/copiar");
+    }
+
+    private static Map<String, String> otro(String enLaBase, String enElProyecto, String descripcion) {
+        return Map.of("codigoBase", enLaBase, "codigoProyecto", enElProyecto, "descripcion", descripcion);
+    }
+
+    /** @param insumos {@code código|descripción}; son materiales a 1.00 la unidad */
+    private long base(String tipo, String... insumos) {
+        return conInsumos(
+                "INSERT INTO base_insumos (nombre, tipo, usuario_id) VALUES ('Base', '" + tipo + "', "
+                        + (tipo.equals("PERSONAL") ? johnId : "NULL") + ") RETURNING id",
+                insumos);
+    }
+
+    private long proyecto(String... insumos) {
+        long obra = numero("INSERT INTO proyecto (usuario_id, nombre_proyecto, anio, direccion_institucional) VALUES ("
+                + johnId + ", 'Obra', 2026, 'UCE') RETURNING id");
+        conInsumos(
+                "INSERT INTO base_insumos (nombre, tipo, proyecto_id) VALUES ('Base', 'PROYECTO', " + obra
+                        + ") RETURNING id",
+                insumos);
+        return obra;
+    }
+
+    private long conInsumos(String altaDeLaBase, String... insumos) {
+        long id = numero(altaDeLaBase);
+        Stream.of(insumos)
+                .map(i -> i.split("\\|"))
+                .forEach(i -> base.ejecutar(
+                        "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) VALUES (" + id
+                                + ", '" + i[0] + "', 'MATERIAL', '" + i[1] + "', 'u', 1)"));
+        return id;
+    }
+
+    private List<String> insumos(long obra) {
+        return base.leer("SELECT concat_ws('|', i.codigo, i.descripcion, i.precio_unitario) FROM insumo i "
+                + "JOIN base_insumos b ON b.id = i.base_id WHERE b.proyecto_id = " + obra + " ORDER BY i.id");
+    }
+
+    private String publico(String tabla, long id) {
+        return base.leer("SELECT public_id FROM " + tabla + " WHERE id = " + id).getFirst();
+    }
+
+    private long numero(String sql) {
+        return Long.parseLong(base.leer(sql).getFirst());
+    }
+}

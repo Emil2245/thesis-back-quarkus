@@ -126,17 +126,10 @@ class CopiaDeProyecto {
             Set.of("id", "public_id"),
             "firmante o where o.proyecto_id = :origen");
 
-    /**
-     * Los insumos centrales de los que vienen los del original, y antes sus bases. Quien borre uno espera a que
-     * termine la copia; si ya lo estaba borrando, se le espera aquí y la copia sale sin ese enlace. Cambiar un
-     * precio no choca con este bloqueo.
-     */
-    private static final List<String> BLOQUEAR_CENTRALES = List.of(
-            "select b.id from base_insumos b where b.id in (select c.base_id from insumo o "
-                    + "join insumo c on c.id = o.insumo_central_id where o.base_id = " + BASE_DEL_ORIGINAL
-                    + ") order by b.id for key share",
-            "select c.id from insumo c where c.id in (select o.insumo_central_id from insumo o where o.base_id = "
-                    + BASE_DEL_ORIGINAL + ") order by c.id for key share");
+    /** Los insumos centrales de los que vienen los del original, también los de la base personal que usa. */
+    private static final String CENTRALES = "select distinct o.insumo_central_id from insumo o "
+            + "where o.insumo_central_id is not null and (o.base_id = " + BASE_DEL_ORIGINAL
+            + " or o.id in (select d.insumo_id from " + filas(":origen") + "))";
 
     private static final String INSUMO_AJENO =
             insumos("o.id = :ajeno").asignando("codigo", ":codigo").sql() + " returning id";
@@ -154,8 +147,12 @@ class CopiaDeProyecto {
             + "join presupuesto n on n.proyecto_id = :nuevo where o.proyecto_id = :origen and o.es_vigente";
 
     /** Filas de APU del proyecto. */
-    private static final String FILAS = "apu_detalle d join apu_seccion s on s.id = d.seccion_id "
-            + "join apu a on a.id = s.apu_id join presupuesto p on p.id = a.presupuesto_id and p.proyecto_id = :nuevo";
+    private static String filas(String proyecto) {
+        return "apu_detalle d join apu_seccion s on s.id = d.seccion_id join apu a on a.id = s.apu_id "
+                + "join presupuesto p on p.id = a.presupuesto_id and p.proyecto_id = " + proyecto;
+    }
+
+    private static final String FILAS = filas(":nuevo");
 
     /**
      * updated_at dice de cuándo es el precio, y copiarlo no lo revisa. El enlace con el insumo central se conserva
@@ -197,9 +194,10 @@ class CopiaDeProyecto {
     Long copiar(Long origen, Long usuarioId, String nombre, ContenidoCopia contenido, boolean conFirmantes) {
         boolean todo = contenido == ContenidoCopia.TODO;
         Session em = proyectoRepository.getEntityManager().unwrap(Session.class);
-        for (String sql : BLOQUEAR_CENTRALES) {
-            em.createNativeQuery(sql, Long.class).setParameter("origen", origen).getResultList();
-        }
+        // Si alguno se borró mientras se esperaba, el original ya no lo enlaza y la copia tampoco.
+        insumoRepository.bloquearCentrales(em.createNativeQuery(CENTRALES, Long.class)
+                .setParameter("origen", origen)
+                .getResultList());
         Long nuevo = em.createNativeQuery(PROYECTO.sql() + " returning id", Long.class)
                 .setParameter("origen", origen)
                 .setParameter("usuario", usuarioId)

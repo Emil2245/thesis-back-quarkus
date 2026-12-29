@@ -4,6 +4,7 @@ import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
 import ec.uce.propuestas.insumo.dto.CopiaBaseResultadoResponse;
+import ec.uce.propuestas.insumo.dto.CopiaBaseResultadoResponse.OtroCodigo;
 import ec.uce.propuestas.insumo.dto.CopiarBaseRequest;
 import ec.uce.propuestas.insumo.entity.BaseInsumos;
 import ec.uce.propuestas.insumo.entity.Insumo;
@@ -18,17 +19,20 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Copia/duplica una base de insumos hacia otra base (P-14). Un insumo que el proyecto ya tiene se omite, no se
- * pisa. Si el código es de otro insumo, entra con uno derivado (plan 061): dos bases centrales numeran cada una
- * los suyos. «El mismo» lo decide {@link ResolverInsumoProyectoService#mismoOCopia}.
+ * Copia/duplica una base de insumos hacia otra base (P-14). Un insumo que el proyecto ya tiene se omite, aunque
+ * sea con otro código, y se conserva el suyo. Si el código es de otro insumo, entra con uno derivado (plan 061):
+ * dos bases centrales numeran cada una los suyos. «El mismo» es el que lo es para una plantilla: enlazado con el
+ * mismo central, con su código o uno derivado, o el único con esa {@link IdentidadInsumo}.
  *
  * <p>Plan 07 — el {@code baseId} y el {@code proyectoId} del request son
  * identidades externas UUIDv7. La validación UUIDv7 se aplica en la frontera
@@ -134,32 +138,57 @@ public class CopiaBaseService {
             throw ProblemaException.validacion("No se puede copiar una base sobre sí misma");
         }
 
+        List<Insumo> deLaBase = insumoRepository.listarDeBase(origenBase.id);
+        boolean esCentral = origenBase.tipo == TipoBase.CENTRAL;
+        Set<Long> vivos = insumoRepository.bloquearCentrales(deLaBase.stream()
+                .map(i -> esCentral ? i.id : i.insumoCentralId)
+                .filter(Objects::nonNull)
+                .toList());
+        if (esCentral) {
+            // Alguien pudo borrar la base, o parte de ella, mientras se esperaba.
+            if (baseInsumosRepository.findCentralByPublicId(origenPublicId).isEmpty()) {
+                throw ProblemaException.noEncontrado("Base origen no encontrada");
+            }
+            deLaBase = deLaBase.stream().filter(i -> vivos.contains(i.id)).toList();
+        }
+
+        // Solo cuentan los que ya estaban: dos insumos iguales de la misma base entran los dos.
         List<Insumo> deAntes = insumoRepository.listarDeBase(destinoBase.id);
-        Map<String, Insumo> porCodigo = new HashMap<>();
-        deAntes.forEach(i -> porCodigo.put(i.codigo, i));
-        // Solo los que ya estaban: dos insumos de la misma base pueden venir del mismo central y ser distintos.
+        Map<String, Insumo> porCodigo = deAntes.stream().collect(Collectors.toMap(i -> i.codigo, i -> i));
+        Map<IdentidadInsumo, Insumo> unicos = IdentidadInsumo.unicos(deAntes);
         Map<Long, List<Insumo>> porCentral = deAntes.stream()
                 .filter(i -> i.insumoCentralId != null)
                 .collect(Collectors.groupingBy(i -> i.insumoCentralId));
+        Set<String> ocupados = new HashSet<>(porCodigo.keySet());
 
         List<String> omitidos = new ArrayList<>();
-        int copiados = 0;
-        for (Insumo ins : insumoRepository.listarDeBase(origenBase.id)) {
-            Long central = origenBase.tipo == TipoBase.CENTRAL ? ins.id : ins.insumoCentralId;
-            Insumo nuevo = ResolverInsumoProyectoService.mismoOCopia(
-                    ins,
-                    central,
-                    central == null ? List.of() : porCentral.getOrDefault(central, List.of()),
-                    codigo -> Optional.ofNullable(porCodigo.get(codigo)));
-            if (nuevo.id != null) {
+        List<OtroCodigo> copiadosConOtroCodigo = new ArrayList<>();
+        List<OtroCodigo> omitidosConOtroCodigo = new ArrayList<>();
+        for (Insumo ins : deLaBase) {
+            Long enlace = esCentral ? ins.id : ins.insumoCentralId;
+            // Si su central se acaba de borrar, se copia sin enlace.
+            Long central = enlace != null && vivos.contains(enlace) ? enlace : null;
+            Optional<Insumo> estaba = ResolverInsumoProyectoService.elMismo(
+                            ins,
+                            central == null ? List.of() : porCentral.getOrDefault(central, List.of()),
+                            codigo -> Optional.ofNullable(porCodigo.get(codigo)))
+                    .or(() -> Optional.ofNullable(unicos.get(IdentidadInsumo.de(ins))));
+            Insumo usado;
+            if (estaba.isPresent()) {
+                usado = estaba.get();
                 omitidos.add(ins.codigo);
-                continue;
+            } else {
+                usado = ResolverInsumoProyectoService.copiaConCodigoLibre(ins, central, ocupados::contains);
+                usado.baseId = destinoBase.id;
+                insumoRepository.persist(usado);
+                ocupados.add(usado.codigo);
             }
-            nuevo.baseId = destinoBase.id;
-            insumoRepository.persist(nuevo);
-            porCodigo.put(nuevo.codigo, nuevo);
-            copiados++;
+            if (!usado.codigo.equals(ins.codigo)) {
+                (estaba.isPresent() ? omitidosConOtroCodigo : copiadosConOtroCodigo)
+                        .add(new OtroCodigo(ins.codigo, usado.codigo, usado.descripcion));
+            }
         }
+        int copiados = deLaBase.size() - omitidos.size();
         baseInsumosRepository.flush();
         logActividadService.emitir(
                 callerUsuarioId,
@@ -175,6 +204,6 @@ public class CopiaBaseService {
                         copiados,
                         "cantidadOmitidos",
                         omitidos.size()));
-        return new CopiaBaseResultadoResponse(copiados, omitidos);
+        return new CopiaBaseResultadoResponse(copiados, omitidos, copiadosConOtroCodigo, omitidosConOtroCodigo);
     }
 }

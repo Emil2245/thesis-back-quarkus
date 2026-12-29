@@ -208,8 +208,7 @@ class PreciosDeLaCopiaIT {
     @Test
     void tambien_toma_los_precios_vigentes_si_solo_se_copia_la_estructura() {
         subirCentrales("true");
-        var copia =
-                copias.copiarEjemplo(lico.proyecto(), john, new CopiarProyectoRequest(null, "ESTRUCTURA"));
+        var copia = copias.copiarEjemplo(lico.proyecto(), john, new CopiarProyectoRequest(null, "ESTRUCTURA"));
         assertEquals("25 1 [0.000000]", resumen(copia));
         long todo = id(copiar(ProyectosSembrados.LICO));
         // Los APU son los de la copia completa; solo faltan las cantidades.
@@ -293,7 +292,7 @@ class PreciosDeLaCopiaIT {
             try {
                 st.executeUpdate("DELETE FROM base_insumos WHERE tipo = 'CENTRAL'");
                 Future<CopiaProyectoResponse> copia = hilos.submit(() -> copiar(ProyectosSembrados.LICO));
-                esperarBloqueo();
+                base.esperarBloqueo();
                 admin.commit();
                 assertEquals("0 26 [603591.860000, 567376.320000]", resumen(copia.get()));
             } finally {
@@ -311,7 +310,7 @@ class PreciosDeLaCopiaIT {
             var copia = QuarkusTransaction.requiringNew().call(() -> {
                 var hecha = copiar(ProyectosSembrados.LICO);
                 borrado.add(hilos.submit(() -> base.ejecutar("DELETE FROM base_insumos WHERE tipo = 'CENTRAL'")));
-                esperarBloqueo();
+                base.esperarBloqueo();
                 return hecha;
             });
             borrado.getFirst().get();
@@ -319,6 +318,40 @@ class PreciosDeLaCopiaIT {
             assertEquals(
                     List.of("26|0"),
                     base.leer("SELECT concat_ws('|', count(*), count(i.insumo_central_id)) " + deProyecto(id(copia))));
+        }
+    }
+
+    /** Lo mismo con un insumo de la base personal del dueño que un APU usa directamente. */
+    @Test
+    void si_estan_borrando_el_central_de_un_insumo_personal_la_copia_espera() throws Exception {
+        base.ejecutar("INSERT INTO base_insumos (nombre, tipo) VALUES ('Otra', 'CENTRAL')");
+        base.ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
+                + "SELECT max(id), 'C-1', 'MATERIAL', 'Cal', 'kg', 5 FROM base_insumos");
+        base.ejecutar("INSERT INTO base_insumos (nombre, tipo, usuario_id) VALUES ('Mis precios', 'PERSONAL', "
+                + lico.usuarioId() + ")");
+        base.ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario, "
+                + "insumo_central_id) SELECT max(b.id), 'MIO-1', 'MATERIAL', 'Cal', 'kg', 5, "
+                + "(SELECT max(id) FROM insumo) FROM base_insumos b");
+        base.ejecutar("UPDATE apu_detalle SET insumo_id = (SELECT max(id) FROM insumo) WHERE id = "
+                + "(SELECT min(d.id) FROM apu_detalle d JOIN apu_seccion s ON s.id = d.seccion_id JOIN apu a "
+                + "ON a.id = s.apu_id WHERE s.tipo = 'MATERIAL' AND a.presupuesto_id = " + lico.id() + ")");
+        try (Connection admin = ds.getConnection();
+                Statement st = admin.createStatement();
+                var hilos = Executors.newSingleThreadExecutor()) {
+            admin.setAutoCommit(false);
+            try {
+                st.executeUpdate("DELETE FROM base_insumos WHERE nombre = 'Otra'");
+                Future<CopiaProyectoResponse> copia = hilos.submit(() -> copiar(ProyectosSembrados.LICO));
+                base.esperarBloqueo();
+                admin.commit();
+                assertEquals(
+                        List.of("MIO-1|false"),
+                        base.leer("SELECT concat_ws('|', i.codigo, (i.insumo_central_id IS NOT NULL)::text) "
+                                + deProyecto(id(copia.get())) + " AND i.codigo = 'MIO-1'"));
+            } finally {
+                admin.rollback();
+                admin.setAutoCommit(true);
+            }
         }
     }
 
@@ -368,16 +401,6 @@ class PreciosDeLaCopiaIT {
                 Long.parseLong(f[0]),
                 UUID.fromString(f[1]),
                 new InsumoEditarRequest(f[2], f[3], new BigDecimal("88.88")));
-    }
-
-    private void esperarBloqueo() throws InterruptedException {
-        for (int i = 0; i < 1500; i++) {
-            if (numero("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                            + "AND wait_event_type = 'Lock'")
-                    > 0) return;
-            Thread.sleep(20);
-        }
-        throw new AssertionError("nadie llegó a esperar");
     }
 
     private CopiaProyectoResponse copiar(String codigo) {

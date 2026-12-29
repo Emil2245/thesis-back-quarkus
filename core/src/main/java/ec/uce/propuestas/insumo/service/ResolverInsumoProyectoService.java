@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Resolver de "copia al usar" (N04 §A9, plan 02 §2): garantiza que toda fila de
@@ -176,17 +177,30 @@ public class ResolverInsumoProyectoService {
      */
     public static Insumo mismoOCopia(
             Insumo origen, Long centralId, List<Insumo> enlazados, Function<String, Optional<Insumo>> conCodigo) {
+        return elMismo(origen, enlazados, conCodigo)
+                .orElseGet(() -> copiaConCodigoLibre(
+                        origen, centralId, c -> conCodigo.apply(c).isPresent()));
+    }
+
+    /** El que se copió del mismo insumo central o el que tiene ese código, o uno derivado de él, y es el mismo. */
+    static Optional<Insumo> elMismo(
+            Insumo origen, List<Insumo> enlazados, Function<String, Optional<Insumo>> conCodigo) {
         IdentidadInsumo buscado = IdentidadInsumo.de(origen);
         Optional<Insumo> enlazado =
                 enlazados.stream().filter(buscado::mismoTipoYUnidad).findFirst();
-        if (enlazado.isPresent()) return enlazado.get();
-        String codigo = origen.codigo;
-        for (int numero = 2; ; numero++) {
-            Optional<Insumo> ocupante = conCodigo.apply(codigo);
-            if (ocupante.isPresent() && buscado.esDe(ocupante.get())) return ocupante.get();
-            if (ocupante.isEmpty()) return copia(origen, codigo, centralId);
-            codigo = CodigoDerivado.derivar(origen.codigo, numero);
+        if (enlazado.isPresent()) return enlazado;
+        Optional<Insumo> ocupante = conCodigo.apply(origen.codigo);
+        for (int numero = 2; ocupante.isPresent() && !buscado.esDe(ocupante.get()); numero++) {
+            ocupante = conCodigo.apply(CodigoDerivado.derivar(origen.codigo, numero));
         }
+        return ocupante;
+    }
+
+    /** Copia sin guardar, con su código o el primero derivado de él que esté libre. */
+    static Insumo copiaConCodigoLibre(Insumo origen, Long centralId, Predicate<String> ocupado) {
+        String codigo = origen.codigo;
+        for (int numero = 2; ocupado.test(codigo); numero++) codigo = CodigoDerivado.derivar(origen.codigo, numero);
+        return copia(origen, codigo, centralId);
     }
 
     /** Copia sin guardar. La fecha es la del precio del original: copiarlo no lo revisa. */

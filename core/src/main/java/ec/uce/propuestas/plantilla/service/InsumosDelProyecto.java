@@ -31,7 +31,7 @@ public final class InsumosDelProyecto {
     private final Map<String, List<Insumo>> porRaiz;
     private final Map<String, List<Insumo>> deOtrasBases;
     private final Centrales centrales;
-    private Map<IdentidadInsumo, List<Insumo>> porIdentidad;
+    private Map<IdentidadInsumo, Insumo> unicosDeAntes;
     private Map<String, List<Insumo>> porCentral;
 
     /**
@@ -179,10 +179,7 @@ public final class InsumosDelProyecto {
 
     /** El insumo que ya estaba con cualquier código. Vacío si hay varios: pueden tener precios distintos. */
     Optional<Insumo> unicoDeAntes(IdentidadInsumo buscado) {
-        if (porIdentidad == null) {
-            porIdentidad = deAntes.stream().collect(Collectors.groupingBy(IdentidadInsumo::de));
-        }
-        List<Insumo> iguales = porIdentidad.getOrDefault(buscado, List.of());
-        return iguales.size() == 1 ? Optional.of(iguales.getFirst()) : Optional.empty();
+        if (unicosDeAntes == null) unicosDeAntes = IdentidadInsumo.unicos(deAntes);
+        return Optional.ofNullable(unicosDeAntes.get(buscado));
     }
 }

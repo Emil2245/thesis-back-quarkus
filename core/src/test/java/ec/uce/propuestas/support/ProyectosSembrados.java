@@ -248,6 +248,17 @@ public final class ProyectosSembrados {
         }
     }
 
+    /** Vuelve cuando alguna sesión espera un bloqueo. */
+    public void esperarBloqueo() throws InterruptedException {
+        for (int i = 0; i < 1500; i++) {
+            if (!leer("SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
+                            + "AND wait_event_type = 'Lock'")
+                    .isEmpty()) return;
+            Thread.sleep(20);
+        }
+        throw new AssertionError("nadie llegó a esperar");
+    }
+
     /** Sentencias que prepara Hibernate mientras corre la acción. */
     public static long consultas(EntityManagerFactory fabrica, Runnable accion) {
         Statistics s = estadisticas(fabrica);

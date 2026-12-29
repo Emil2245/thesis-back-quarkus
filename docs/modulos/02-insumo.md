@@ -151,12 +151,15 @@ ec/uce/propuestas/insumo/
 
 **`CopiaBaseService.copiar(CopiarBaseRequest)`** — copia masiva (bulk), P-17:
 
-- fuente = base CENTRAL (por `baseId`) o PROYECTO (por `proyectoId`).
+- fuente = base CENTRAL o PERSONAL, o la de otro proyecto propio (`fuenteTipo` y `baseId`).
 - obtiene base destino del proyecto; copia insumos **independiente**
   (`updatedAt` es la fecha del precio y se conserva, plan 060).
-- conflicto (D-07, plan 061): si el insumo ya está en el destino (mismo enlace o
-  misma identidad), se conserva, se omite y va en `omitidos[]`; nunca se pisa. Si
-  el `codigo` es de otro insumo distinto, entra con uno derivado, `EQ-0001 (2)`.
+- conflicto (D-07, [`plans/061`](../../plans/061-copiar-con-precios-vigentes-y-duplicar.md)): si el insumo ya
+  estaba en el destino (mismo enlace o misma identidad, aunque sea con otro `codigo`), se conserva con su
+  precio, se omite y va en `omitidos[]`; nunca se pisa. Si el `codigo` es de otro insumo distinto, entra
+  con uno derivado, `EQ-0001 (2)`.
+- la respuesta dice también qué códigos cambian, como `{codigoBase, codigoProyecto, descripcion}`:
+  `copiadosConOtroCodigo[]` y `omitidosConOtroCodigo[]`.
 
 Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 "copia al usar" es obligatoria y transparente para el caller de APU.
@@ -170,7 +173,7 @@ Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 - `DELETE "/{iid}"` → 204 / 409
 - `GET "/{iid}/uso"` → `InsumoUsoResponse[]`
 - `POST "/import?soloValidar={b}"` → consumición `multipart/form-data` (`archivo` file + `tipo`) → `ImportResultadoResponse`
-- `POST "/copiar-base"` → `CopiaBaseResultadoResponse`
+- `POST "/copiar"` → `CopiaBaseResultadoResponse`
 - `GET "/busqueda?fuente=&q=&tipo="` → `InsumoBusquedaResponse[]`
 
 **BaseInsumosResource** `@Path("/bases-central")` (usuario)
@@ -199,8 +202,7 @@ copia-al-usar / materialización llega en el siguiente bloque.
 - `InsumoResourceIT` (@QuarkusTest): crear (201); duplicado → 400; uso → 409;
   `unidad='h'` for MO.
 - `BusquedaResourceIT`: busqueda local+central, `desactualizado` flag.
-- `CopiaBaseServiceIT`: copiar central_base (93) → `copiados`; segunda copia →
-  `omitidos=all` (D-079).
+- `CopiaBaseIT`: qué entra, qué se omite y con qué código; dos copias a la vez; el central se borra mientras se copia.
 
 ## 8. Verificación
 
