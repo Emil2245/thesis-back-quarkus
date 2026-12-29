@@ -101,9 +101,6 @@ que existing módulo presupuesto.
 Sustituye a la decisión N02 §3, ratificada por N04 §A8, de no duplicar proyectos. La ruta
 `POST /proyectos/{id}/duplicar` que preveía el diseño no existe.
 
-**Cargar desde plantilla (P-46):** `POST /proyectos/desde-plantilla/{plantillaId}`, en `plantilla/`. Ver
-`04-apu-avanzado.md` §2.7.
-
 ## 4. Services
 
 - **ProyectoService** (transacciones CRUD). Aísla por `usuarioId`
@@ -173,12 +170,6 @@ El propietario se resuelve con `@Inject UsuarioContext` o lectura de `JsonWebTok
 - `presupuesto` v1 al crear, `versionVigente` en detalle.
 - `cronograma`.
 - **Duplicar proyecto (P-09)** — **DONE 2026-12-28** (plan 061), ver §3.
-- **NUEVO I-06 — Cargar proyecto desde plantilla (P-46)** — **DONE
-  2026-08-29 (Plan 06)**, ver
-  `planes-para-estar-al-dia/06-plantillas-proyecto.md`.
-  Endpoint vigente:
-  `POST /proyectos/desde-plantilla/{plantillaId}` con `UuidV7.parse` en
-  el path (Plan 07). Verificación principal 83/83 verde.
 - Admin P-39 (CRUD bases CENTRALES) — **DONE 2026-08-29 (Plan 05)**,
   ver
   `planes-para-estar-al-dia/05-administracion-bases.md`.

@@ -49,8 +49,7 @@ En alcance (endpoints implementados en esta iteración):
 Fuera de alcance (I-06 — `planes-para-estar-al-dia/04-plantillas-apu.md`,
 planes 04–07):
 `porcentajeIndirecto` override (P-23), **`/apus/{id}/descuento` (P-24) — WITHDRAWN 2026-09-01, ver Plan 015 (`../../plans/015-retirar-descuento-apu.md`); sólo sobreviven FORMA 1 (mutación de insumos PROYECTO, MO exenta) y FORMA 2 (edición atómica)**,
-plantillas (P-26 — con fallback N04 §B.4), plantilla de proyecto
-(P-46 — N04 §A8, NUEVA), `POST /apus/{id}/duplicar`, **módulo `recalculo`**,
+plantillas (P-26 — con fallback N04 §B.4), `POST /apus/{id}/duplicar`, **módulo `recalculo`**,
 `/apus/{id}/calculo` (desglose P-27) **cerrado por Plan 03 2026-08-28** (orden
 persistido, lineas en orden `orden` ascendente, sin HM-primero; display a
 `precisionDinero` desde config global), Especificaciones Técnicas (P-45 —
@@ -347,7 +346,6 @@ Expected: nuevas suites verdes; baseline 63 tests (2 rojos GM-19/20 conocidos,
 - desglose (P-27).
 - **`POST /apus/{id}/duplicar`** — pasa a `04-apu-avanzado.md` §2.3.
 - **Especificaciones Técnicas** (P-45 — N04 §ESP, NUEVA).
-- **Plantilla de proyecto completo** (P-46 — N04 §A8, NUEVA).
 - **base PERSONAL** (N04 §A9 — ampliación de `tipo_base`).
 - **rangos parametrizables globalmente** (N04 §A6).
 - **`CALC_PRECISION=3`/`DISPLAY_PRECISION=2`** (N04 §#7 — **WITHDRAWN 2026-08-28**:

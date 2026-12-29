@@ -48,7 +48,7 @@ explícita y nunca sincronizan proyectos existentes automáticamente.
 No tablas `catalogo_*`, esquema versionado, migraciones ni cambios de backend.
 No snapshot v2, IDs de catálogo en snapshots, campos nuevos ni cambios de resolver.
 No nuevos endpoints, módulos, CLI Go/pgx/sqlc/Quarkus, dependencias ni notebooks
-Ejecutados. No plantillas de proyecto ni proyectos, APUs o presupuestos ficticios.
+Ejecutados. No proyectos, APUs o presupuestos ficticios.
 No sobrescribir o borrar seeds ni datos de usuarios; V001–V017 quedan intactas.
 No ejecución automática de migraciones al arrancar como paso de carga.
 

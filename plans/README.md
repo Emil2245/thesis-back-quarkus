@@ -34,6 +34,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`060-bases-centrales-y-ejemplos-enlazados.md`](060-bases-centrales-y-ejemplos-enlazados.md) | **Primera parte HECHA en rama local** (2026-12-28): una base central por documento (621, 25 y 607 insumos), ejemplos enlazados con la suya y sin precios fijados, catálogo y ejemplos por separado, y los SQL generados desde `semillas/datos/`. La biblioteca de APU, en el 062. |
 | [`061-copiar-con-precios-vigentes-y-duplicar.md`](061-copiar-con-precios-vigentes-y-duplicar.md) | **HECHO en rama local** (2026-12-28): la copia de un ejemplo toma los precios vigentes de la base central, un proyecto propio se puede duplicar y las dos admiten solo la estructura. Copiar una base ya no pierde insumos con el mismo código ni repite los que el proyecto tiene con otro, y la respuesta lo cuenta. |
 | [`062-biblioteca-de-apu.md`](062-biblioteca-de-apu.md) | **HECHO en rama local** (2026-12-28): 694 plantillas del sistema sacadas de los tres documentos, con la escritura corregida; cada línea nombra su insumo central; aviso si el proyecto ya lo tiene a otro precio; búsqueda por el comienzo de cada palabra. |
+| [`063-quitar-plantillas-de-proyecto.md`](063-quitar-plantillas-de-proyecto.md) | **HECHO en rama local** (2026-12-28): se quitan las plantillas de proyecto (9 rutas y su tabla); las sustituyen las copias de proyecto. Un administrador solo publica APU propios. `--solo-admin` en el script de cuentas. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -44,7 +45,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | 019–025 | Recálculo y módulo `presupuesto` (I-07) | |
 | 026–031 | Cronograma y su exportación (I-08…I-10) | La exportación quedó en Documentos. |
 | 032–040 | Panel Super-Admin y log D-13 (I-11) | Técnicamente DONE; piloto SUS pendiente (`docs/tesis/piloto-sus/04-estado.md`). |
-| 041–044 | Usos de insumo, orden natural de `item`, bases personales y plantillas de proyecto | |
+| 041–044 | Usos de insumo, orden natural de `item` y bases personales | |
 | búsquedas de plantilla 001–005 | FTS paginada, seed de plantillas, aplicación en lote, APU manual | Contrato en `07-api-contract.md`. |
 | `separar-en-microservicios` 01–05 | Core + Documentos, POST + ticket | Desplegado y probado en k3d (E0–E7) y en OpenShift Developer Sandbox (2026-12-19); los GET de bytes están retirados. |
 
@@ -53,13 +54,10 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 - I-12 aún no está planificada.
 - Piloto SUS 1–2 sin ejecutar (sin participantes): `docs/tesis/piloto-sus/`.
 - Pendientes de la separación en microservicios: ver `separar-en-microservicios/README.md`.
-- ~~`PlantillaProyectoService` ordena por `item` en SQL (orden lexicográfico).~~ **Hecho
-  (verificado 2026-12-18):** el resultado se reordena en Java con `ItemJerarquico.ORDEN` en
-  raíces, hijos y rubros (`6a0439d`). Falta una prueba propia del orden del snapshot de plantilla.
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **063**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **064**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

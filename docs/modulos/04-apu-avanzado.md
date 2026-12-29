@@ -1,4 +1,4 @@
-# Plan 04 — Módulo `apu-avanzado` (P-23…P-27, P-45, P-46 + decisiones N04) — I-06
+# Plan 04 — Módulo `apu-avanzado` (P-23…P-27, P-45 + decisiones N04) — I-06
 
 > **Nota (limpieza de documentación, 2026-11):** los documentos que este archivo cita por nombre (`docs/modulos/README.md`, `estado-actual.md`, `planes-para-estar-al-dia/`, `plans/015-…`, `docs/00-ESTADO-ACTUAL.md`) se retiraron; su contenido sigue en el historial git. Los hitos vigentes están en `CLAUDE.md` y `plans/README.md`.
 
@@ -34,7 +34,7 @@
 > (Apache POI) → DONE; rangos configurables → DONE; bases PERSONALES +
 > copia al usar → DONE; desglose de cálculo → DONE (Plan 03, orden
 > persistido, lineas a 6 dp); plantillas APU → **DONE 2026-08-29**
-> (Plan 04); plantilla de proyecto → **DONE 2026-08-29** (Plan 06);
+> (Plan 04);
 > admin CENTRALES (archivar/borrar) → **DONE 2026-08-29** (Plan 05);
 > consolidación APU→Rubro **workbook-consistent** (regla aplicada) →
 > **DONE 2026-12-22** (plan 046; GM-19 y GM-20 sin residual); UUIDv7 en módulos actuales →
@@ -68,7 +68,6 @@
 | P-26 | Plantillas personales + carga con fallback | **MISSING** — Plan 04 (planes-para-estar-al-dia/04) |
 | P-27 | Desglose de cálculo (`ApuCalculoResponse`) | **PARTIAL** — Plan 03 |
 | P-45 | **NUEVO** — Especificaciones Técnicas por APU | **DONE** (Apache POI) |
-| P-46 | **NUEVO** — Plantilla de proyecto completo | **DONE 2026-08-29** — Plan 06 (planes-para-estar-al-dia/06), verificación principal 83/83 verde |
 | `POST /apus/{id}/duplicar` | Decisión dossier §B.7 (opción a) | **DONE** |
 | Módulo `recalculo` | Decisión dossier §B.6 (write-through al cambiar parámetros) | **DEFERRED** — no se crea módulo nuevo en esta etapa |
 | Rangos parametrizables | Decisión N04 §A6 | **DONE** |
@@ -102,7 +101,6 @@ ec/uce/propuestas/
 │   ├── service/  (ApuCalculoService local + ApuDuplicarService + ET via documento)
 │   └── resource/
 ├── plantilla/                    (extender sin crear submódulos profundos)
-│   └── entity/PlantillaProyecto.java  (P-46 — DONE, Plan 06)
 └── documento/                    (extender para ET Word — Apache POI, no docx4j)
     └── service/
         └── EspecificacionesTecnicasService.java    (genera .docx por proyecto)
@@ -244,25 +242,6 @@ proyecto mantiene su default).
 - Al crear/eliminar fila: invalidar caché de `ApuCalculoResponse` (si se
   cachea).
 
-### 2.7 `PlantillaProyectoService` (P-46) — DONE, Plan 06
-
-> **Bloque histórico — no reutilizar como contrato.** Se conserva la firma
-> prevista de N04 para auditoría. La implementación canónica vive en
-> planes-para-estar-al-dia/06
-> usando solo los paquetes existentes (`plantilla`, `proyecto`,
-> `presupuesto`, `apu`, `insumo`).
-
-```
-PlantillaProyectoSnapshot snapshot(Proyecto origen)         // para guardar como plantilla
-Proyecto cargarDesdePlantilla(long plantillaId, String nombreNuevo, long duenoId)
-```
-
-`cargarDesdePlantilla` aplica la misma lógica de `cargarPlantillaApu`
-(Plan 04 P-26): deep copy de capítulos + rubros (sin cantidad) + APUs
-(snapshot sin precios); insumos con fallback (CENTRAL/PERSONAL → PROYECTO);
-APUs incompletos marcados con advertencia. Cuándo vale un insumo y qué avisa:
-[`plans/053`](../../plans/053-edicion-simultanea-e-insumos-de-plantilla.md).
-
 ### 2.8 `InsumoCrudService` (02-insumo) — estado actual
 
 - `editar(baseId, iid, req)` — **no invoca** `RecalculoService` global
@@ -343,14 +322,6 @@ Lo guardado va a escala 6 y el total se redondea a 2 decimales solo al imprimir.
   (exporte Word único por proyecto; `titulo1`/`titulo2` opcionales
   overridean los defaults del proyecto — N04-bis) — **DONE** (Apache POI).
 
-**PlantillaProyectoResource** (P-46) — **DONE**, Plan 06
-(planes-para-estar-al-dia/06):
-- `GET /plantillas-proyecto` — lista del usuario, sin el contenido
-- `GET /plantillas-proyecto/{id}` — detalle propio, con `snapshotEstructura`
-- `POST /proyectos/{proyectoId}/guardar-plantilla` — guardar snapshot backend-authored
-- `POST /proyectos/desde-plantilla/{plantillaId}` — crear proyecto NUEVO BORRADOR
-- `DELETE /plantillas-proyecto/{id}` — eliminar (no afecta proyectos ya creados)
-
 **ParametrosSistemaResource** (DONE):
 - `GET /parametros-sistema` — lectura — **DONE**
 - `PUT /parametros-sistema` — admin edita defaults (incluido rango de
@@ -427,8 +398,6 @@ sin hardcode de negocio):
   planes-para-estar-al-dia/05.
 - Gantt visual con drag de períodos → fuera del MVP.
 - Selección múltiple bulk en APU → fuera del MVP.
-- Plantillas SISTEMA de proyecto completo (sólo PERSONALES por ahora) →
-  evaluar con uso real.
 - Historial de cambios del APU (`log_actividad` con tipo `apu.editado`) →
   verificar si ya emite eventos correctos en P-21 (I-05).
 - "Plantillas SISTEMA" para ET (texto precargado) → agenda A-ET.
@@ -447,7 +416,6 @@ sin hardcode de negocio):
 | Archivar central sin bloqueo (D-12) | DM §10; procesos P-39 | **MISSING** — Plan 05 (planes-para-estar-al-dia/05) |
 | Decimales: regla de redondeo por proyecto (§3), display global 2/4 | DM §0, §16, §17 #19 | **DONE 2026-12-22** — [`plans/046`](../../plans/046-redondeo-oficial.md) y [`048`](../../plans/048-redondeo-configurable.md). GM-19, GM-20 y GM-21 en verde, sin residual. |
 | Especificaciones Técnicas (ET) | DM §17 #18; procesos P-45 | **DONE** — `EspecificacionesTecnicasService` con Apache POI |
-| Plantilla de proyecto (A8) | DM §3, §10; procesos P-46 | **DONE 2026-08-29** — Plan 06 (planes-para-estar-al-dia/06); verificación principal 83/83 verde |
 
 ## 10. Riesgos y deudas — vigente
 
