@@ -329,7 +329,7 @@ class BibliotecaDeApuIT {
         assertEquals(List.of("MD|Martillo demoledor|4.850000"), equipos(proyecto));
     }
 
-    /** Los dos dicen lo mismo, pero uno es el que se copió de esa base. */
+    /** El enlace basta para reconocerlo, aunque el central tenga ya otro texto. */
     @Test
     void el_que_viene_del_central_gana_a_uno_igual_hecho_a_mano_con_el_codigo_de_la_plantilla() {
         long proyecto = proyectoVacio();
@@ -341,6 +341,7 @@ class BibliotecaDeApuIT {
                 "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) SELECT base_id, "
                         + "'EQ-0001', tipo, descripcion, unidad, 9 FROM insumo WHERE codigo = 'MARTILLO' AND "
                         + suBase);
+        base.ejecutar("UPDATE insumo SET descripcion = 'Martillo demoledor' WHERE " + MARTILLO);
 
         assertEquals(
                 List.of("MARTILLO"),
