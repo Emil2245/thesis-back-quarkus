@@ -10,6 +10,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,7 @@ class ErrorContractIT {
 
     /** Aunque el proyecto, el presupuesto o la base no existan: la página se mira antes. */
     @Test
-    void pagina_negativa_400_en_todas_las_listas() {
+    void pagina_que_no_se_puede_pedir_400_en_todas_las_listas() {
         String token = AuthSupport.registrarConToken(mailbox, "negativas@ex.com");
         String id = "0192f6c4-7c8a-7000-8000-000000000999";
         for (String lista : new String[] {
@@ -93,12 +94,19 @@ class ErrorContractIT {
             "bases-centrales/" + id + "/insumos",
             "bases-personales/" + id + "/insumos"
         }) {
-            given().header("Authorization", "Bearer " + token)
-                    .get("/api/v1/" + lista + "?page=-1")
-                    .then()
-                    .statusCode(400)
-                    .body("codigo", equalTo("validacion"))
-                    .body("mensaje", equalTo("El parámetro page no puede ser negativo"));
+            Map.of(
+                            "page=-1", "El parámetro page no puede ser negativo",
+                            "size=0", "El parámetro size debe ser mayor que 0",
+                            "size=-1", "El parámetro size debe ser mayor que 0",
+                            "page=2147483648", "El parámetro page debe ser un número entero, como máximo 2147483647",
+                            "size=99999999999999999999",
+                                    "El parámetro size debe ser un número entero, como máximo 2147483647")
+                    .forEach((consulta, mensaje) -> given().header("Authorization", "Bearer " + token)
+                            .get("/api/v1/" + lista + "?" + consulta)
+                            .then()
+                            .statusCode(400)
+                            .body("codigo", equalTo("validacion"))
+                            .body("mensaje", equalTo(mensaje)));
         }
     }
 

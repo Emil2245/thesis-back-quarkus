@@ -17,8 +17,9 @@
 - `PUT /proyectos/{id}` admite `estado`. Si falta, no se toca. `null` u otro valor: 400 `validacion`, «El estado debe ser
   BORRADOR, EN_PROCESO o FINALIZADO».
 - `GET /proyectos`: con `q` o `estado`, `total` y `totalPaginas` cuentan solo lo filtrado. Antes contaban todos.
-- Toda lista paginada responde 400 `validacion` si `page` es negativa (`PaginaFueraDeRangoFilter`). Antes, 500 en las de
-  proyectos, APU e insumos.
+- Toda lista paginada responde 400 `validacion`, y el mensaje nombra el parámetro, si `page` es negativa, `size` es
+  menor que 1 o alguno no es un entero de 32 bits (`PaginaFueraDeRangoFilter`). Antes, 500 o 404 según la ruta. Las de
+  administración conservan `tamano-pagina-invalido` para un `size` fuera de rango.
 
 ## Criterios de terminado
 
