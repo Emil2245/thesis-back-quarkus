@@ -329,6 +329,26 @@ class BibliotecaDeApuIT {
         assertEquals(List.of("MD|Martillo demoledor|4.850000"), equipos(proyecto));
     }
 
+    /** Los dos dicen lo mismo, pero uno es el que se copió de esa base. */
+    @Test
+    void el_que_viene_del_central_gana_a_uno_igual_hecho_a_mano_con_el_codigo_de_la_plantilla() {
+        long proyecto = proyectoVacio();
+        aplicar(proyecto, plantilla(PICADO));
+        String suBase = "base_id = (SELECT id FROM base_insumos WHERE proyecto_id = " + proyecto + ")";
+        base.ejecutar("UPDATE insumo SET codigo = 'MARTILLO', precio_unitario = 6.125 WHERE codigo = 'EQ-0001' AND "
+                + suBase);
+        base.ejecutar(
+                "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) SELECT base_id, "
+                        + "'EQ-0001', tipo, descripcion, unidad, 9 FROM insumo WHERE codigo = 'MARTILLO' AND "
+                        + suBase);
+
+        assertEquals(
+                List.of("MARTILLO"),
+                aplicar(proyecto, plantilla(PICADO)).stream()
+                        .map(AdvertenciaPlantillaResponse::codigoProyecto)
+                        .toList());
+    }
+
     /** Un precio por caja no sirve para una cantidad en unidades, y el de una base archivada ya no se ofrece. */
     @Test
     void si_el_central_cambio_de_unidad_o_su_base_esta_archivada_la_fila_queda_pendiente() {
