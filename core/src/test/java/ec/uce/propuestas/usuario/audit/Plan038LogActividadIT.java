@@ -314,7 +314,7 @@ class Plan038LogActividadIT {
                 "AUD-E",
                 "Editado",
                 (short) 2026,
-                LocalDate.of(2026, 1, 2),
+                JsonNullable.of(LocalDate.of(2026, 1, 2)),
                 (short) 31,
                 "MES",
                 "Dirección",

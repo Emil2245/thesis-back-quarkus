@@ -391,4 +391,28 @@ class ProyectoResourceIT {
                     .statusCode(200);
         }
     }
+
+    /** Sin el campo no se toca; con {@code null} se borra. */
+    @Test
+    void la_fecha_de_inicio_se_puede_borrar() {
+        String token = AuthSupport.registrarConToken(mailbox, "fecha@ex.com");
+        String id = crearProyecto(token, "Con fecha");
+        String sinFecha = "{\"nombreProyecto\": \"X\", \"direccionInstitucional\": \"GAD\"";
+        for (String[] caso : new String[][] {
+            {", \"fechaInicio\": \"2026-03-01\"}", "2026-03-01"},
+            {"}", "2026-03-01"},
+            {", \"fechaInicio\": null}", null},
+            {"}", null}
+        }) {
+            for (String cuerpo : new String[] {sinFecha + caso[0], null}) {
+                var peticion = given().contentType(JSON).header("Authorization", "Bearer " + token);
+                (cuerpo == null
+                                ? peticion.get("/api/v1/proyectos/" + id)
+                                : peticion.body(cuerpo).put("/api/v1/proyectos/" + id))
+                        .then()
+                        .statusCode(200)
+                        .body("fechaInicio", equalTo(caso[1]));
+            }
+        }
+    }
 }

@@ -92,7 +92,9 @@ public class ProyectoService {
         p.codigo = req.codigo();
         p.descripcion = req.descripcion();
         if (req.anio() != null) p.anio = req.anio();
-        if (req.fechaInicio() != null) p.fechaInicio = req.fechaInicio();
+        if (req.fechaInicio() != null && req.fechaInicio().isPresent()) {
+            p.fechaInicio = req.fechaInicio().get();
+        }
         if (req.plazoEjecucion() != null) p.plazoEjecucion = req.plazoEjecucion();
         if (req.plazoUnidad() != null && !req.plazoUnidad().isBlank()) {
             p.plazoUnidad = PlazoUnidad.valueOf(req.plazoUnidad().toUpperCase());

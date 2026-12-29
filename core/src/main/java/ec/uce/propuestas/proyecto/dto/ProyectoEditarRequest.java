@@ -6,13 +6,15 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import org.openapitools.jackson.nullable.JsonNullable;
 
+/** Sin {@code fechaInicio} no se toca; con {@code null} se borra. */
 public record ProyectoEditarRequest(
         @NotBlank String nombreProyecto,
         @Size(max = 50) String codigo,
         String descripcion,
         @Min(2000) @Max(2200) Short anio,
-        LocalDate fechaInicio,
+        JsonNullable<LocalDate> fechaInicio,
         @Min(1) Short plazoEjecucion,
 
         @Pattern(regexp = "(?i)SEMANA|MES|\\s*", message = "La unidad del plazo debe ser SEMANA o MES")
