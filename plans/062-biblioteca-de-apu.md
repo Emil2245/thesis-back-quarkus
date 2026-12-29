@@ -162,10 +162,25 @@ python3 scripts/genera_semillas.py generar --comprobar   # 7 archivos, al día
   | tubo | 7 | 83 | contra | 0 | 15 |
   | tubería pvc 110 | 2 | 4 | excavación, 110mm, 1/2" | 20, 7, 30 | igual |
 
+- **De un texto largo se usan los primeros 255 caracteres**, sin partir una palabra (2026-12-29). No se rechaza: el
+  documento tiene nombres de unos 540 caracteres y los de la biblioteca se cortan en 255, así que pegar el nombre entero
+  no encontraba nada y ahora sí. No hace falta contar palabras.
+- **El orden lo da `ts_rank`**, no `ts_rank_cd`, que tardaba 100 veces más con muchas palabras: 40 ya pasaban de 1 s. De 90
+  búsquedas comparadas, 87 dan la misma primera página, dos cambian el orden y una cambia algún resultado.
+
+  | Peor caso, con las 694 | Antes | Ahora |
+  |---|---|---|
+  | «de» 1300 veces | 33,8 s | 0,09 s |
+  | «a or b…» 650 veces | 20 s | 0,05 s |
+  | 40 exclusiones, «-z -z…» | 1,9 s | menos de 0,17 s |
+  | Lo peor que se halló en 255 caracteres, 85 exclusiones | — | 0,17 s |
+
 - La lista completa (`GET /plantillas-apu`, sin paginar) son 219 KB y unos 75 ms.
 
 Límites conocidos:
 
+- Un guion entre espacios excluye la palabra que sigue: al pegar «Puerta tamborada - Incluye cerradura» no sale esa
+  plantilla. Les pasa a 23 de las 694.
 - «hormigón» no encuentra los que dicen «HS».
 - A igual relevancia, el orden es alfabético: con «excavación» sale primero un desalojo.
 - La lista del administrador busca por texto contenido, con tildes.

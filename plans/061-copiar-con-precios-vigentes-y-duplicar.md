@@ -62,10 +62,18 @@ proyecto. Con las cantidades originales puestas, el total es el del original.
 `CopiaBaseService` reconoce el insumo por su enlace o su identidad, como las plantillas:
 
 - **El mismo, aunque tenga otro código**, se omite y el proyecto conserva el suyo, con su precio. Entre Tulcán y la
-  estancia son 17. Sin enlace y con otro código solo vale si hay uno: entre dos iguales no se sabe cuál es.
+  estancia son 17. Sin enlace y con otro código solo vale si hay uno en el proyecto y uno en la base: entre dos iguales
+  no se sabe cuál es. Hasta el 2026-12-29 no se miraba la base, y de dos insumos iguales a 1.10 y 9.90 se perdía el
+  segundo si el proyecto ya tenía el primero.
 - **Solo cuenta lo que había antes de la copia.** Dos insumos iguales de la misma base entran los dos, también si el
   proyecto ya tenía uno de ellos ([`062`](062-biblioteca-de-apu.md)).
 - **Otro distinto con el mismo código** entra con uno derivado, `EQ-0001 (2)`.
+
+**Las tres bases centrales.** Una sola en un proyecto vacío, o la de la estancia después de otra, dan lo mismo que antes
+del cambio. Solo cambia copiar cubiertas después de otra: trae dos aguas (0.32 y 0.22) y dos amoladoras (1.55 y 1.45),
+las otras una de cada, y las cuatro se omitían con su precio. Ahora entran. En el orden Tulcán, cubiertas y estancia, el
+agua y la amoladora de la última también entran, porque el proyecto ya tiene tres de cada: de 621, 21 y 589 copiados se
+pasa a 621, 25 y 591. Repetir las tres no añade nada.
 
 La respuesta es `{ copiados, omitidos, copiadosConOtroCodigo, omitidosConOtroCodigo }`. `omitidos` son los códigos en la
 base; las otras dos listas llevan `{ codigoBase, codigoProyecto, descripcion }`.
@@ -76,6 +84,14 @@ no entra y el que otro proyecto había copiado de él entra sin enlace.
 
 Límite: un insumo sin enlace al que el usuario cambió la descripción ya es otro, y al copiar la base de nuevo entra el
 original como `(2)`.
+
+Límite: si el administrador borró de la base central uno de dos insumos iguales, el que el proyecto había copiado de él
+queda sin enlace. Al copiar la base otra vez, el que sigue en ella se reconoce por el texto y se omite. La respuesta dice
+con qué código está en el proyecto (`omitidosConOtroCodigo`), pero no que el precio es otro.
+
+**Borrar una base central archivada** quita el enlace de los insumos copiados. Si a la vez alguien importa un CSV que los
+cambia, cada operación espera a la otra y PostgreSQL cancela una. Era un 500; ahora es un 409 `operacion-simultanea` que
+pide intentarlo de nuevo, en cualquier ruta donde ocurra. No se guarda nada y repetirla basta.
 
 ## Velocidad
 
@@ -119,4 +135,7 @@ Antes del mapa, duplicar el de 818 APU tardaba entre 2,69 y 3,01 s.
 | Copiar dos bases con códigos repetidos | Entra todo lo que el proyecto no tenía | `InsumoEnlazadoIT` |
 | Mismo insumo con otro código | Se omite y la respuesta dice cuál es | `CopiaBaseIT`, `InsumoEnlazadoIT` |
 | Dos copias de base a la vez; borrar el central mientras se copia | Códigos distintos; 200 o 404, nunca 500 | `CopiaBaseIT` |
+| De dos iguales en la base, el proyecto tiene uno | Entra el otro, con su precio; repetir no añade nada | `CopiaBaseIT` |
+| Tulcán, cubiertas y estancia, dos veces | 621, 25 y 591; después, 0 | `InsumoEnlazadoIT` |
+| Borrar una base mientras otra operación tiene sus insumos | 409 `operacion-simultanea`; al repetir, 204 | `CopiaBaseIT` |
 | Duplicar mientras se editan los parámetros | La copia lleva los nuevos | `DuplicarProyectoIT` |

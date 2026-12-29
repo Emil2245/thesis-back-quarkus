@@ -36,6 +36,15 @@ pidiendo una cantidad mayor que 0 al crearlos o editarlos.
   existía daba 400.
 - **`scripts/cuentas-de-prueba.sh --solo-admin <psql…>`** crea solo al administrador ([`docs/04`](../docs/04-SEED-ESCENARIOS.md)).
 
+## Últimos arreglos (2026-12-29)
+
+- **Fecha de inicio.** `PUT /proyectos/{id}` la borra con `"fechaInicio": null`; sin el campo, no la toca. Antes `null` se
+  ignoraba. Sin fecha, el cronograma, el Excel y el PDF salen igual, porque trabajan con períodos; solo MS Project la exige
+  y responde 409 con el bloqueo `mspdi-fecha-inicio-requerida`.
+- **Página fuera de rango.** `page * size` podía pasar de 2 147 483 647 y daba 500 en todas las listas. Ahora es un 400
+  `validacion`, en `PaginaFueraDeRangoFilter`.
+- **`scripts/cuentas-de-prueba.sh`** con una opción que no existe muestra el uso y sale con 2.
+
 ## Pruebas
 
 | Se comprobaba con una plantilla de proyecto | Ahora |
