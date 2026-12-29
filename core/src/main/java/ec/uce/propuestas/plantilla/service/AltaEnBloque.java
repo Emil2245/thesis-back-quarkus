@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.insumo.entity.Insumo;
+import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.BaseInsumosService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -13,6 +14,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.hibernate.Session;
@@ -64,14 +67,23 @@ public class AltaEnBloque {
     BaseInsumosService baseInsumosService;
 
     @Inject
+    InsumoRepository insumoRepository;
+
+    @Inject
     ObjectMapper json;
 
     /** Los insumos que la plantilla trajo de otras bases. Después de esto ya tienen id. */
     void guardarInsumos(InsumosDelProyecto insumos) {
         List<Insumo> nuevos = insumos.sinGuardar();
         if (nuevos.isEmpty()) return;
+        // Un administrador pudo borrar alguno mientras tanto: ese entra sin enlace.
+        Set<Long> vivos = insumoRepository.bloquearCentrales(nuevos.stream()
+                .map(i -> i.insumoCentralId)
+                .filter(Objects::nonNull)
+                .toList());
         List<InsumoNuevo> filas = new ArrayList<>();
         for (Insumo i : nuevos) {
+            if (i.insumoCentralId != null && !vivos.contains(i.insumoCentralId)) i.insumoCentralId = null;
             filas.add(new InsumoNuevo(
                     i.codigo,
                     i.tipo.name(),

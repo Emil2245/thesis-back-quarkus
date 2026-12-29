@@ -150,6 +150,9 @@ public class ResolverInsumoProyectoService {
         Insumo usado = mismoOCopia(origen, centralId, base);
         if (usado.id == null) {
             usado.baseId = base;
+            // Un administrador pudo borrarlo mientras tanto: la copia entra sin enlace.
+            if (centralId != null
+                    && insumoRepository.bloquearCentrales(List.of(centralId)).isEmpty()) usado.insumoCentralId = null;
             insumoRepository.persist(usado);
         }
         return usado;
