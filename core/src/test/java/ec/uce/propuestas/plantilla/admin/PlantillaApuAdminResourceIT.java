@@ -175,6 +175,39 @@ class PlantillaApuAdminResourceIT {
                 .statusCode(201);
     }
 
+    /** Un administrador solo toca las del sistema: la personal de otro responde como una que no existe. */
+    @Test
+    void la_plantilla_personal_de_otro_es_un_404() throws Exception {
+        String usuario = AuthSupport.registrarConToken(mailbox, "personal-p40@ex.com");
+        String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-ajena@ex.com");
+        String personal = given().contentType(JSON)
+                .header("Authorization", "Bearer " + usuario)
+                .body(Map.of("nombre", "Mía"))
+                .post("/api/v1/apus/" + PlantillaApuAdminTestSupport.crearApu(usuario, "P40-P") + "/guardar-plantilla")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        for (String id : List.of(personal, UUID_V7_INEXISTENTE)) {
+            for (String metodo : List.of("PUT", "DELETE")) {
+                given().contentType(JSON)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .body(Map.of("nombre", "Otro"))
+                        .request(metodo, "/api/v1/admin/plantillas-apu/" + id)
+                        .then()
+                        .statusCode(404)
+                        .body("codigo", equalTo("no-encontrado"));
+            }
+        }
+        given().header("Authorization", "Bearer " + usuario)
+                .get("/api/v1/plantillas-apu/" + personal)
+                .then()
+                .statusCode(200)
+                .body("nombre", equalTo("Mía"));
+        assertEquals(0, contarLogsTotales());
+    }
+
     private static Response publicar(String token, String apuId) {
         return given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
