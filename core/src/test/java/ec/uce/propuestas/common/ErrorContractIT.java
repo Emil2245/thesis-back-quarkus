@@ -79,6 +79,29 @@ class ErrorContractIT {
                 .body("items.size()", equalTo(0));
     }
 
+    /** Aunque el proyecto, el presupuesto o la base no existan: la página se mira antes. */
+    @Test
+    void pagina_negativa_400_en_todas_las_listas() {
+        String token = AuthSupport.registrarConToken(mailbox, "negativas@ex.com");
+        String id = "0192f6c4-7c8a-7000-8000-000000000999";
+        for (String lista : new String[] {
+            "proyectos",
+            "plantillas-apu/busqueda",
+            "presupuestos/" + id + "/apus",
+            "proyectos/" + id + "/insumos",
+            "proyectos/" + id + "/insumos/selector",
+            "bases-centrales/" + id + "/insumos",
+            "bases-personales/" + id + "/insumos"
+        }) {
+            given().header("Authorization", "Bearer " + token)
+                    .get("/api/v1/" + lista + "?page=-1")
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("El parámetro page no puede ser negativo"));
+        }
+    }
+
     /** Validación @Valid en body → 400 contract (no ViolationReport nativo) */
     @Test
     void validacion_400_con_body_contract() {

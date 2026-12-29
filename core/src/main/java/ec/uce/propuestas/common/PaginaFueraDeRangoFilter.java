@@ -7,7 +7,7 @@ import jakarta.ws.rs.ext.Provider;
 
 /**
  * Hibernate cuenta en un {@code int} las filas que se salta, {@code page * size}. Si no caben, el número sale negativo
- * y toda lista paginada fallaba con 500: aquí responde 400 {@code validacion}.
+ * y toda lista paginada fallaba con 500, igual que con una página negativa: aquí responde 400 {@code validacion}.
  */
 @Provider
 public class PaginaFueraDeRangoFilter implements ContainerRequestFilter {
@@ -19,9 +19,10 @@ public class PaginaFueraDeRangoFilter implements ContainerRequestFilter {
     public void filter(ContainerRequestContext request) {
         MultivaluedMap<String, String> query = request.getUriInfo().getQueryParameters();
         try {
+            long page = Long.parseLong(query.getFirst("page"));
+            if (page < 0) throw ProblemaException.validacion("El parámetro page no puede ser negativo");
             String size = query.getFirst("size");
-            Math.toIntExact(Math.multiplyExact(
-                    Long.parseLong(query.getFirst("page")), size == null ? SIZE_SIN_INDICAR : Long.parseLong(size)));
+            Math.toIntExact(Math.multiplyExact(page, size == null ? SIZE_SIN_INDICAR : Long.parseLong(size)));
         } catch (NumberFormatException e) {
             // Sin página, o no es un número: lo resuelve cada ruta.
         } catch (ArithmeticException e) {
