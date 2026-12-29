@@ -70,8 +70,8 @@ códigos y dos precios, la plantilla sigue usando los dos.
 
 | `motivo` de la advertencia | Cuándo | ¿La fila tiene precio? |
 |---|---|---|
-| `no-existe-en-base-proyecto` | El código no está en ninguna base, o la plantilla no trae datos para comparar | No |
-| `codigo-de-otro-insumo` | El código existe, pero es de otro insumo; el mensaje nombra los dos | No |
+| `no-existe-en-base-proyecto` | El insumo no está en ninguna base, o la plantilla no trae datos para comparar | No |
+| `codigo-de-otro-insumo` | Además, ese código es de otro insumo del proyecto; el mensaje nombra los dos | No |
 | `insumo-con-codigo-derivado` | El proyecto tiene ese código y tipo en otro insumo, y se usó el de la plantilla con un código derivado; el mensaje dice cuál, a qué precio y con qué código | Sí |
 
 Un cuarto motivo, `insumo-con-otro-precio`, está en el [`062`](062-biblioteca-de-apu.md).

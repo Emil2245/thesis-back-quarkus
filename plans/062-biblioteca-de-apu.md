@@ -4,6 +4,8 @@
 - **Origen:** segunda parte de la fase 3 de `roadmap/05-datos-del-sistema-y-copias.md`, en `thesis-docs`. Sigue al
   [`060`](060-bases-centrales-y-ejemplos-enlazados.md).
 - **Fuera de alcance:** el motor y sus valores esperados; las pantallas; un filtro por origen en la búsqueda.
+- **Revisión (2026-12-28):** insumos iguales del mismo documento, avisos ciertos, búsqueda por el comienzo de la
+  palabra y borrado del central a la vez.
 
 ## Contexto
 
@@ -67,12 +69,27 @@ personales, las de proyecto y las que crea el administrador, si su insumo está 
 2. Ese insumo central, si su base no está archivada. Después, las demás bases, por texto.
 3. Si no hay ninguno, la fila queda pendiente, con precio 0 y aviso.
 
+**Dos iguales del mismo documento.** La estancia trae el aditivo a 2.55 y a 13.97, y el cajetín octogonal a 1.00 y a
+0.85; el código los distingue. Un insumo del proyecto que se copió del otro no vale por su texto: se copia el que nombra la
+plantilla. Antes valía el primero que entró, y 30 plantillas dependían del orden. Entre bases distintas el texto sigue
+bastando. Copiar una base entera sigue la misma regla (`IdentidadInsumo.deOtroDeLaMismaBase`): tener uno de los dos no deja
+fuera al otro, y repetir la copia no añade nada.
+
+**Si el administrador borra el central a la vez**, elegirlo para una fila o usar una plantilla daba un error (500, o 400 en
+el lote): se guardaba el enlace a una fila que ya no existía. Ahora se bloquea antes de enlazar
+(`InsumoRepository.bloquearCentrales`), después del proyecto, como al copiar una base; si ya no está, la copia entra sin
+enlace.
+
 | Si el administrador… | Al aplicar la plantilla |
 |---|---|
 | corrige el texto, el código o el precio del central | se copia como esté ahora |
 | le cambia el tipo o la unidad | ya no cuenta como el mismo; se busca por texto |
 | lo borra, o archiva su base | se busca por texto; si nadie más lo tiene, fila pendiente con aviso |
 | cambia el nombre de una plantilla o la borra | la carga no la toca ni la repone |
+
+**Avisos.** Si el proyecto tiene ese código en otro insumo, el motivo es `codigo-de-otro-insumo` y el mensaje nombra los dos.
+Si no lo tiene, es `no-existe-en-base-proyecto` y dice que el insumo no está disponible en la base; antes nombraba a otro
+insumo de otra base, que el usuario no tenía.
 
 ## Otro precio
 
@@ -83,7 +100,7 @@ aplicar una sola, la respuesta es 200 en vez de 201, como con los demás avisos.
 
 ```json
 { "insumoCodigo": "EQ-0001", "motivo": "insumo-con-otro-precio",
-  "mensaje": "«Martillo neumático» (h) ya estaba en el proyecto a 6.125 y se mantiene. En la base de insumos cuesta 4.85",
+  "mensaje": "En tu proyecto, «Martillo neumático» (h) cuesta 6.125 y se usa ese precio. En la base de insumos cuesta 4.85",
   "insumoDescripcion": "Martillo neumático", "insumoUnidad": "h", "codigoProyecto": "MARTILLO",
   "precioProyecto": 6.125, "precioReferencia": 4.85 }
 ```
@@ -93,6 +110,8 @@ aplicar una sola, la respuesta es 200 en vez de 201, como con los demás avisos.
 - `precioReferencia` es el de la base de la que se habría copiado. Si ya no hay ninguna, no se avisa: no hay con qué
   comparar.
 - Puede salir junto a `insumo-con-codigo-derivado` para el mismo insumo.
+- El mensaje no dice que el insumo «ya estaba»: en un lote sobre un proyecto vacío lo trae la primera plantilla.
+- La SPA los resume en un aviso corto que se cierra solo, con «Ver detalle». El cambio de código no pide nada al usuario.
 
 ## Despliegue
 
@@ -122,9 +141,31 @@ python3 scripts/genera_semillas.py generar --comprobar   # 7 archivos, al día
 **Con la regla de redondeo por defecto**, 150 de las 694 dan otro costo directo, todas de la estancia y como mucho por
 0.03. Ese documento redondea cada fila a 4 decimales y la regla por defecto, a 2. No es un error de la plantilla.
 
-**Búsqueda**, medida en local con las 694: la lista completa (`GET /plantillas-apu`, sin paginar) son 219 KB y unos 75 ms;
-una página de 20 de `/plantillas-apu/busqueda`, 7 KB o menos y unos 20 ms. Límites conocidos:
+**Búsqueda** del usuario (`GET /plantillas-apu/busqueda`), decidida el 2026-12-28:
 
-- «110» no encuentra «110mm»: número y unidad pegados son una sola palabra. Les pasa a 185 nombres.
+- Vale el comienzo de cada palabra: «excav» encuentra «excavación» y «110», «110mm». La consulta es la de
+  `websearch_to_tsquery` con `:*` en cada palabra que no se excluye con un guion.
+- Las que ya se encontraban con la palabra completa van primero y en su orden: añadir comienzos no saca ninguna de la
+  primera página.
+- **Si así no hay nada**, se busca otra vez comparando el nombre tal como está escrito, sin raíces: «eléctri», «desagü» y
+  «contra», que el diccionario cambia o descarta. No usa el índice y cuesta unos 40 ms más, solo en ese caso y sin tocar el
+  esquema. Con un guion no se intenta, porque «-losas» ya no excluiría «losa».
+- Tiempos por la API, en local y con las 694 (mediana de 9): entre 11 y 17 ms, igual que antes; unos 50 ms cuando hay que
+  buscar otra vez, y 83 ms si solo se excluye («-losa -tubo»), que ya tardaba eso.
+
+  | Búsqueda | Antes | Ahora | Búsqueda | Antes | Ahora |
+  |---|---|---|---|---|---|
+  | excav | 0 | 20 | hormigon 210 | 8 | 11 |
+  | excavaciones | 0 | 20 | pvc 3/4" | 2 | 3 |
+  | 110 | 5 | 14 | eléctri | 0 | 17 |
+  | instal | 6 | 69 | desagü | 0 | 6 |
+  | tubo | 7 | 83 | contra | 0 | 15 |
+  | tubería pvc 110 | 2 | 4 | excavación, 110mm, 1/2" | 20, 7, 30 | igual |
+
+- La lista completa (`GET /plantillas-apu`, sin paginar) son 219 KB y unos 75 ms.
+
+Límites conocidos:
+
 - «hormigón» no encuentra los que dicen «HS».
 - A igual relevancia, el orden es alfabético: con «excavación» sale primero un desalojo.
+- La lista del administrador busca por texto contenido, con tildes.

@@ -63,7 +63,8 @@ proyecto. Con las cantidades originales puestas, el total es el del original.
 
 - **El mismo, aunque tenga otro código**, se omite y el proyecto conserva el suyo, con su precio. Entre Tulcán y la
   estancia son 17. Sin enlace y con otro código solo vale si hay uno: entre dos iguales no se sabe cuál es.
-- **Solo cuenta lo que había antes de la copia.** Dos insumos iguales de la misma base entran los dos.
+- **Solo cuenta lo que había antes de la copia.** Dos insumos iguales de la misma base entran los dos, también si el
+  proyecto ya tenía uno de ellos ([`062`](062-biblioteca-de-apu.md)).
 - **Otro distinto con el mismo código** entra con uno derivado, `EQ-0001 (2)`.
 
 La respuesta es `{ copiados, omitidos, copiadosConOtroCodigo, omitidosConOtroCodigo }`. `omitidos` son los códigos en la
