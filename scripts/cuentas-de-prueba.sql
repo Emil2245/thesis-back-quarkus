@@ -2,7 +2,8 @@
 -- se toca. Si al final admin@uce.edu.ec no es un SUPER_ADMIN activo y verificado, falla y no crea nada. Las claves
 -- públicas están en docs/04-SEED-ESCENARIOS.md §1 y en CuentasSembradas.java: en producción, un administrador que
 -- conserve una no entra.
--- La clave propia del administrador, si la hay, llega en el parámetro de sesión cuentas.clave_admin.
+-- La clave propia del administrador, si la hay, llega en el parámetro de sesión cuentas.clave_admin. Con
+-- cuentas.solo_admin = 'si' solo se crea el administrador.
 
 DO $cuentas$
 DECLARE
@@ -28,6 +29,7 @@ FOR _cuenta IN
     (2, '0192f6c4-7c8a-7abc-8000-000000001001', 'John Doe', 'john@uce.edu.ec', _hash_demo, 'USUARIO'),
     (3, '0192f6c4-7c8a-7abc-8000-000000001002', 'Ana de Armas', 'ana@gmail.com', _hash_demo, 'USUARIO')
   ) v(orden, public_id, nombre, email, password_hash, rol)
+  WHERE rol = 'SUPER_ADMIN' OR current_setting('cuentas.solo_admin', true) IS DISTINCT FROM 'si'
   ORDER BY orden
 LOOP
   INSERT INTO usuario (public_id, nombre, email, password_hash, rol, email_verificado, activo)

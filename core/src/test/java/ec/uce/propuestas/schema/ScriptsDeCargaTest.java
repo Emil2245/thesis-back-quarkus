@@ -12,6 +12,7 @@ class ScriptsDeCargaTest {
 
     private static final List<List<String>> SCRIPTS = List.of(
             List.of("scripts/cuentas-de-prueba.sh"),
+            List.of("scripts/cuentas-de-prueba.sh", "--solo-admin"),
             List.of("scripts/cargar-catalogo.sh"),
             List.of("scripts/cargar-ejemplos.sh", "admin@uce.edu.ec"));
 
@@ -24,6 +25,20 @@ class ScriptsDeCargaTest {
             assertNotEquals(0, ejecutar(script, "head -c 200 > /dev/null"), "cortado: " + script);
             assertEquals(3, ejecutar(script, "cat > /dev/null; exit 3"), "error de SQL: " + script);
         }
+    }
+
+    @Test
+    void solo_admin_llega_al_sql_como_parametro_de_la_sesion() throws Exception {
+        String buscar = "grep -q \"^SET LOCAL cuentas.solo_admin = 'si';\" || exit 7; exit 8";
+        assertEquals(7, ejecutar(List.of("scripts/cuentas-de-prueba.sh"), buscar));
+        assertEquals(8, ejecutar(List.of("scripts/cuentas-de-prueba.sh", "--solo-admin"), buscar));
+        assertEquals(
+                2,
+                new ProcessBuilder("bash", "scripts/cuentas-de-prueba.sh", "--solo-admin")
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start()
+                        .waitFor(),
+                "falta psql");
     }
 
     private static int ejecutar(List<String> script, String psql) throws Exception {

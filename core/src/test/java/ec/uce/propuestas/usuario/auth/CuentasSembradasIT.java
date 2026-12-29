@@ -152,6 +152,23 @@ class CuentasSembradasIT {
     }
 
     @Test
+    void solo_admin_crea_al_administrador_y_no_toca_las_otras_cuentas() throws SQLException {
+        ejecutar("TRUNCATE usuario CASCADE");
+        CuentasDePrueba.crearSoloAdmin(ds);
+        assertEquals(ADMIN, leer("SELECT string_agg(email, ',') FROM usuario"));
+
+        restaurar();
+        ejecutar("DELETE FROM usuario WHERE email = '" + ADMIN + "'");
+        String antes = leer("SELECT string_agg(to_jsonb(u)::text, ',' ORDER BY id) FROM usuario u");
+        CuentasDePrueba.crearSoloAdmin(ds);
+        assertEquals(
+                antes,
+                leer("SELECT string_agg(to_jsonb(u)::text, ',' ORDER BY id) FROM usuario u WHERE email <> '" + ADMIN
+                        + "'"));
+        assertEquals("1", leer("SELECT count(*) FROM usuario WHERE email = '" + ADMIN + "'"));
+    }
+
+    @Test
     void en_prod_solo_se_rechaza_al_administrador_y_no_se_escribe_nada() throws SQLException {
         String refresh = login(ADMIN, "admin").path("refreshToken");
         String antes = leer("SELECT to_jsonb(u)::text FROM usuario u WHERE email = '" + ADMIN + "'");

@@ -35,6 +35,9 @@ editan a mano ([`plans/060`](../plans/060-bases-centrales-y-ejemplos-enlazados.m
 | Ana de Armas | ana@gmail.com | `User123123` | USUARIO |
 | Admin | admin@uce.edu.ec | `admin` | SUPER_ADMIN |
 
+Para crear solo al administrador, sin John ni Ana: `scripts/cuentas-de-prueba.sh --solo-admin psql …`. Si ya existían,
+siguen igual.
+
 Las contraseñas son públicas. Para dar otra al administrador, use `SEED_ADMIN_PASSWORD`:
 
 - **al crear la cuenta:** `SEED_ADMIN_PASSWORD=… scripts/cuentas-de-prueba.sh psql …`. El usuario de `psql` necesita
