@@ -16,6 +16,7 @@ import ec.uce.propuestas.plantilla.dto.PlantillaApuEditarRequest;
 import ec.uce.propuestas.plantilla.dto.PlantillaApuResumenResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
+import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository.Comparacion;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -108,11 +109,18 @@ public class PlantillaApuService {
     /** Plan 001 — PostgreSQL FTS search with stable pagination and owner scope. */
     public Page<PlantillaApuResumenResponse> buscar(
             Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q, int page, int size) {
+        Comparacion comparacion = Comparacion.RAICES;
+        long total = plantillaApuRepository.contarBusqueda(callerUsuarioId, tipos, q, comparacion);
+        // Con un guion no: «-losas» ya no excluiría «losa».
+        if (total == 0 && q != null && !q.contains("-")) {
+            comparacion = Comparacion.LITERAL;
+            total = plantillaApuRepository.contarBusqueda(callerUsuarioId, tipos, q, comparacion);
+        }
+        if (total == 0) return Page.of(List.of(), 0, page, size);
         List<PlantillaApuResumenResponse> items =
-                plantillaApuRepository.buscar(callerUsuarioId, tipos, q, page, size).stream()
+                plantillaApuRepository.buscar(callerUsuarioId, tipos, q, comparacion, page, size).stream()
                         .map(PlantillaApuResumenResponse::from)
                         .toList();
-        long total = plantillaApuRepository.contarBusqueda(callerUsuarioId, tipos, q);
         return Page.of(items, total, page, size);
     }
 
