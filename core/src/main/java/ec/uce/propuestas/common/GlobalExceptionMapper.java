@@ -53,6 +53,15 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
                     .build();
         }
 
+        // Interbloqueo: PostgreSQL canceló esta operación para que la otra terminara. No se guardó nada.
+        if (tieneSqlState(t, "40P01")) {
+            return Response.status(409)
+                    .entity(new ErrorPayload(
+                            "operacion-simultanea",
+                            "Otra operación estaba cambiando los mismos datos y no se guardó nada. Inténtalo de nuevo"))
+                    .build();
+        }
+
         // Fallthrough: 500 — log throwable, never leak internals
         LOG.error("Error inesperado del servidor", t);
         return Response.status(500)

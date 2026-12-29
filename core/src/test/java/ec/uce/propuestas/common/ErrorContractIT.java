@@ -55,6 +55,30 @@ class ErrorContractIT {
                 .body("mensaje", equalTo("Token ausente, inválido o expirado"));
     }
 
+    /** Una página tan lejana que las filas que se salta no caben en un int → 400, en todas las listas. */
+    @Test
+    void pagina_fuera_de_rango_400_con_body_contract() {
+        String token = AuthSupport.registrarConToken(mailbox, "paginas@ex.com");
+        for (String consulta : new String[] {
+            "plantillas-apu/busqueda?page=16777216&size=200",
+            "plantillas-apu/busqueda?page=2147483647",
+            "proyectos?page=16777216&size=200",
+            "proyectos?page=200000&size=200000"
+        }) {
+            given().header("Authorization", "Bearer " + token)
+                    .get("/api/v1/" + consulta)
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"))
+                    .body("mensaje", equalTo("page es demasiado grande"));
+        }
+        given().header("Authorization", "Bearer " + token)
+                .get("/api/v1/plantillas-apu/busqueda?page=10737418&size=200")
+                .then()
+                .statusCode(200)
+                .body("items.size()", equalTo(0));
+    }
+
     /** Validación @Valid en body → 400 contract (no ViolationReport nativo) */
     @Test
     void validacion_400_con_body_contract() {

@@ -3,6 +3,7 @@ package ec.uce.propuestas.insumo.resource;
 import static io.restassured.RestAssured.given;
 import static io.restassured.http.ContentType.JSON;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.support.CuentasDePrueba;
@@ -11,8 +12,13 @@ import ec.uce.propuestas.support.ProyectosSembrados;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +40,7 @@ class CopiaBaseIT {
         base = ProyectosSembrados.vacia(ds);
         CuentasDePrueba.crear(ds);
         johnId = numero("SELECT id FROM usuario WHERE email = '" + CuentasDePrueba.JOHN + "'");
-        john = given().contentType(JSON)
-                .body(Map.of("email", CuentasDePrueba.JOHN, "password", "User123123", "recordarSesion", false))
-                .post("/api/v1/auth/login")
-                .then()
-                .statusCode(200)
-                .extract()
-                .path("accessToken");
+        john = token(CuentasDePrueba.JOHN, "User123123");
     }
 
     /** Las dos fuentes reconocen lo mismo: una base personal no tiene enlaces, solo la identidad. */
@@ -129,6 +129,88 @@ class CopiaBaseIT {
         }
     }
 
+    /** Al revés que el anterior: los dos iguales están en la base, y omitir uno perdería su precio. */
+    @Test
+    void de_dos_iguales_en_la_base_entra_el_que_el_proyecto_no_tiene() {
+        for (String fuente : List.of("CENTRAL", "PERSONAL")) {
+            long origen = base(fuente, "A|Aditivo", "B|Aditivo", "C|Cal");
+            base.ejecutar("UPDATE insumo SET precio_unitario = 9.9 WHERE codigo = 'B' AND base_id = " + origen);
+            long conUno = proyecto("A|Aditivo", "Z|Cal");
+            long conOtroCodigo = proyecto("Z|Aditivo", "Y|Cal");
+
+            assertEquals(List.of("A", "C"), copiada(conUno, fuente, origen).get("omitidos"));
+            assertEquals(List.of("C"), copiada(conOtroCodigo, fuente, origen).get("omitidos"));
+
+            for (long obra : List.of(conUno, conOtroCodigo)) {
+                assertEquals(0, copiada(obra, fuente, origen).get("copiados"));
+            }
+            assertEquals(List.of("A|Aditivo|1.000000", "Z|Cal|1.000000", "B|Aditivo|9.900000"), insumos(conUno));
+            assertEquals(
+                    List.of("Z|Aditivo|1.000000", "Y|Cal|1.000000", "A|Aditivo|1.000000", "B|Aditivo|9.900000"),
+                    insumos(conOtroCodigo));
+        }
+    }
+
+    /** Solo uno de los dos iguales de la base central llegó al proyecto que se copia; el otro proyecto tiene el otro. */
+    @Test
+    void el_de_otro_proyecto_no_se_confunde_con_su_igual() {
+        long central = base("CENTRAL", "A|Aditivo", "B|Aditivo");
+        long origen = proyecto();
+        copiada(origen, "CENTRAL", central);
+        base.ejecutar("DELETE FROM insumo WHERE codigo = 'B' AND base_id = " + baseDe(origen));
+        long obra = proyecto();
+        copiada(obra, "CENTRAL", central);
+        base.ejecutar("DELETE FROM insumo WHERE codigo = 'A' AND base_id = " + baseDe(obra));
+
+        assertEquals(1, copiada(obra, "PROYECTO", origen).get("copiados"));
+        assertEquals(List.of("B|Aditivo|1.000000", "A|Aditivo|1.000000"), insumos(obra));
+    }
+
+    /** Sin bloquear antes la base, quien la borra y quien la copia se esperan el uno al otro por sus insumos. */
+    @Test
+    void la_copia_espera_a_la_base_antes_de_bloquear_sus_insumos() throws Exception {
+        long origen = base("CENTRAL", "X|Cemento", "Y|Cal");
+        long obra = proyecto();
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "base_insumos", publico("base_insumos", origen))) {
+            cola.encolar(() -> copiar(obra, "CENTRAL", origen));
+            assertFalse(cola.hayBloqueadas("insumo", "base_id = " + origen));
+            assertEquals(200, cola.soltar().getFirst().statusCode());
+        }
+        assertEquals(List.of("X|Cemento|1.000000", "Y|Cal|1.000000"), insumos(obra));
+    }
+
+    /** Borrar la base quita el enlace de los insumos copiados, y otra operación puede tenerlos y esperar a la base. */
+    @Test
+    void si_borrar_una_base_se_cruza_con_otra_operacion_pide_intentarlo_de_nuevo() throws Exception {
+        long origen = base("CENTRAL", "X|Cemento");
+        copiada(proyecto(), "CENTRAL", origen);
+        base.ejecutar("UPDATE base_insumos SET archivada = true WHERE id = " + origen);
+        String admin = token(CuentasDePrueba.ADMIN, "admin");
+        Callable<Response> borrar =
+                () -> ObraApi.req(admin).delete("/api/v1/admin/bases-centrales/" + publico("base_insumos", origen));
+
+        try (Connection otra = ds.getConnection();
+                Statement st = otra.createStatement();
+                var hilos = Executors.newSingleThreadExecutor()) {
+            otra.setAutoCommit(false);
+            try {
+                // PostgreSQL cancela a quien antes se cansa de esperar: así es siempre el borrado.
+                st.execute("SET LOCAL deadlock_timeout = '1min'");
+                st.executeUpdate("UPDATE insumo SET precio_unitario = 2 WHERE insumo_central_id IS NOT NULL");
+                Future<Response> borrado = hilos.submit(borrar);
+                base.esperarBloqueo();
+                st.execute("SELECT 1 FROM insumo WHERE base_id = " + origen + " FOR KEY SHARE");
+                borrado.get().then().statusCode(409);
+                assertEquals("operacion-simultanea", borrado.get().path("codigo"));
+                otra.commit();
+            } finally {
+                otra.rollback();
+                otra.setAutoCommit(true);
+            }
+        }
+        assertEquals(204, borrar.call().statusCode());
+    }
+
     @Test
     void dos_copias_a_la_vez_no_eligen_el_mismo_codigo() throws Exception {
         long una = base("CENTRAL", "X|Cemento");
@@ -191,6 +273,20 @@ class CopiaBaseIT {
 
     private Map<String, Object> copiada(long obra, String fuente, long origen) {
         return copiar(obra, fuente, origen).then().statusCode(200).extract().path("");
+    }
+
+    private static String token(String email, String clave) {
+        return given().contentType(JSON)
+                .body(Map.of("email", email, "password", clave, "recordarSesion", false))
+                .post("/api/v1/auth/login")
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("accessToken");
+    }
+
+    private long baseDe(long obra) {
+        return numero("SELECT id FROM base_insumos WHERE proyecto_id = " + obra);
     }
 
     /** @param origen id de la base o, si la fuente es PROYECTO, del proyecto */
