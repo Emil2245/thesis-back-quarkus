@@ -2,6 +2,7 @@ package ec.uce.propuestas.proyecto.repository;
 
 import ec.uce.propuestas.proyecto.entity.EstadoProyecto;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
@@ -17,14 +18,17 @@ import java.util.UUID;
 @ApplicationScoped
 public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long> {
 
-    public List<Proyecto> listarDePropietario(Long usuarioId, int pageIndex, int pageSize) {
-        return find("usuarioId = :usuarioId order by updatedAt desc, id desc", Parameters.with("usuarioId", usuarioId))
-                .page(Page.of(pageIndex, pageSize))
-                .list();
-    }
-
+    /** Los del usuario; sin {@code q} ni {@code estado}, todos. */
     public List<Proyecto> buscarDePropietario(
             Long usuarioId, String q, EstadoProyecto estado, int pageIndex, int pageSize) {
+        return filtrar(usuarioId, q, estado).page(Page.of(pageIndex, pageSize)).list();
+    }
+
+    public long contarDePropietario(Long usuarioId, String q, EstadoProyecto estado) {
+        return filtrar(usuarioId, q, estado).count();
+    }
+
+    private PanacheQuery<Proyecto> filtrar(Long usuarioId, String q, EstadoProyecto estado) {
         StringBuilder ql = new StringBuilder("usuarioId = :usuarioId");
         Parameters params = Parameters.with("usuarioId", usuarioId);
         if (estado != null) {
@@ -35,12 +39,7 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
             ql.append(" and (lower(str(nombreProyecto)) like :q or lower(str(codigo)) like :q)");
             params = params.and("q", "%" + q.toLowerCase() + "%");
         }
-        ql.append(" order by updatedAt desc, id desc");
-        return find(ql.toString(), params).page(Page.of(pageIndex, pageSize)).list();
-    }
-
-    public long contarDePropietario(Long usuarioId) {
-        return count("usuarioId = :usuarioId", Parameters.with("usuarioId", usuarioId));
+        return find(ql.append(" order by updatedAt desc, id desc").toString(), params);
     }
 
     /**

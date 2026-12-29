@@ -195,6 +195,38 @@ class ProyectoEjemploResourceIT {
                 .body("disponibleParaCopiar", equalTo(true));
     }
 
+    /** Plan 064. El estado es una etiqueta: ni quita el ejemplo de la lista ni cambia nada de lo demás. */
+    @Test
+    void un_ejemplo_finalizado_se_sigue_copiando_y_la_copia_nace_en_borrador() {
+        String fechas =
+                "SELECT concat_ws('|', i.id, i.updated_at) FROM insumo i JOIN base_insumos b ON b.id = i.base_id "
+                        + "WHERE b.proyecto_id = " + lico.proyectoId() + " ORDER BY i.id";
+        String cronograma = "/api/v1/presupuestos/" + lico.publicId() + "/cronograma";
+        List<String> contenido = base.contenidoDeProyecto(lico.proyectoId());
+        List<String> precios = base.leer(fechas);
+        String plan = ObraApi.req(admin).get(cronograma).asString();
+        Map<String, Object> cuerpo = leer(admin, PROYECTOS + lico.proyecto()).getMap("");
+        cuerpo.put("estado", "FINALIZADO");
+
+        ObraApi.req(admin)
+                .body(cuerpo)
+                .put(PROYECTOS + lico.proyecto())
+                .then()
+                .statusCode(200)
+                .body("estado", equalTo("FINALIZADO"));
+
+        assertEquals(contenido, base.contenidoDeProyecto(lico.proyectoId()));
+        assertEquals(precios, base.leer(fechas));
+        ObraApi.req(admin).get(cronograma).then().statusCode(200).body(equalTo(plan));
+        ficha(fichas(john), lico);
+        copiar(john, null).statusCode(201).body("proyecto.estado", equalTo("BORRADOR"));
+        ObraApi.req(admin)
+                .get("/api/v1/documentos/presupuesto/" + lico.publicId() + "/preflight?formato=pdf")
+                .then()
+                .statusCode(200)
+                .body("exportable", equalTo(true));
+    }
+
     @Test
     void la_copia_y_el_original_no_se_afectan() {
         String copia = copiar(john, null).statusCode(201).extract().path("proyecto.id");

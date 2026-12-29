@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 import ec.uce.propuestas.support.AuthSupport;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -414,5 +415,95 @@ class ProyectoResourceIT {
                         .body("fechaInicio", equalTo(caso[1]));
             }
         }
+    }
+
+    /** Plan 064: una etiqueta. Se pasa de cualquiera a cualquiera y sin el campo no se toca. */
+    @Test
+    void el_estado_se_cambia_a_mano_en_cualquier_sentido() {
+        String token = AuthSupport.registrarConToken(mailbox, "estado@ex.com");
+        String id = crearProyecto(token, "Con estado");
+        String antes = "BORRADOR";
+        for (String estado :
+                new String[] {"FINALIZADO", "BORRADOR", "EN_PROCESO", "FINALIZADO", "EN_PROCESO", "BORRADOR", "BORRADOR"
+                }) {
+            editar(token, id, "").then().statusCode(200).body("estado", equalTo(antes));
+            for (String malo : new String[] {"null", "\"\"", "\"OTRO\"", "\"finalizado\"", "1"}) {
+                editar(token, id, ", \"estado\": " + malo)
+                        .then()
+                        .statusCode(400)
+                        .body("codigo", equalTo("validacion"))
+                        .body("mensaje", equalTo("El estado debe ser BORRADOR, EN_PROCESO o FINALIZADO"));
+            }
+            editar(token, id, ", \"estado\": \"" + estado + "\"")
+                    .then()
+                    .statusCode(200)
+                    .body("estado", equalTo(estado))
+                    .body("nombreProyecto", equalTo("Otro nombre"));
+            antes = estado;
+        }
+        String ajeno = AuthSupport.registrarConToken(mailbox, "estado-ajeno@ex.com");
+        for (String otro : new String[] {id, UUID_INEXISTENTE_V7}) {
+            editar(ajeno, otro, ", \"estado\": \"FINALIZADO\"")
+                    .then()
+                    .statusCode(404)
+                    .body("codigo", equalTo("no-encontrado"));
+        }
+    }
+
+    @Test
+    void un_finalizado_se_edita_y_se_copia_pero_no_se_elimina() {
+        String token = AuthSupport.registrarConToken(mailbox, "finalizado@ex.com");
+        String id = crearProyecto(token, "Terminado");
+        editar(token, id, ", \"estado\": \"FINALIZADO\"").then().statusCode(200);
+
+        editar(token, id, "").then().statusCode(200).body("estado", equalTo("FINALIZADO"));
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{}")
+                .post("/api/v1/proyectos/" + id + "/copias")
+                .then()
+                .statusCode(201)
+                .body("proyecto.estado", equalTo("BORRADOR"));
+        eliminar(token, id)
+                .then()
+                .statusCode(400)
+                .body("codigo", equalTo("validacion"))
+                .body(
+                        "mensaje",
+                        equalTo("Un proyecto finalizado no se puede eliminar: cambia su estado para poder eliminarlo"));
+
+        editar(token, id, ", \"estado\": \"EN_PROCESO\"").then().statusCode(200);
+        eliminar(token, id).then().statusCode(204);
+    }
+
+    /** El total y las páginas son los de la búsqueda, no los de todos los proyectos del usuario. */
+    @Test
+    void la_lista_filtrada_cuenta_solo_lo_filtrado() {
+        String token = AuthSupport.registrarConToken(mailbox, "filtro@ex.com");
+        for (int i = 0; i < 3; i++) crearProyecto(token, "Puente " + i);
+        String id = crearProyecto(token, "Vía");
+        editar(token, id, ", \"estado\": \"EN_PROCESO\"").then().statusCode(200);
+        for (var caso : Map.of(
+                        "", 4, "&estado=EN_PROCESO", 1, "&estado=BORRADOR", 3, "&q=puente", 3, "&estado=FINALIZADO", 0)
+                .entrySet()) {
+            given().header("Authorization", "Bearer " + token)
+                    .get("/api/v1/proyectos?size=2" + caso.getKey())
+                    .then()
+                    .statusCode(200)
+                    .body("total", is(caso.getValue()))
+                    .body("totalPaginas", is((caso.getValue() + 1) / 2))
+                    .body("items.size()", is(Math.min(2, caso.getValue())));
+        }
+    }
+
+    private static Response editar(String token, String id, String campos) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body("{\"nombreProyecto\": \"Otro nombre\", \"direccionInstitucional\": \"GAD\"" + campos + "}")
+                .put("/api/v1/proyectos/" + id);
+    }
+
+    private static Response eliminar(String token, String id) {
+        return given().header("Authorization", "Bearer " + token).delete("/api/v1/proyectos/" + id);
     }
 }

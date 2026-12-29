@@ -39,15 +39,8 @@ public class ProyectoService {
     /** Lista los proyectos del usuario autenticado (propietario), paginado. */
     public Page<ProyectoResponse> listarDeUsuario(
             Long usuarioId, String q, EstadoProyecto estado, int pageIndex, int pageSize) {
-        List<Proyecto> items;
-        long total;
-        if (q != null && !q.isBlank() || estado != null) {
-            items = proyectoRepository.buscarDePropietario(usuarioId, q, estado, pageIndex, pageSize);
-            total = proyectoRepository.contarDePropietario(usuarioId);
-        } else {
-            items = proyectoRepository.listarDePropietario(usuarioId, pageIndex, pageSize);
-            total = proyectoRepository.contarDePropietario(usuarioId);
-        }
+        List<Proyecto> items = proyectoRepository.buscarDePropietario(usuarioId, q, estado, pageIndex, pageSize);
+        long total = proyectoRepository.contarDePropietario(usuarioId, q, estado);
         return Page.of(items.stream().map(ProyectoMapper::toResponse).toList(), total, pageIndex, pageSize);
     }
 
@@ -101,6 +94,9 @@ public class ProyectoService {
         }
         p.direccionInstitucional = req.direccionInstitucional();
         p.subdireccionInstitucional = req.subdireccionInstitucional();
+        if (req.estado() != null && req.estado().isPresent()) {
+            p.estado = EstadoProyecto.valueOf(req.estado().get());
+        }
         proyectoRepository.persist(p);
         logActividadService.emitir(usuarioId, EventoLogActividad.PROYECTO_EDITADO, "proyecto", p.publicId, Map.of());
         return ProyectoMapper.toResponse(p);
@@ -121,7 +117,8 @@ public class ProyectoService {
     public void eliminar(Long usuarioId, UUID publicId) {
         Proyecto p = validarPropietario(usuarioId, publicId);
         if (p.estado == EstadoProyecto.FINALIZADO) {
-            throw ProblemaException.validacion("No se puede eliminar un proyecto FINALIZADO");
+            throw ProblemaException.validacion(
+                    "Un proyecto finalizado no se puede eliminar: cambia su estado para poder eliminarlo");
         }
         UUID eliminadoId = p.publicId;
         if (!proyectoRepository.eliminarConContenido(p.id)) {

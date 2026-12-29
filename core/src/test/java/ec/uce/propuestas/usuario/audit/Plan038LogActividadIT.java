@@ -318,6 +318,7 @@ class Plan038LogActividadIT {
                 (short) 31,
                 "MES",
                 "Dirección",
+                null,
                 null);
     }
 

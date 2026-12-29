@@ -426,6 +426,7 @@ class LogActividadCoberturaD13CompletaTest {
                 (short) 31,
                 "MES",
                 "Dirección",
+                null,
                 null);
     }
 
