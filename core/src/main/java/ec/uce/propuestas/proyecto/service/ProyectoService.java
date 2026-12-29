@@ -80,7 +80,7 @@ public class ProyectoService {
      */
     @Transactional
     public ProyectoResponse actualizar(Long usuarioId, UUID publicId, ProyectoEditarRequest req) {
-        Proyecto p = validarPropietario(usuarioId, publicId);
+        Proyecto p = bloquear(usuarioId, publicId);
         p.nombreProyecto = req.nombreProyecto();
         p.codigo = req.codigo();
         p.descripcion = req.descripcion();
@@ -115,16 +115,20 @@ public class ProyectoService {
 
     @Transactional
     public void eliminar(Long usuarioId, UUID publicId) {
-        Proyecto p = validarPropietario(usuarioId, publicId);
+        Proyecto p = bloquear(usuarioId, publicId);
         if (p.estado == EstadoProyecto.FINALIZADO) {
             throw ProblemaException.validacion(
                     "Un proyecto finalizado no se puede eliminar: cambia su estado para poder eliminarlo");
         }
         UUID eliminadoId = p.publicId;
-        if (!proyectoRepository.eliminarConContenido(p.id)) {
-            throw ProblemaException.noEncontrado("Proyecto no encontrado");
-        }
+        proyectoRepository.eliminarConContenido(p.id);
         logActividadService.emitir(usuarioId, EventoLogActividad.PROYECTO_ELIMINADO, "proyecto", eliminadoId, Map.of());
+    }
+
+    private Proyecto bloquear(Long usuarioId, UUID publicId) {
+        return proyectoRepository
+                .bloquearDePropietario(publicId, usuarioId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Proyecto no encontrado"));
     }
 
     /** Valida que el proyecto pertenezca al usuario por {@code publicId} UUIDv7 (Plan 07). */

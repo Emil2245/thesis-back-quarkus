@@ -47,18 +47,10 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
      * {@code rubro.apu_id} y {@code apu_detalle.insumo_id} son RESTRICT, así que la
      * cascada desde {@code proyecto} falla: los capítulos (con sus rubros) salen antes
      * que los APUs y las versiones antes que la base de insumos. Los bloqueos iniciales son
-     * los de las ediciones: el proyecto y después sus presupuestos, por id (plan 053).
-     *
-     * @return {@code false} si otra transacción ya lo había borrado.
+     * los de las ediciones: el proyecto, que ya trae bloqueado quien llama, y después sus presupuestos, por id (plan 053).
      */
-    public boolean eliminarConContenido(Long proyectoId) {
+    public void eliminarConContenido(Long proyectoId) {
         var em = getEntityManager();
-        if (em.createNativeQuery("select id from proyecto where id = ?1 for update")
-                .setParameter(1, proyectoId)
-                .getResultList()
-                .isEmpty()) {
-            return false;
-        }
         em.createNativeQuery("select id from presupuesto where proyecto_id = ?1 order by id for update")
                 .setParameter(1, proyectoId)
                 .getResultList();
@@ -69,7 +61,6 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
             em.createNativeQuery(sql).setParameter(1, proyectoId).executeUpdate();
         }
         em.clear();
-        return true;
     }
 
     /** Espera a las copias en marcha. {@code false} si el proyecto no es del usuario. */
@@ -90,6 +81,21 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
                         "id = :id and usuarioId = :usuarioId",
                         Parameters.with("id", id).and("usuarioId", usuarioId))
                 .firstResultOptional();
+    }
+
+    /**
+     * El proyecto con lo último guardado, bloqueado hasta el final de la transacción: quien lo lee para cambiarlo no
+     * pisa lo que otra confirmó mientras esperaba. Es el mismo bloqueo, y el primero, que toman recálculo, importación
+     * y copias. Vacío si no es del usuario o lo acaban de borrar.
+     */
+    public Optional<Proyecto> bloquearDePropietario(UUID publicId, Long usuarioId) {
+        return getEntityManager()
+                .createNativeQuery(
+                        "select * from proyecto where public_id = ?1 and usuario_id = ?2 for update", Proyecto.class)
+                .setParameter(1, publicId)
+                .setParameter(2, usuarioId)
+                .getResultStream()
+                .findFirst();
     }
 
     /**

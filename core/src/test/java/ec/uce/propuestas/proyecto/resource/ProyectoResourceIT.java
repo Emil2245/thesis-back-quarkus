@@ -5,8 +5,10 @@ import static io.restassured.http.ContentType.JSON;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -15,7 +17,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -493,6 +497,40 @@ class ProyectoResourceIT {
                     .body("total", is(caso.getValue()))
                     .body("totalPaginas", is((caso.getValue() + 1) / 2))
                     .body("items.size()", is(Math.min(2, caso.getValue())));
+        }
+    }
+
+    /** Cada una se aplica sobre lo que guardó la anterior, y la respuesta dice cómo quedó. */
+    @Test
+    void dos_ediciones_a_la_vez_no_se_pisan() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "a-la-vez@ex.com");
+        String id = crearProyecto(token, "Puente");
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", id)) {
+            cola.encolar(() -> editar(token, id, ", \"estado\": \"FINALIZADO\""));
+            cola.encolar(() -> editar(token, id, ", \"plazoEjecucion\": 9"));
+            cola.encolar(() -> editar(token, id, ""));
+            var respuestas = cola.soltar();
+            respuestas.forEach(r -> r.then().statusCode(200).body("estado", equalTo("FINALIZADO")));
+            respuestas.getLast().then().body("plazoEjecucion", equalTo(9));
+        }
+    }
+
+    @Test
+    void eliminar_y_finalizar_a_la_vez_respetan_el_orden() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "borrar-a-la-vez@ex.com");
+        for (boolean primeroFinaliza : new boolean[] {true, false}) {
+            String id = crearProyecto(token, "Puente");
+            Callable<Response> finalizar = () -> editar(token, id, ", \"estado\": \"FINALIZADO\"");
+            Callable<Response> eliminar = () -> eliminar(token, id);
+            try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "proyecto", id)) {
+                cola.encolar(primeroFinaliza ? finalizar : eliminar);
+                cola.encolar(primeroFinaliza ? eliminar : finalizar);
+                assertEquals(
+                        primeroFinaliza ? List.of(200, 400) : List.of(204, 404),
+                        cola.soltar().stream().map(Response::statusCode).toList());
+            }
+            assertEquals(
+                    primeroFinaliza ? 1 : 0, contar("SELECT count(*) FROM proyecto WHERE public_id = '" + id + "'"));
         }
     }
 
