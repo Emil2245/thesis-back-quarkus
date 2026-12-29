@@ -20,7 +20,7 @@ podía copiar. Al copiar dos bases centrales a un proyecto, la segunda perdía l
 
 - Entra `{ "nombre"?, "contenido"?: "TODO" | "ESTRUCTURA" }`. Sin nombre queda el del original; sin contenido, `TODO`.
 - Sale 201 con `{ proyecto, preciosActualizados, insumosSinBaseCentral }`. En los propios los dos números son 0.
-- Un proyecto ajeno y uno que no existe dan el mismo 404.
+- Un proyecto ajeno y uno que no existe dan el mismo 404. Otro `contenido` es un 400 `validacion`.
 
 ## Precios vigentes
 
@@ -30,8 +30,9 @@ cambian. Una fila con el precio fijado a mano lo conserva.
 
 - **Se recalcula solo si algún precio cambió**, con `RecalculoService`. Si no, los importes pasan tal cual.
 - **Todos los precios salen de una sola consulta.** Un cambio simultáneo en la base central se ve entero o no se ve.
-- **Borrar una base central** a la vez que se copia: quien llega segundo espera. `CopiaDeProyecto` bloquea las bases y
-  los insumos centrales con `FOR KEY SHARE`, que no choca con un cambio de precio.
+- **Borrar una base central** a la vez que se copia: quien llega segundo espera. `InsumoRepository.bloquearCentrales`
+  bloquea las bases y después los insumos centrales con `FOR KEY SHARE`, que no choca con un cambio de precio. Cuentan
+  los centrales de los insumos del proyecto y los de la base personal que algún APU usa directamente.
 
 **Cronograma.** Está «desactualizado» si el total o la huella del presupuesto no son los que se revisaron. Un recálculo
 cambia los dos, y la copia nacería con un aviso que su dueño no provocó. `recalcularConservandoRevision` vuelve a
@@ -58,9 +59,19 @@ proyecto. Con las cantidades originales puestas, el total es el del original.
 
 ## Copiar una base a un proyecto
 
-`CopiaBaseService` reconoce el insumo por su enlace o su identidad, como las plantillas. El mismo se omite y conserva
-el precio del proyecto; otro distinto con el mismo código entra con uno derivado, `EQ-0001 (2)`. La respuesta sigue siendo
-`{ copiados, omitidos }`. La operación bloquea el proyecto, porque dos a la vez elegirían el mismo código derivado.
+`CopiaBaseService` reconoce el insumo por su enlace o su identidad, como las plantillas:
+
+- **El mismo, aunque tenga otro código**, se omite y el proyecto conserva el suyo, con su precio. Entre Tulcán y la
+  estancia son 17. Sin enlace y con otro código solo vale si hay uno: entre dos iguales no se sabe cuál es.
+- **Solo cuenta lo que había antes de la copia.** Dos insumos iguales de la misma base entran los dos.
+- **Otro distinto con el mismo código** entra con uno derivado, `EQ-0001 (2)`.
+
+La respuesta es `{ copiados, omitidos, copiadosConOtroCodigo, omitidosConOtroCodigo }`. `omitidos` son los códigos en la
+base; las otras dos listas llevan `{ codigoBase, codigoProyecto, descripcion }`.
+
+La operación bloquea el proyecto, porque dos a la vez elegirían el mismo código derivado, y después los insumos
+centrales de los que copia. Si alguien los estaba borrando, espera: la base borrada es un 404, un insumo central borrado
+no entra y el que otro proyecto había copiado de él entra sin enlace.
 
 Límite: un insumo sin enlace al que el usuario cambió la descripción ya es otro, y al copiar la base de nuevo entra el
 original como `(2)`.
@@ -90,7 +101,7 @@ Antes del mapa, duplicar el de 818 APU tardaba entre 2,69 y 3,01 s.
 ## Criterios de terminado
 
 ```bash
-./gradlew :core:test --tests '*ejemplo*' --tests '*CopiaDeVersionIT' --tests '*InsumoEnlazadoIT' \
+./gradlew :core:test --tests '*ejemplo*' --tests '*CopiaDeVersionIT' --tests '*InsumoEnlazadoIT' --tests '*CopiaBaseIT' \
   --tests '*VistasCronograma*' --tests 'ec.uce.propuestas.usuario.audit.*'   # BUILD SUCCESSFUL
 ```
 
@@ -104,4 +115,7 @@ Antes del mapa, duplicar el de 818 APU tardaba entre 2,69 y 3,01 s.
 | Dueño, otro usuario, administrador y proyecto inexistente | 201 el dueño; el resto, 404 | `DuplicarProyectoIT` |
 | Estructura, hasta completar las cantidades | El total original | `DuplicarProyectoIT` |
 | Ejemplo retirado o dueño dado de baja | 404 | `ProyectoEjemploResourceIT` |
-| Copiar dos bases con códigos repetidos | Entran enteras | `InsumoEnlazadoIT` |
+| Copiar dos bases con códigos repetidos | Entra todo lo que el proyecto no tenía | `InsumoEnlazadoIT` |
+| Mismo insumo con otro código | Se omite y la respuesta dice cuál es | `CopiaBaseIT`, `InsumoEnlazadoIT` |
+| Dos copias de base a la vez; borrar el central mientras se copia | Códigos distintos; 200 o 404, nunca 500 | `CopiaBaseIT` |
+| Duplicar mientras se editan los parámetros | La copia lleva los nuevos | `DuplicarProyectoIT` |

@@ -91,25 +91,18 @@ Al crear (P-06, transacción) se crea:
 `ProyectoDetalleResponse.versionVigente` queda `null` / `alertas` básicas hasta
 que existing módulo presupuesto.
 
-**Duplicar proyecto (P-09 / P-46):** **RECONSIDERADO** tras N04 18-08-2026
-(entrevista Ing. Carlosama, dossier `07-decisiones-i06-pendientes.md` §A8).
-El ingeniero confirmó que **se deben agregar plantillas para proyectos
-completos, siguiendo un proceso similar a las plantillas de APUs**. Por lo
-tanto:
+**Duplicar proyecto (P-09).** Existe desde el [`plans/061`](../../plans/061-copiar-con-precios-vigentes-y-duplicar.md)
+(2026-12-28), en `proyecto.ejemplo`:
 
-- `POST /proyectos/{id}/duplicar` (duplicar destructivo) sigue
-  **EXCLUIDO** (decisión N02 original; no se reactiva).
-- `POST /proyectos/{proyectoId}/desde-plantilla/{plantillaId}` (**NUEVO —
-  P-46**) **SÍ se implementa** en I-06, vía módulo `plantilla/` + nuevo
-  `PlantillaProyectoService`. Mecánica similar al de P-26 (carga con
-  fallback, advertencias, insumos sin precios). Ver
-  `04-apu-avanzado.md` §2.7.
+- `POST /proyectos/{id}/copias` duplica uno propio, solo para su dueño y con sus precios.
+- `POST /proyectos-ejemplo/{id}/copias` copia uno de ejemplo con los precios vigentes de la base central.
+- Las dos admiten `contenido: ESTRUCTURA`: la versión vigente, con las cantidades en 0 y sin cronograma.
 
-> **Nota de scope:** la funcionalidad "duplicar" como tal (clonar proyecto
-> completo del mismo usuario) **no se reactiva** — el ingeniero desaconsejó
-> clonar proyectos completos. Lo nuevo es **"cargar desde plantilla"**, que
-> es distinto: el usuario elige una snapshot guardada como favorita y crea
-> un proyecto nuevo basado en ella.
+Sustituye a la decisión N02 §3, ratificada por N04 §A8, de no duplicar proyectos. La ruta
+`POST /proyectos/{id}/duplicar` que preveía el diseño no existe.
+
+**Cargar desde plantilla (P-46):** `POST /proyectos/desde-plantilla/{plantillaId}`, en `plantilla/`. Ver
+`04-apu-avanzado.md` §2.7.
 
 ## 4. Services
 
@@ -179,9 +172,7 @@ El propietario se resuelve con `@Inject UsuarioContext` o lectura de `JsonWebTok
 ## 8. Fuera de alcance (TODO)
 - `presupuesto` v1 al crear, `versionVigente` en detalle.
 - `cronograma`.
-- **Duplicar proyecto destructivo (P-09): NO se implementará** — solo se
-  duplican insumos entre bases (P-17, módulo `insumo`). Decisión N02 §3
-  ratificada por N04 §A8 (se prefiere "cargar desde plantilla" — P-46).
+- **Duplicar proyecto (P-09)** — **DONE 2026-12-28** (plan 061), ver §3.
 - **NUEVO I-06 — Cargar proyecto desde plantilla (P-46)** — **DONE
   2026-08-29 (Plan 06)**, ver
   `planes-para-estar-al-dia/06-plantillas-proyecto.md`.
