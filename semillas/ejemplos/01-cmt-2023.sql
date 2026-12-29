@@ -691,7 +691,7 @@ CREATE TEMP TABLE semilla_presupuesto (
   unidad_tiempo TEXT, periodos INT, total_revisado NUMERIC, huella TEXT
 ) ON COMMIT DROP;
 INSERT INTO semilla_presupuesto VALUES
-(1,TRUE,NULL,'Presupuesto definitivo — workbook real CMT',0.18,395115.3155,'MES',6,395115.3155,'23048f946a611fa941569ede382070ec6555134fb0ff7693ee975606f8e0e706');
+(1,TRUE,NULL,'Presupuesto definitivo',0.18,395115.3155,'MES',6,395115.3155,'23048f946a611fa941569ede382070ec6555134fb0ff7693ee975606f8e0e706');
 
 INSERT INTO presupuesto (public_id, proyecto_id, version, es_vigente, notas, porcentaje_indirecto, total)
 SELECT pg_temp.semilla_id(4, v.version), p.id, v.version, v.vigente, v.notas, v.ci, v.total
