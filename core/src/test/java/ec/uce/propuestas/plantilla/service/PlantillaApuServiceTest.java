@@ -59,6 +59,17 @@ import org.openapitools.jackson.nullable.JsonNullable;
 @QuarkusTest
 class PlantillaApuServiceTest {
 
+    @Test
+    void de_una_busqueda_larga_se_usa_el_comienzo_sin_partir_palabras() {
+        String justo = "x".repeat(250) + " losa";
+        assertEquals(justo, PlantillaApuService.comienzo(justo));
+        assertEquals(justo, PlantillaApuService.comienzo(justo + " de hormigón"));
+        assertEquals("x".repeat(250), PlantillaApuService.comienzo(justo + "s"));
+        assertEquals("x".repeat(255), PlantillaApuService.comienzo("x".repeat(300)));
+        assertEquals("😀".repeat(255), PlantillaApuService.comienzo("😀".repeat(300)));
+        assertEquals("", PlantillaApuService.comienzo(""));
+    }
+
     @Inject
     PlantillaApuService plantillaApuService;
 

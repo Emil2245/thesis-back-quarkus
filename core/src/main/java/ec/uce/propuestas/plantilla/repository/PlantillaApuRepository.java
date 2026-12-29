@@ -121,7 +121,8 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                     + consulta + " e) c offset 0) b ";
             condicion = " and (" + documento + " @@ b.exacta or " + documento + " @@ b.comienzos) ";
             // Las exactas van delante, en su orden: un comienzo nunca las saca de la primera página.
-            orden = documento + " @@ b.exacta desc, ts_rank_cd(" + documento + ", case when " + documento
+            // ts_rank_cd ordena casi igual, pero con 40 palabras repetidas tarda cien veces más.
+            orden = documento + " @@ b.exacta desc, ts_rank(" + documento + ", case when " + documento
                     + " @@ b.exacta then b.exacta else b.comienzos end) desc, ";
         }
     }

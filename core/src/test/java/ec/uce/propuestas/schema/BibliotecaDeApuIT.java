@@ -1,6 +1,7 @@
 package ec.uce.propuestas.schema;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,10 +30,12 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -395,6 +398,46 @@ class BibliotecaDeApuIT {
                 "&|!():*'\"-", "'", "''", "tubo'", "a\\b", "!tubo", "\"", "-", "tubo &", "x".repeat(3000), "🚧", " ")) {
             assertTrue(buscar(q).total() >= 0, q);
         }
+    }
+
+    /** «contra» solo aparece al comparar el texto tal como está escrito: la lista sale de esa misma comparación. */
+    @Test
+    void la_segunda_busqueda_tambien_se_ve_por_paginas() {
+        List<String> nombres = new ArrayList<>();
+        for (int pagina = 0; pagina < 3; pagina++) {
+            var r = plantillas.buscar(john, List.of(PlantillaApu.Tipo.SISTEMA), "contra", pagina, 10);
+            assertEquals(15, r.total());
+            assertEquals(List.of(10, 5, 0).get(pagina), r.items().size());
+            r.items().forEach(p -> nombres.add(p.id() + " " + p.nombre()));
+        }
+        assertEquals(15, Set.copyOf(nombres).size());
+        assertTrue(nombres.stream().allMatch(n -> n.toLowerCase().contains(" contra")), "" + nombres);
+
+        // «-losas» quita también las que dicen «losa»; comparando el texto no lo haría.
+        assertEquals(17, buscar("eléctri").total());
+        assertEquals(0, buscar("eléctri -losas").total());
+    }
+
+    /** El documento tiene nombres más largos que los de la biblioteca, que se cortan en 255. */
+    @Test
+    void pegar_un_nombre_mas_largo_que_el_de_la_biblioteca_lo_encuentra() {
+        String nombre = base.leer("SELECT nombre FROM plantilla_apu ORDER BY length(nombre) DESC, id LIMIT 1")
+                .getFirst();
+        assertEquals(255, nombre.length());
+        assertEquals(
+                nombre,
+                buscar(nombre + " de operación y paro".repeat(14))
+                        .items()
+                        .getFirst()
+                        .nombre());
+    }
+
+    /** Con la búsqueda entera, las dos primeras tardaban más de 20 s. */
+    @Test
+    void una_busqueda_enorme_no_ocupa_la_base() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            for (String q : List.of("de ", "a or b or ", "-z ", "\"d e\" or ")) buscar(q.repeat(1300));
+        });
     }
 
     private Page<PlantillaApuResumenResponse> buscar(String q) {

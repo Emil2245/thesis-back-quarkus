@@ -31,6 +31,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -106,9 +108,18 @@ public class PlantillaApuService {
         return todas.stream().map(PlantillaApuResumenResponse::from).toList();
     }
 
-    /** Plan 001 — PostgreSQL FTS search with stable pagination and owner scope. */
+    /** Hasta 255 caracteres sin partir una palabra. Si la primera ya es más larga, se parte. */
+    private static final Pattern BUSQUEDA = Pattern.compile("(?s)^(?:.{0,255}(?![\\p{L}\\p{M}\\p{N}])|.{255})");
+
+    /**
+     * Plan 001 — PostgreSQL FTS search with stable pagination and owner scope.
+     *
+     * <p>De un texto más largo se usa el comienzo (plan 062): los nombres de la biblioteca se cortan también en 255,
+     * así que pegar entero el del documento la encuentra. Rechazarlo obligaría a recortarlo a mano.
+     */
     public Page<PlantillaApuResumenResponse> buscar(
             Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q, int page, int size) {
+        if (q != null) q = comienzo(q.strip());
         Comparacion comparacion = Comparacion.RAICES;
         long total = plantillaApuRepository.contarBusqueda(callerUsuarioId, tipos, q, comparacion);
         // Con un guion no: «-losas» ya no excluiría «losa».
@@ -122,6 +133,11 @@ public class PlantillaApuService {
                         .map(PlantillaApuResumenResponse::from)
                         .toList();
         return Page.of(items, total, page, size);
+    }
+
+    static String comienzo(String busqueda) {
+        Matcher m = BUSQUEDA.matcher(busqueda);
+        return m.find() ? m.group() : busqueda;
     }
 
     // =========================================================================
