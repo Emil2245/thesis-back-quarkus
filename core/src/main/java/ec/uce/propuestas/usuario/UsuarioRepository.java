@@ -37,12 +37,16 @@ public class UsuarioRepository implements PanacheRepositoryBase<Usuario, Long> {
     /** Lo que decide si una cuenta puede seguir operando con un token ya emitido. */
     public record Acceso(boolean activo, Rol rol) {}
 
-    /** Estado actual de la cuenta con ese correo, tal como va en el token. No carga la entidad. */
+    /**
+     * Estado actual de la cuenta con ese correo, tal como va en el token. No carga la entidad. Usa la lista y no
+     * getResultStream, que retiene la conexión hasta cerrarse: esto corre en cada petición, antes de su transacción.
+     */
     public Optional<Acceso> buscarAcceso(String email) {
         return getEntityManager()
                 .createQuery("select activo, rol from Usuario where email = ?1", Acceso.class)
                 .setParameter(1, email)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .findFirst();
     }
 

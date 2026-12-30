@@ -93,7 +93,8 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
         return getEntityManager()
                 .createNativeQuery("select proyecto_id from presupuesto where id = ?1")
                 .setParameter(1, presupuestoId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
     }
@@ -106,7 +107,8 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                         + "where p.public_id = ?1 and pr.usuario_id = ?2")
                 .setParameter(1, presupuestoPublicId)
                 .setParameter(2, callerUsuarioId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
     }
@@ -162,7 +164,8 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                 .createNativeQuery(
                         "select p.proyecto_id from apu a join presupuesto p on p.id = a.presupuesto_id where a.id = ?1")
                 .setParameter(1, apuId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
     }
