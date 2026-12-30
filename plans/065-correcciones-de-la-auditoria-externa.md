@@ -17,7 +17,16 @@
 - El Excel del cronograma sale en A4 horizontal, con anchos fijos, títulos y pie combinados y el encabezado repetido.
   Con más de doce períodos, aproximadamente, los reparte en varias hojas y repite ítem, código y descripción.
 - Cada APU del Excel cabe en una hoja cuando su contenido lo permite, y los porcentajes salen sin ceros de más (18 %).
-- El presupuesto lleva una sola nota de IVA, y el PDF del cronograma numera sus páginas.
+- El PDF del cronograma numera sus páginas.
+- El APU lleva los rótulos del formulario oficial (tabla 1.6), en `FormularioApu`: `Rubro`, `Unidad`, `Detalle`, la fila
+  de letras (`C=A*B`, `D=C*R`), `SUBTOTAL M/N/O/P`, `TOTAL COSTO DIRECTO (M+N+O+P)`, `COSTO TOTAL DEL RUBRO` y
+  `VALOR OFERTADO`. Indirectos y utilidad van en una fila porque el porcentaje del proyecto ya los suma.
+  - `Detalle` queda en blanco: el APU solo guarda su descripción, y esa va en `Rubro`.
+  - La herramienta menor es un porcentaje de la mano de obra y no cumple `D=C*R`: su costo hora, guardado con 0, no se
+    ve. En el Excel la celda conserva el 0.
+  - En materiales y transporte la descripción ocupa dos columnas; cantidad y precio pasan a D y E.
+- El presupuesto cierra con `PRECIO TOTAL DE LA OFERTA: …, sin IVA`, que sustituye a la nota de IVA.
+- Las tablas de los Excel de APU y presupuesto llevan bordes, y cada encabezado se alinea con sus números.
 
 ## Insumos y APU
 
