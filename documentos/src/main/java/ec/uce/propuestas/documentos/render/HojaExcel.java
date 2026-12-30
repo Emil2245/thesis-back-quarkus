@@ -6,6 +6,7 @@ import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 
@@ -33,6 +34,10 @@ final class HojaExcel {
         int fin = Math.min(texto.length(), max);
         if (fin > 0 && Character.isHighSurrogate(texto.charAt(fin - 1))) fin--;
         return texto.substring(0, fin);
+    }
+
+    static void numerarPaginas(XSSFSheet hoja) {
+        hoja.getFooter().setCenter("Página &P de &N");
     }
 
     static void bordes(CellStyle estilo) {

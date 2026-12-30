@@ -167,6 +167,7 @@ public final class ApuXlsxRenderer {
         sheet.getPrintSetup().setFitWidth((short) 1);
         sheet.getPrintSetup().setFitHeight((short) 0);
         sheet.setFitToPage(true);
+        HojaExcel.numerarPaginas(sheet);
         sheet.setMargin(Sheet.TopMargin, 0.5);
         sheet.setMargin(Sheet.BottomMargin, 0.5);
         sheet.setMargin(Sheet.LeftMargin, 0.4);

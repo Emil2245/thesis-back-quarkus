@@ -294,4 +294,16 @@ class FormularioOficialTest {
         assertEquals(1, veces(pdf, "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA"), pdf);
         assertFalse(pdf.contains("Nota: los precios no incluyen IVA"), pdf);
     }
+
+    @Test
+    void losExcelDeApuYPresupuestoNumeranSusPaginasComoElCronograma() throws Exception {
+        for (byte[] excel : List.of(
+                ApuXlsxRenderer.renderizar(load("apus-identidad-pestanas")),
+                ApuXlsxRenderer.renderizar(xlsx(load("apus-identidad-pestanas"), "apilado")),
+                PresupuestoXlsxRenderer.renderizar(load("presupuesto-firmantes-xlsx"))))
+            try (var wb = new XSSFWorkbook(new ByteArrayInputStream(excel))) {
+                for (var hoja : wb)
+                    assertEquals("Página &P de &N", hoja.getFooter().getCenter(), hoja.getSheetName());
+            }
+    }
 }

@@ -198,7 +198,7 @@ public final class CronogramaXlsxRenderer {
         sh.setMargin(PageMargin.RIGHT, 0.4);
         sh.setMargin(PageMargin.TOP, 0.5);
         sh.setMargin(PageMargin.BOTTOM, 0.6);
-        sh.getFooter().setCenter("Página &P de &N");
+        HojaExcel.numerarPaginas(sh);
         sh.setRepeatingRows(new CellRangeAddress(3, 3, -1, -1));
         // Con títulos combinados a todo lo ancho, fijar columnas los cortaría: solo se fijan si van en las de texto.
         sh.createFreezePane(split ? COLUMNAS_TEXTO : 0, 4);
