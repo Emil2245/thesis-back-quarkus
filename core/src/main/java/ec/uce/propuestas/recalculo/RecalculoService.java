@@ -22,6 +22,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,7 +144,7 @@ public class RecalculoService {
         switch (alcance) {
             case Alcance.Version v -> recalcularVersion(v.presupuestoId());
             case Alcance.Apu a -> recalcularApu(a.apuId());
-            case Alcance.Insumo i -> recalcularInsumo(i.insumoId());
+            case Alcance.Insumo i -> recalcularInsumos(List.of(i.insumoId()));
         }
     }
 
@@ -163,7 +164,9 @@ public class RecalculoService {
         recalcularApus(List.of(apu));
     }
 
-    private void recalcularInsumo(Long insumoId) {
+    /** Igual que {@link Alcance.Insumo} para varios: cada versión afectada se consolida una sola vez. */
+    @Transactional
+    public void recalcularInsumos(Collection<Long> insumoIds) {
         // N04 §A1 FORMA 2: editar el insumo afecta sólo a los APUs que lo
         // referencian sin override explícito. En la BD, "sin override" se ve
         // como la columna de override (tarifa_jornal para MO/EQUIPO,
@@ -173,11 +176,11 @@ public class RecalculoService {
                 .getEntityManager()
                 .createQuery(
                         "select distinct a from Apu a, ApuSeccion s, ApuDetalle d "
-                                + "where d.insumoId = :iid and d.seccionId = s.id and s.apuId = a.id "
+                                + "where d.insumoId in :iids and d.seccionId = s.id and s.apuId = a.id "
                                 + "and (d.tarifaJornal is null and s.tipo in ('EQUIPO','MANO_OBRA') "
                                 + "  or d.precioUnitarioTarifa is null and s.tipo in ('MATERIAL','TRANSPORTE'))",
                         Apu.class)
-                .setParameter("iid", insumoId)
+                .setParameter("iids", insumoIds)
                 .getResultList();
         recalcularApus(apus);
     }

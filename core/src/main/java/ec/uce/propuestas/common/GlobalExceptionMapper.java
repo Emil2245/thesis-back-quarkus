@@ -40,7 +40,7 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
         }
 
         // Un importe calculado no cabe en su columna. La transacción ya se revirtió.
-        if (tieneSqlState(t, "22003")) {
+        if (esImporteQueNoCabe(t)) {
             return Response.status(400)
                     .entity(new ErrorPayload("validacion", LimitesNumericos.MENSAJE_IMPORTE))
                     .build();
@@ -72,6 +72,10 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
     /** Quien convierte los fallos en un 400 debe dejar pasar este: los datos estaban bien. */
     public static boolean esInterbloqueo(Throwable t) {
         return tieneSqlState(t, "40P01");
+    }
+
+    public static boolean esImporteQueNoCabe(Throwable t) {
+        return tieneSqlState(t, "22003");
     }
 
     private static boolean tieneSqlState(Throwable t, String estado) {

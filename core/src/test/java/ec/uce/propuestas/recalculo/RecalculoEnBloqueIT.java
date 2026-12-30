@@ -1,11 +1,15 @@
 package ec.uce.propuestas.recalculo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
+import ec.uce.propuestas.insumo.dto.InsumoEditarRequest;
+import ec.uce.propuestas.insumo.service.ImportacionInsumoService;
+import ec.uce.propuestas.insumo.service.InsumoCrudService;
 import ec.uce.propuestas.support.ProyectosSembrados;
 import ec.uce.propuestas.support.ProyectosSembrados.Version;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -14,9 +18,11 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +57,12 @@ class RecalculoEnBloqueIT {
 
     @Inject
     ApuRepository apus;
+
+    @Inject
+    ImportacionInsumoService importacion;
+
+    @Inject
+    InsumoCrudService insumos;
 
     ProyectosSembrados base;
 
@@ -147,6 +159,66 @@ class RecalculoEnBloqueIT {
                                 + "JOIN capitulo c ON c.id = r.capitulo_id WHERE c.presupuesto_id = p.id)");
             }
         }
+    }
+
+    /** H-21: una importación recalcula una vez, y deja lo mismo que editar cada insumo por separado. */
+    @Test
+    void importar_un_csv_recalcula_una_sola_vez_y_da_lo_mismo_que_editar_uno_a_uno() {
+        long unaFila = consultas(ProyectosSembrados.RECEP, 1, "1.10");
+        long treintaFilas = consultas(ProyectosSembrados.RECEP, 30, "1.20");
+        long porFila = (treintaFilas - unaFila) / 29;
+        assertTrue(porFila <= 12, unaFila + " consultas con una fila y " + treintaFilas + " con treinta");
+
+        List<Long> versiones = List.of(
+                base.version(ProyectosSembrados.LICO, 1).id(),
+                base.version(ProyectosSembrados.LICO, 2).id());
+        List<String> alInicio = contenido(versiones);
+        importar(ProyectosSembrados.LICO, 30, "1.37");
+        List<String> importado = contenido(versiones);
+        assertNotEquals(alInicio, importado);
+        String precios = "SELECT concat_ws('|', i.public_id, i.precio_unitario, i.descripcion, i.unidad) FROM insumo i "
+                + "WHERE i.base_id = " + baseDe(ProyectosSembrados.LICO) + " ORDER BY i.id";
+        List<String> finales = base.leer(precios);
+        for (String factor : List.of("2", "1")) {
+            for (String fila : finales) {
+                String[] f = fila.split("\\|");
+                var precio = new BigDecimal(f[1]).multiply(new BigDecimal(factor));
+                insumos.actualizar(
+                        baseDe(ProyectosSembrados.LICO),
+                        UUID.fromString(f[0]),
+                        new InsumoEditarRequest(f[2], f[3], precio));
+            }
+            assertEquals(factor.equals("1"), importado.equals(contenido(versiones)), "por " + factor);
+        }
+    }
+
+    private List<String> contenido(List<Long> versiones) {
+        return versiones.stream()
+                .flatMap(v -> base.contenidoDeVersion(v).stream())
+                .toList();
+    }
+
+    private long consultas(String codigo, int filas, String factor) {
+        return ProyectosSembrados.consultas(fabrica, () -> importar(codigo, filas, factor));
+    }
+
+    /** Sube el precio de los insumos más usados. */
+    private void importar(String codigo, int filas, String factor) {
+        List<String> csv = base.leer("SELECT concat_ws(',', i.codigo, i.tipo, "
+                + "'\"' || replace(i.descripcion, '\"', '\"\"') || '\"', i.unidad, "
+                + "greatest(round(i.precio_unitario * " + factor + ", 2), 0.02)) FROM insumo i "
+                + "JOIN apu_detalle d ON d.insumo_id = i.id WHERE i.base_id = " + baseDe(codigo)
+                + " GROUP BY i.id ORDER BY count(*) DESC, i.id LIMIT " + filas);
+        String texto = "codigo,tipo,descripcion,unidad,precio\n" + String.join("\n", csv);
+        var resultado = importacion.importarCsv(baseDe(codigo), texto.getBytes(StandardCharsets.UTF_8));
+        assertEquals(List.of(), resultado.errores());
+        assertEquals(csv.size(), resultado.actualizados());
+    }
+
+    private long baseDe(String codigo) {
+        return Long.parseLong(base.leer("SELECT id FROM base_insumos WHERE proyecto_id = "
+                        + base.version(codigo, 1).proyectoId())
+                .getFirst());
     }
 
     private static String escala6(BigDecimal valor) {

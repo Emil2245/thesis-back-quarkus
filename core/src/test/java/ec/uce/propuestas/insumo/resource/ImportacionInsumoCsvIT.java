@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.support.AuthSupport;
 import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.support.ObraApi;
@@ -155,13 +156,37 @@ class ImportacionInsumoCsvIT {
                 + "M-2,MATERIAL,Arena,m3,2.50\n");
 
         assertEquals(400, r.statusCode(), r.asString());
-        assertTrue(r.jsonPath().getString("mensaje").startsWith("No se importó ninguna fila: la fila 3"), r.asString());
+        assertTrue(
+                r.jsonPath().getString("mensaje").startsWith("No se importó ninguna fila: la fila 3 cambia un insumo"),
+                r.asString());
         assertEquals("10.000000", campo("MO-1", "precio_unitario"));
         obra.req()
                 .get("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
                 .then()
                 .statusCode(200)
                 .body("total", equalTo(1));
+    }
+
+    /** El importe que no cabe es de un APU: el mensaje dice qué filas cambiaron algo y no se guarda ninguna. */
+    @Test
+    void si_un_importe_no_cabe_dice_que_filas_cambiaron_y_no_guarda_ninguna() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-importe@ex.com");
+        String apu = obra.apu("A1");
+        obra.fila(apu, "MATERIAL", obra.insumo("M-1", "MATERIAL", "10"), "500", null);
+        obra.fila(apu, "MATERIAL", obra.insumo("M-2", "MATERIAL", "10"), "1", null);
+
+        Response r = obra.importarInsumos("codigo,tipo,descripcion,unidad,precio\n"
+                + "M-2,MATERIAL,Insumo M-2,kg,12.00\n"
+                + "M-3,MATERIAL,Nuevo,kg,1.00\n"
+                + "M-1,MATERIAL,Insumo M-1,kg,99999999\n");
+
+        assertEquals(400, r.statusCode(), r.asString());
+        assertEquals(
+                "No se importó ninguna fila: las filas 2, 4 cambian insumos y no se pudieron recalcular los APU "
+                        + "que los usan. " + LimitesNumericos.MENSAJE_IMPORTE,
+                r.path("mensaje"));
+        assertEquals("10.000000", campo("M-1", "precio_unitario"));
+        assertEquals("10.000000", campo("M-2", "precio_unitario"));
     }
 
     /** El archivo estaba bien: hay que pedir que se intente de nuevo, no culpar a una fila. */

@@ -94,20 +94,19 @@ public class InsumoCrudService {
      */
     @Transactional
     public InsumoResponse actualizar(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
-        return actualizar(baseId, insumoPublicId, req, true);
-    }
-
-    /** El CSV sí puede traer un precio nuevo con hasta 6 decimales. */
-    InsumoResponse actualizarDesdeImportacion(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
-        return actualizar(baseId, insumoPublicId, req, false);
-    }
-
-    private InsumoResponse actualizar(
-            Long baseId, UUID insumoPublicId, InsumoEditarRequest req, boolean limitarDecimales) {
         Insumo e = bloquearYLeer(baseId, insumoPublicId);
-        if (limitarDecimales) {
-            ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
-        }
+        ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
+        guardarCambios(e, req);
+        recalculoService.recalcular(new Alcance.Insumo(e.id));
+        return InsumoMapper.toResponse(e);
+    }
+
+    /** El CSV sí puede traer un precio nuevo con hasta 6 decimales. No recalcula: lo hace la importación al final. */
+    void actualizarDesdeImportacion(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
+        guardarCambios(bloquearYLeer(baseId, insumoPublicId), req);
+    }
+
+    private void guardarCambios(Insumo e, InsumoEditarRequest req) {
         IdentidadInsumo antes = IdentidadInsumo.de(e);
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());
@@ -116,9 +115,7 @@ public class InsumoCrudService {
         e.precioUnitario = req.precioUnitario();
         insumoRepository.persist(e);
         insumoRepository.flush();
-        recalculoService.recalcular(new Alcance.Insumo(e.id));
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_EDITADO, Map.of());
-        return InsumoMapper.toResponse(e);
     }
 
     /** D-08: no permite borrar si el insumo está vinculado a un APU. */

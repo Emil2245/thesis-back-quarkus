@@ -2,6 +2,7 @@ package ec.uce.propuestas.insumo.service;
 
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.common.GlobalExceptionMapper;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.insumo.dto.ErrorFila;
 import ec.uce.propuestas.insumo.dto.ImportResultadoResponse;
@@ -16,6 +17,7 @@ import ec.uce.propuestas.insumo.service.importacion.CsvInsumoParser;
 import ec.uce.propuestas.insumo.service.importacion.FilaInsumo;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
+import ec.uce.propuestas.recalculo.RecalculoService;
 import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -27,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
 
 /**
@@ -38,9 +41,13 @@ import org.jboss.logging.Logger;
 public class ImportacionInsumoService {
 
     private static final Logger LOG = Logger.getLogger(ImportacionInsumoService.class);
+    private static final int FILAS_EN_EL_MENSAJE = 10;
 
     @Inject
     InsumoCrudService crud;
+
+    @Inject
+    RecalculoService recalculoService;
 
     @Inject
     InsumoRepository insumoRepository;
@@ -78,6 +85,8 @@ public class ImportacionInsumoService {
         int actualizados = 0;
         int sinCambios = 0;
         List<ErrorFila> errores = new ArrayList<>();
+        List<Long> cambiados = new ArrayList<>();
+        List<Integer> filasCambiadas = new ArrayList<>();
         int num = 1;
         for (FilaInsumo f : filas) {
             num++;
@@ -107,10 +116,12 @@ public class ImportacionInsumoService {
                             baseId,
                             e.publicId,
                             new InsumoEditarRequest(f.descripcion(), f.unidad(), f.precioUnitario()));
+                    cambiados.add(e.id);
+                    filasCambiadas.add(num);
                     actualizados++;
                 }
             } catch (ProblemaException e) {
-                // Si el recálculo falló, la transacción ya está anulada: no se guardaría ninguna fila.
+                // Con la transacción anulada no se guardaría ninguna fila.
                 if (QuarkusTransaction.isRollbackOnly()) {
                     throw ProblemaException.validacion(
                             "No se importó ninguna fila: la fila " + num + " no se pudo guardar. " + e.getMessage());
@@ -124,9 +135,42 @@ public class ImportacionInsumoService {
                         "No se importó ninguna fila: la fila " + num + " tiene un valor que no se puede guardar");
             }
         }
+        recalcular(cambiados, filasCambiadas);
         ImportResultadoResponse resultado = new ImportResultadoResponse(creados, actualizados, sinCambios, errores);
         emitirSiBaseProyecto(baseId, resultado);
         return resultado;
+    }
+
+    /** Una sola vez al final: hacerlo por fila multiplica el trabajo por el número de filas. */
+    private void recalcular(List<Long> insumos, List<Integer> filas) {
+        if (insumos.isEmpty()) return;
+        try {
+            recalculoService.recalcularInsumos(insumos);
+            insumoRepository.flush();
+        } catch (ProblemaException e) {
+            throw noSeRecalculo(filas, e.getMessage());
+        } catch (PersistenceException e) {
+            if (!GlobalExceptionMapper.esImporteQueNoCabe(e)) throw e;
+            throw noSeRecalculo(filas, LimitesNumericos.MENSAJE_IMPORTE);
+        }
+    }
+
+    /** El fallo es de un APU o de un total, así que solo se sabe qué filas cambiaron algo. */
+    private static ProblemaException noSeRecalculo(List<Integer> filas, String motivo) {
+        String cuales;
+        if (filas.size() == 1) {
+            cuales = "la fila " + filas.getFirst() + " cambia un insumo";
+        } else {
+            cuales = "las filas "
+                    + filas.stream()
+                            .limit(FILAS_EN_EL_MENSAJE)
+                            .map(String::valueOf)
+                            .collect(Collectors.joining(", "));
+            int resto = filas.size() - FILAS_EN_EL_MENSAJE;
+            cuales += (resto > 0 ? " y " + resto + " más" : "") + " cambian insumos";
+        }
+        return ProblemaException.validacion("No se importó ninguna fila: " + cuales
+                + " y no se pudieron recalcular los APU que los usan. " + motivo);
     }
 
     private void emitirSiBaseProyecto(Long baseId, ImportResultadoResponse resultado) {
