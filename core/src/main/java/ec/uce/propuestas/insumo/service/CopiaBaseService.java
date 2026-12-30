@@ -80,8 +80,8 @@ public class CopiaBaseService {
      * proyecto destino del caller. Aplica scope de owner tanto al destino como
      * a la fuente PROYECTO: una fila ajena o de tipo incorrecto devuelve 404
      * (nunca 403 — RNF-05). La fuente CENTRAL es legible globalmente pero debe
-     * ser estrictamente CENTRAL (el seam ya filtra por tipo en
-     * {@code findCentralByPublicId}).
+     * ser estrictamente CENTRAL y no estar archivada (el seam ya filtra en
+     * {@code findCentralActivaByPublicId}).
      *
      * @param req              request con {@code fuenteTipo}, {@code baseId} UUIDv7
      *                         de la fuente, y {@code proyectoId} UUIDv7 del
@@ -122,9 +122,9 @@ public class CopiaBaseService {
         BaseInsumos origenBase;
         if ("CENTRAL".equalsIgnoreCase(req.fuenteTipo())) {
             // Fuente CENTRAL — globalmente legible pero debe ser estrictamente CENTRAL.
-            // El seam del repositorio ya filtra por tipo en findCentralByPublicId.
+            // El seam del repositorio ya filtra por tipo y por archivada en findCentralActivaByPublicId.
             origenBase = baseInsumosRepository
-                    .findCentralByPublicId(origenPublicId)
+                    .findCentralActivaByPublicId(origenPublicId)
                     .orElseThrow(() -> ProblemaException.noEncontrado("Base origen no encontrada"));
         } else if ("PERSONAL".equalsIgnoreCase(req.fuenteTipo())) {
             // Plan 044 — fuente PERSONAL: owner-scoped; ajena o de otro tipo -> 404.
@@ -152,8 +152,10 @@ public class CopiaBaseService {
                 .filter(Objects::nonNull)
                 .toList());
         if (esCentral) {
-            // Alguien pudo borrar la base, o parte de ella, mientras se esperaba.
-            if (baseInsumosRepository.findCentralByPublicId(origenPublicId).isEmpty()) {
+            // Alguien pudo borrar o archivar la base, o borrar parte de ella, mientras se esperaba.
+            if (baseInsumosRepository
+                    .findCentralActivaByPublicId(origenPublicId)
+                    .isEmpty()) {
                 throw ProblemaException.noEncontrado("Base origen no encontrada");
             }
             deLaBase = deLaBase.stream().filter(i -> vivos.contains(i.id)).toList();

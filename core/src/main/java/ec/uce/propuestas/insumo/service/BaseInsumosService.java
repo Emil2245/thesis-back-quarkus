@@ -170,6 +170,13 @@ public class BaseInsumosService {
                 .orElseThrow(() -> ProblemaException.noEncontrado("Base central no encontrada"));
     }
 
+    /** La que ve un usuario: una archivada es un 404. */
+    public BaseInsumos obtenerCentralActivaPorPublicId(UUID publicId) {
+        return baseInsumosRepository
+                .findCentralActivaByPublicId(publicId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Base central no encontrada"));
+    }
+
     /** Lista insumos de una base con filtros y paginación (P-13/P-16). */
     public Page<InsumoResponse> listarInsumosBase(
             Long baseId, TipoInsumo tipo, String q, boolean desactualizadosOnly, int pageIndex, int pageSize) {

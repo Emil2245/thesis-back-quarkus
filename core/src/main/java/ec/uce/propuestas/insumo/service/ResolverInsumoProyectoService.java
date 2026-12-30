@@ -33,6 +33,8 @@ import java.util.function.Predicate;
  *       materializa una copia independiente en la base PROYECTO del proyecto.
  *       El {@code publicId} lo genera la BD (UUIDv7) — N04 §A9 garantiza
  *       identidad externa fresca por copia.</li>
+ *   <li>Si el insumo fuente es de una base CENTRAL archivada, no es visible: {@code 404 no-encontrado}. Las
+ *       copias que ya estén en el proyecto siguen valiendo.</li>
  *   <li>Si el insumo fuente es PERSONAL de un dueño distinto al del proyecto,
  *       no es visible: {@code 404 no-encontrado}.</li>
  *   <li>Si el proyecto ya tiene una copia de ese insumo central, se reusa aunque el texto
@@ -100,7 +102,7 @@ public class ResolverInsumoProyectoService {
     private Insumo buscarVisible(UUID insumoPublicId, Long callerUsuarioId) {
         return insumoRepository
                 .findByPublicIdAndOwnerScope(insumoPublicId, callerUsuarioId)
-                .or(() -> insumoRepository.findCentralByPublicId(insumoPublicId))
+                .or(() -> insumoRepository.findCentralActivoByPublicId(insumoPublicId))
                 .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado"));
     }
 

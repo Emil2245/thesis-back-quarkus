@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -522,6 +523,72 @@ class AdminBaseCentralResourceIT {
                 .then()
                 .statusCode(200)
                 .body("items[0].totalInsumos", equalTo(0));
+    }
+
+    // ========================================================================
+    // H-05 — una base archivada es un 404 para los usuarios aunque sepan su identificador
+    // ========================================================================
+
+    @Test
+    void una_base_archivada_no_se_lee_ni_se_copia_ni_se_usa_pero_el_administrador_la_mantiene() {
+        String admin = registrarSuperAdmin("admin-archivo@ex.com");
+        String base = crearBaseCentral(admin, "Se archivará");
+        String copiado = crearInsumoCentral(admin, base, "MAT-1");
+        String sinCopiar = crearInsumoCentral(admin, base, "MAT-2");
+        ObraApi obra = ObraApi.nueva(mailbox, "user-archivo@ex.com");
+        String apu = obra.apu("ANTES");
+        obra.rubro(obra.capitulo("Capítulo"), apu, "1");
+        obra.fila(apu, "MATERIAL", copiado, "1", null);
+
+        ObraApi.req(admin)
+                .post("/api/v1/admin/bases-centrales/" + base + "/archivar")
+                .then()
+                .statusCode(200);
+
+        String insumos = "/api/v1/bases-centrales/" + base + "/insumos";
+        obra.req().get(insumos).then().statusCode(404).body("codigo", equalTo("no-encontrado"));
+        obra.req()
+                .body(Map.of("fuenteTipo", "CENTRAL", "baseId", base))
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/insumos/copiar")
+                .then()
+                .statusCode(404);
+        for (String insumo : new String[] {copiado, sinCopiar}) {
+            obra.req()
+                    .body(Map.of("seccionTipo", "MATERIAL", "insumoId", insumo, "cantidad", "1"))
+                    .post("/api/v1/apus/" + apu + "/detalles")
+                    .then()
+                    .statusCode(404);
+        }
+
+        // Lo copiado sigue en el proyecto, se puede volver a usar y se duplica con él.
+        String enProyecto = obra.leer("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                .getString("items.find { it.codigo == 'MAT-1' }.id");
+        obra.fila(apu, "MATERIAL", enProyecto, "1", null);
+        String copia = obra.req()
+                .body(Map.of())
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/copias")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("proyecto.id");
+        obra.req()
+                .get("/api/v1/proyectos/" + copia + "/insumos")
+                .then()
+                .statusCode(200)
+                .body("items.codigo", equalTo(java.util.List.of("MAT-1")));
+
+        // El administrador la sigue viendo, editando y borrando.
+        ObraApi.req(admin).get(insumos).then().statusCode(200).body("items", hasSize(2));
+        ObraApi.req(admin)
+                .body(Map.of("nombre", "Archivada y renombrada"))
+                .put("/api/v1/admin/bases-centrales/" + base)
+                .then()
+                .statusCode(200);
+        crearInsumoCentral(admin, base, "MAT-3");
+        ObraApi.req(admin)
+                .delete("/api/v1/admin/bases-centrales/" + base)
+                .then()
+                .statusCode(204);
     }
 
     // ========================================================================
