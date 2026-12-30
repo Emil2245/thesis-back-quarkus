@@ -108,10 +108,7 @@ class DocumentoSnapshotIT {
                     c,
                     "insert into firmante(proyecto_id,nombre,cargo,rol,orden) values (?,'anterior','Ingeniero','APROBADO',1)",
                     proyecto);
-            long base = insertar(
-                    c,
-                    "insert into base_insumos(nombre,tipo,proyecto_id) values ('Snapshot','PROYECTO',?) returning id",
-                    proyecto);
+            long base = insertar(c, "select id from base_insumos where proyecto_id=?", proyecto);
             long input = insertar(
                     c,
                     "insert into insumo(base_id,codigo,tipo,descripcion,unidad,precio_unitario) values (?,'I','MATERIAL','anterior','u',10) returning id",
