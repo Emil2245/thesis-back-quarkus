@@ -53,7 +53,7 @@ public final class CronogramaPdfRenderer {
             centered(doc, "CRONOGRAMA VALORADO DE TRABAJOS", new Font(base, 14, Font.BOLD));
             centered(
                     doc,
-                    "Proyecto: " + neutral(p.projectName()) + "  ·  Código: " + neutral(p.projectCode())
+                    "Proyecto: " + safe(p.projectName()) + "  ·  Código: " + safe(p.projectCode())
                             + "  ·  Año: " + p.year() + "  ·  Unidad: " + p.timeUnit() + "  ·  Períodos: "
                             + p.periodCount()
                             + (p.startDate() == null ? "" : "  ·  Inicio: " + p.startDate()),
@@ -61,7 +61,7 @@ public final class CronogramaPdfRenderer {
             String institution = java.util.stream.Stream.of(p.institution(), p.subdirection())
                     .filter(s -> s != null && !s.isBlank())
                     .collect(java.util.stream.Collectors.joining(" · "));
-            if (!institution.isEmpty()) centered(doc, "Institución: " + neutral(institution), normal);
+            if (!institution.isEmpty()) centered(doc, "Institución: " + safe(institution), normal);
             doc.add(new Paragraph(" ", header));
             float available = page.getWidth() - 36;
             float[] fixed = {32, 45, 140, 32, 55, 65, 65, 50};
@@ -102,7 +102,7 @@ public final class CronogramaPdfRenderer {
                 body.setWidthPercentage(100);
                 body.setSplitLate(true);
                 body.setWidths(widths);
-                String name = neutral(p.projectName());
+                String name = safe(p.projectName());
                 PdfPCell identity = new PdfPCell(new Phrase(
                         "Proyecto: " + (name.length() > 80 ? name.substring(0, 80) + "…" : name) + " · Períodos "
                                 + (from + 1) + "–" + to + " de " + p.periodCount(),
@@ -123,9 +123,9 @@ public final class CronogramaPdfRenderer {
                     while (chapter < p.chapters().size()
                             && p.chapters().get(chapter).beforeRow() <= index) {
                         var c = p.chapters().get(chapter++);
-                        cell(table, "Cap. " + neutral(c.item()), bold, chapterBg, Element.ALIGN_LEFT);
+                        cell(table, "Cap. " + safe(c.item()), bold, chapterBg, Element.ALIGN_LEFT);
                         cell(table, "", bold, chapterBg, Element.ALIGN_LEFT);
-                        cell(table, neutral(c.description()), bold, chapterBg, Element.ALIGN_LEFT);
+                        cell(table, safe(c.description()), bold, chapterBg, Element.ALIGN_LEFT);
                         for (int i = 3; i < 6; i++) cell(table, "", bold, chapterBg, Element.ALIGN_LEFT);
                         cell(table, display(c.total(), p.moneyPrecision()), bold, chapterBg, Element.ALIGN_RIGHT);
                         for (int i = 7; i < columns; i++) cell(table, "", bold, chapterBg, Element.ALIGN_LEFT);
@@ -135,10 +135,10 @@ public final class CronogramaPdfRenderer {
                         table.setWidths(widths);
                     }
                     var r = p.rows().get(index);
-                    cell(table, neutral(r.item()), normal, null, Element.ALIGN_LEFT);
-                    cell(table, neutral(r.code()), normal, null, Element.ALIGN_LEFT);
-                    cell(table, neutral(r.description()), normal, null, Element.ALIGN_LEFT);
-                    cell(table, neutral(r.unit()), normal, null, Element.ALIGN_CENTER);
+                    cell(table, safe(r.item()), normal, null, Element.ALIGN_LEFT);
+                    cell(table, safe(r.code()), normal, null, Element.ALIGN_LEFT);
+                    cell(table, safe(r.description()), normal, null, Element.ALIGN_LEFT);
+                    cell(table, safe(r.unit()), normal, null, Element.ALIGN_CENTER);
                     for (String value : List.of(
                             quantity(r.quantity(), p.moneyPrecision()),
                             display(r.unitPrice(), p.unitPricePrecision()),
@@ -256,11 +256,8 @@ public final class CronogramaPdfRenderer {
                         .toPlainString();
     }
 
-    private static String neutral(String value) {
-        if (value == null) return "";
-        int i = 0;
-        while (i < value.length() && value.charAt(i) <= ' ') i++;
-        return i < value.length() && "=+-@".indexOf(value.charAt(i)) >= 0 ? "'" + value : value;
+    private static String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private static BaseFont font() throws Exception {

@@ -177,7 +177,7 @@ class CronogramaXlsxFormatTest {
     }
 
     @Test
-    void TC_P37_24_formulaInjectionIsNeutralizedInTextCells() throws Exception {
+    void TC_P37_24_formulaLikeTextStaysAsPlainText() throws Exception {
         var hostile = row(
                 "=SUM(A1:A2)",
                 "=1+1",
@@ -191,9 +191,9 @@ class CronogramaXlsxFormatTest {
                 Map.of());
         try (var wb = render(sheet("PROYECTO-X", "Demo Formula Injection", 1, List.of(hostile)))) {
             var row = wb.getSheetAt(0).getRow(4);
-            assertEquals("'=SUM(A1:A2)", row.getCell(0).getStringCellValue());
-            assertEquals("'=1+1", row.getCell(1).getStringCellValue());
-            assertEquals("'+CMD|/C calc!A0", row.getCell(2).getStringCellValue());
+            assertEquals("=SUM(A1:A2)", row.getCell(0).getStringCellValue());
+            assertEquals("=1+1", row.getCell(1).getStringCellValue());
+            assertEquals("+CMD|/C calc!A0", row.getCell(2).getStringCellValue());
             for (var r : wb.getSheetAt(0))
                 for (var cell : r) assertFalse(cell.getCellType() == CellType.FORMULA, "no formula cells");
         }

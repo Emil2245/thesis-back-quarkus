@@ -51,8 +51,8 @@ class CronogramaXlsxRendererTest {
             assertEquals("Cap. A", sheet.getRow(4).getCell(0).getStringCellValue());
             assertEquals(7, sheet.getRow(4).getCell(6).getNumericCellValue());
             var row = sheet.getRow(5);
-            assertEquals("'=cmd", row.getCell(1).getStringCellValue());
-            assertEquals("' \t+evil", row.getCell(2).getStringCellValue());
+            assertEquals("=cmd", row.getCell(1).getStringCellValue());
+            assertEquals(" \t+evil", row.getCell(2).getStringCellValue());
             assertEquals(CellType.NUMERIC, row.getCell(4).getCellType());
             assertEquals(CellType.STRING, row.getCell(8).getCellType());
             assertEquals("", row.getCell(8).getStringCellValue());

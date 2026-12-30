@@ -108,7 +108,8 @@ class CronogramaPdfFormatTest {
                 pdf(sheet("PROYECTO-X", "Demo Injection PDF", 1, List.of(hostile)), "a4"));
         try (var doc = Loader.loadPDF(bytes)) {
             String text = strip(doc);
-            assertTrue(text.contains("=cmd|/C calc") || text.contains("'=cmd"), text);
+            assertTrue(text.replaceAll("\\s+", " ").contains("=cmd|/C calc =1+1 +hack"), text);
+            assertFalse(text.contains("'"), text);
             assertFalse(text.toLowerCase().contains("/launchurl"));
             assertFalse(new String(bytes, StandardCharsets.ISO_8859_1).contains("/Launch"));
         }

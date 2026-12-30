@@ -163,10 +163,7 @@ public final class CronogramaXlsxRenderer {
     }
 
     private static String safe(String value) {
-        if (value == null) return "";
-        int i = 0;
-        while (i < value.length() && value.charAt(i) <= ' ') i++;
-        return i < value.length() && "=+-@".indexOf(value.charAt(i)) >= 0 ? "'" + value : value;
+        return value == null ? "" : value;
     }
 
     private static String sheetName(String code, String name) {
