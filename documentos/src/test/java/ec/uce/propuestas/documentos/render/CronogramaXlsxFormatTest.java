@@ -244,7 +244,10 @@ class CronogramaXlsxFormatTest {
                 var sh = wb.getSheetAt(0);
                 String moneyFormat = money == 2 ? "0.00" : "0.000";
                 var row = sh.getRow(5);
-                for (int c : new int[] {4, 5, 6})
+                assertEquals(
+                        moneyFormat + "#".repeat(6 - money),
+                        row.getCell(4).getCellStyle().getDataFormatString());
+                for (int c : new int[] {5, 6})
                     assertEquals(moneyFormat, row.getCell(c).getCellStyle().getDataFormatString(), "col " + c);
                 assertEquals("0.0000", row.getCell(7).getCellStyle().getDataFormatString());
                 assertEquals(moneyFormat, row.getCell(8).getCellStyle().getDataFormatString());

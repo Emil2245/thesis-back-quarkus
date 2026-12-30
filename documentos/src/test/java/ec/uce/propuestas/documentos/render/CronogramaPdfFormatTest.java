@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -172,7 +173,15 @@ class CronogramaPdfFormatTest {
             assertTrue(text.contains("1568.31"), text);
             assertTrue(text.contains("3678.65"));
             assertFalse(text.contains("1568.308000"));
-            assertFalse(Pattern.compile("\\d+\\.\\d{6}\\b").matcher(text).find(), text);
+            // Solo la cantidad lleva sus seis decimales.
+            assertEquals(
+                    List.of("2.345678"),
+                    Pattern.compile("\\d+\\.\\d{6}\\b")
+                            .matcher(text)
+                            .results()
+                            .map(MatchResult::group)
+                            .toList(),
+                    text);
             assertTrue(text.contains("75.1234"));
             assertTrue(text.contains("1839.32"), text);
             assertTrue(text.contains("66.56 %"), text);

@@ -21,7 +21,7 @@ class CronogramaPdfRendererTest {
                 for (String value : List.of(
                         "Cap. 1",
                         "Obra",
-                        "12.35",
+                        "12.345",
                         "77.7778",
                         "4.00",
                         "117.30 %",

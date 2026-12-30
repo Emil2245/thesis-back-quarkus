@@ -23,7 +23,6 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 
 /** Serializes Core's ordered, render-ready APU projection without calculating amounts. */
 public final class ApuXlsxRenderer {
@@ -362,10 +361,7 @@ public final class ApuXlsxRenderer {
                 var value = entry.getValue();
                 cell.setCellStyle(value.style());
                 if (value.number() == null) cell.setCellValue(value.text());
-                else {
-                    cell.getCTCell().setT(STCellType.N);
-                    cell.getCTCell().setV(value.number().toPlainString());
-                }
+                else HojaExcel.numero(cell, value.number());
             }
             if (source.merged)
                 sheet.addMergedRegionUnsafe(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 0, 5));

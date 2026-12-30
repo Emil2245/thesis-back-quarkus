@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.Sheet;
+import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.SheetRow;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Capitulo;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Parametros;
@@ -134,6 +135,47 @@ class RedondeoDocumentosTest {
             assertTrue(texto.contains("21.49964"), texto);
             assertTrue(texto.contains("225.75"), texto);
         }
+    }
+
+    /** 213.785 a 2 decimales sería 213.79, y 213.79 × 20.328 no da 4 345.82. */
+    @Test
+    void el_cronograma_imprime_la_cantidad_con_todos_sus_decimales() throws Exception {
+        var filas = List.of(
+                fila("1", "213.785000", "20.328000", "4345.820000"),
+                fila("2", "0.005000", "2.000000", "0.010000"),
+                fila("3", "12.000000", "2.000000", "24.000000"),
+                fila("4", null, null, null));
+        var s = CronogramaFixtures.sheet("P", "Proyecto", 1, filas);
+
+        try (var wb = new XSSFWorkbook(
+                new ByteArrayInputStream(CronogramaXlsxRenderer.renderizar(CronogramaFixtures.xlsx(s))))) {
+            var hoja = wb.getSheetAt(0);
+            var formato = new DataFormatter(Locale.US);
+            assertEquals("213.785000", hoja.getRow(4).getCell(4).getRawValue());
+            assertEquals("213.785", formato.formatCellValue(hoja.getRow(4).getCell(4)));
+            assertEquals("4345.820000", hoja.getRow(4).getCell(6).getRawValue());
+            assertEquals("0.005", formato.formatCellValue(hoja.getRow(5).getCell(4)));
+            assertEquals("12.00", formato.formatCellValue(hoja.getRow(6).getCell(4)));
+            assertEquals(CellType.BLANK, hoja.getRow(7).getCell(4).getCellType());
+        }
+        String pdf = textoPdf(CronogramaPdfRenderer.renderizar(CronogramaFixtures.pdf(s, "a3")));
+        assertTrue(pdf.contains("213.785 20.33 4345.82"), pdf);
+        assertTrue(pdf.contains("0.005 2.00"), pdf);
+        assertTrue(pdf.contains("12.00 2.00"), pdf);
+    }
+
+    private static SheetRow fila(String item, String cantidad, String precio, String total) {
+        return CronogramaFixtures.row(
+                item,
+                "R" + item,
+                "Rubro",
+                "u",
+                cantidad,
+                precio,
+                total,
+                "25.0000",
+                CronogramaFixtures.percentages((String) null),
+                Map.of());
     }
 
     private static Rubro rubro(DocumentProjectionV1 base, String codigo, String precio, String total) {

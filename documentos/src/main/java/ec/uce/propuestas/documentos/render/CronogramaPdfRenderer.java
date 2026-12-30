@@ -79,7 +79,7 @@ public final class CronogramaPdfRenderer {
             }
             for (var row : p.rows()) {
                 String[] values = {
-                    display(row.quantity(), p.moneyPrecision()),
+                    quantity(row.quantity(), p.moneyPrecision()),
                     display(row.unitPrice(), p.unitPricePrecision()),
                     display(row.totalPrice(), p.moneyPrecision()),
                     display(row.weight(), p.percentagePrecision())
@@ -140,7 +140,7 @@ public final class CronogramaPdfRenderer {
                     cell(table, neutral(r.description()), normal, null, Element.ALIGN_LEFT);
                     cell(table, neutral(r.unit()), normal, null, Element.ALIGN_CENTER);
                     for (String value : List.of(
-                            display(r.quantity(), p.moneyPrecision()),
+                            quantity(r.quantity(), p.moneyPrecision()),
                             display(r.unitPrice(), p.unitPricePrecision()),
                             display(r.totalPrice(), p.moneyPrecision()),
                             display(r.weight(), p.percentagePrecision())))
@@ -241,6 +241,11 @@ public final class CronogramaPdfRenderer {
                             + " %";
         }
         return "";
+    }
+
+    /** Con todos sus decimales, como en el presupuesto: a 2 no se puede rehacer cantidad × precio. */
+    private static String quantity(String value, int minimum) {
+        return value == null ? "" : NumeroImpreso.completo(new BigDecimal(value), minimum);
     }
 
     private static String display(String value, int precision) {

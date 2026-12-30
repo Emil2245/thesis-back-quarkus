@@ -20,7 +20,6 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 
 /** Presents projected budget values without accessing or recalculating domain data. */
 public final class PresupuestoXlsxRenderer {
@@ -76,7 +75,7 @@ public final class PresupuestoXlsxRenderer {
                     } else {
                         BigDecimal value = fila.numeros().get(c - 4);
                         cell.setCellStyle(fila.capitulo() ? subtotal : numeros[c - 4]);
-                        if (value != null) numero(cell, value);
+                        if (value != null) HojaExcel.numero(cell, value);
                     }
                 }
                 float height = 24;
@@ -89,7 +88,7 @@ public final class PresupuestoXlsxRenderer {
             texto(cierre.createCell(0), "TOTAL", titulo);
             XSSFCell importe = cierre.createCell(6);
             importe.setCellStyle(total);
-            numero(importe, snapshot.total());
+            HojaExcel.numero(importe, snapshot.total());
             for (String linea : cierre(snapshot)) {
                 var row = sh.createRow(rowIndex++);
                 texto(row.createCell(0), linea, texto);
@@ -133,12 +132,6 @@ public final class PresupuestoXlsxRenderer {
             style.setDataFormat(wb.createDataFormat().getFormat(precision == 0 ? "0" : "0." + "0".repeat(precision)));
         }
         return style;
-    }
-
-    private static void numero(XSSFCell cell, BigDecimal value) {
-        // Preserve the projected decimal and scale in OOXML rather than converting through double.
-        cell.getCTCell().setT(STCellType.N);
-        cell.getCTCell().setV(value.toPlainString());
     }
 
     private static void texto(XSSFCell cell, String value, CellStyle style) {

@@ -9,6 +9,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFRow;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /** Renders the captured sheet values without recalculating the schedule. */
@@ -50,6 +53,7 @@ public final class CronogramaXlsxRenderer {
             chapter.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             borders(chapter);
             CellStyle money = numeric(wb, text, p.moneyPrecision());
+            CellStyle quantity = numeric(wb, text, NumeroImpreso.formatoExcel(p.moneyPrecision()));
             CellStyle unitPrice =
                     p.unitPricePrecision() == p.moneyPrecision() ? money : numeric(wb, text, p.unitPricePrecision());
             CellStyle pct = numeric(wb, text, p.percentagePrecision());
@@ -87,7 +91,7 @@ public final class CronogramaXlsxRenderer {
                 while (chapterIndex < p.chapters().size()
                         && p.chapters().get(chapterIndex).beforeRow() <= i) {
                     var c = p.chapters().get(chapterIndex++);
-                    Row row = sh.createRow(index++);
+                    XSSFRow row = sh.createRow(index++);
                     cell(row, 0, "Cap. " + safe(c.item()), chapter);
                     cell(row, 1, "", chapter);
                     cell(row, 2, safe(c.description()), chapter);
@@ -96,12 +100,12 @@ public final class CronogramaXlsxRenderer {
                 }
                 if (i == p.rows().size()) break;
                 var source = p.rows().get(i);
-                Row row = sh.createRow(index++);
+                XSSFRow row = sh.createRow(index++);
                 cell(row, 0, safe(source.item()), text);
                 cell(row, 1, safe(source.code()), text);
                 cell(row, 2, safe(source.description()), text);
                 cell(row, 3, safe(source.unit()), text);
-                number(row, 4, source.quantity(), money);
+                number(row, 4, source.quantity(), quantity);
                 number(row, 5, source.unitPrice(), unitPrice);
                 number(row, 6, source.totalPrice(), money);
                 number(row, 7, source.weight(), pct);
@@ -122,8 +126,8 @@ public final class CronogramaXlsxRenderer {
     }
 
     private static void summary(
-            Sheet sheet, int index, String label, List<String> values, CellStyle style, CellStyle numberStyle) {
-        Row row = sheet.createRow(index);
+            XSSFSheet sheet, int index, String label, List<String> values, CellStyle style, CellStyle numberStyle) {
+        XSSFRow row = sheet.createRow(index);
         cell(row, 0, label, style);
         for (int i = 0; i < values.size(); i++) number(row, i + 8, values.get(i), numberStyle);
     }
@@ -134,17 +138,20 @@ public final class CronogramaXlsxRenderer {
         if (style != null) cell.setCellStyle(style);
     }
 
-    private static void number(Row row, int column, String value, CellStyle style) {
-        Cell cell = row.createCell(column);
+    private static void number(XSSFRow row, int column, String value, CellStyle style) {
+        XSSFCell cell = row.createCell(column);
         cell.setCellStyle(style);
-        if (value == null) cell.setCellValue((String) null);
-        else cell.setCellValue(new BigDecimal(value).doubleValue());
+        if (value != null) HojaExcel.numero(cell, new BigDecimal(value));
     }
 
     private static CellStyle numeric(Workbook wb, CellStyle base, int precision) {
+        return numeric(wb, base, precision <= 0 ? "0" : "0." + "0".repeat(precision));
+    }
+
+    private static CellStyle numeric(Workbook wb, CellStyle base, String format) {
         CellStyle style = wb.createCellStyle();
         style.cloneStyleFrom(base);
-        style.setDataFormat(wb.createDataFormat().getFormat(precision <= 0 ? "0" : "0." + "0".repeat(precision)));
+        style.setDataFormat(wb.createDataFormat().getFormat(format));
         return style;
     }
 
