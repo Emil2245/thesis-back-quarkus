@@ -491,38 +491,52 @@ class AdminBaseCentralResourceIT {
                 .body("errores", hasSize(0));
     }
 
+    /** H-12 — la validación informa lo mismo que la importación y no guarda nada. */
     @Test
-    void TC_ABC_REST_15_admin_solo_validar_csv_devuelve_200_sin_crear() {
-        String adminToken = registrarSuperAdmin("admin-csv-val@ex.com");
+    void TC_ABC_REST_15_solo_validar_da_los_errores_y_los_conteos_sin_guardar() throws Exception {
+        String admin = registrarSuperAdmin("admin-csv-val@ex.com");
+        String base = crearBaseCentral(admin, "Base solo validar");
+        crearInsumoCentral(admin, base, "MAT-IGUAL");
+        crearInsumoCentral(admin, base, "MAT-CAMBIA");
+        String antes = insumosDe(base);
+        String csv = "codigo,tipo,descripcion,unidad,precio\n"
+                + "MAT-NUEVO,MATERIAL,Material nuevo,kg,1.25\n"
+                + "MAT-IGUAL,MATERIAL,Referencia defensiva,kg,1.0\n"
+                + "MAT-CAMBIA,MATERIAL,Referencia defensiva,kg,2.0\n"
+                + "MAL-PRECIO,MATERIAL,Malo,kg,-5.00\n"
+                + "MAL-TIPO,INVALIDO,Otro,kg,1.00\n"
+                + "MAT-IGUAL,TRANSPORTE,Con otro tipo,kg,1.0\n";
 
-        String idBase = given().contentType(JSON)
-                .header("Authorization", "Bearer " + adminToken)
-                .body(Map.of("nombre", "Base solo validar"))
-                .when()
-                .post("/api/v1/admin/bases-centrales")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("id");
+        Response previsto = importar(admin, base, csv, "?soloValidar=true");
+        previsto.then()
+                .statusCode(200)
+                .body("creados", equalTo(1))
+                .body("actualizados", equalTo(1))
+                .body("sinCambios", equalTo(1))
+                .body("errores.fila", equalTo(java.util.List.of(5, 6, 7)));
+        org.junit.jupiter.api.Assertions.assertEquals(antes, insumosDe(base));
 
-        String csv = "codigo,descripcion,unidad,precio\n" + "MAT-V-1,Material 1,kg,1.25\n";
+        Response real = importar(admin, base, csv, "");
+        org.junit.jupiter.api.Assertions.assertEquals(previsto.asString(), real.asString());
+        org.junit.jupiter.api.Assertions.assertNotEquals(antes, insumosDe(base));
+    }
 
-        given().header("Authorization", "Bearer " + adminToken)
+    private static Response importar(String token, String base, String csv, String consulta) {
+        return given().header("Authorization", "Bearer " + token)
                 .multiPart("archivo", "insumos.csv", csv.getBytes(), "text/csv")
-                .when()
-                .post("/api/v1/admin/bases-centrales/" + idBase + "/insumos/import?soloValidar=true")
-                .then()
-                .statusCode(200)
-                .body("creados", equalTo(0))
-                .body("actualizados", equalTo(0));
+                .post("/api/v1/admin/bases-centrales/" + base + "/insumos/import" + consulta);
+    }
 
-        // Sin upsert real, el total sigue en 0.
-        given().header("Authorization", "Bearer " + adminToken)
-                .when()
-                .get("/api/v1/admin/bases-centrales")
-                .then()
-                .statusCode(200)
-                .body("items[0].totalInsumos", equalTo(0));
+    private String insumosDe(String base) throws Exception {
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps = con.prepareStatement("SELECT coalesce(string_agg(to_jsonb(i)::text, chr(10) "
+                        + "ORDER BY i.id), '') FROM insumo i WHERE base_id = ?")) {
+            ps.setLong(1, lookupBaseInterna(base));
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        }
     }
 
     // ========================================================================
