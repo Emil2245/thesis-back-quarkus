@@ -154,6 +154,24 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
         return count("baseId = :baseId", Parameters.with("baseId", baseId));
     }
 
+    /** Lleva la descripción del insumo a las filas de APU que lo usan, en todas las versiones. */
+    public void copiarDescripcionAFilas(Insumo insumo) {
+        copiarAFilas("descripcion", insumo.descripcion, insumo.id);
+    }
+
+    public void copiarUnidadAFilas(Insumo insumo) {
+        copiarAFilas("unidad", insumo.unidad, insumo.id);
+    }
+
+    private void copiarAFilas(String campo, String valor, Long insumoId) {
+        getEntityManager()
+                .createQuery("update ApuDetalle set " + campo + " = :valor "
+                        + "where insumoId = :insumoId and not esHerramientaMenor")
+                .setParameter("valor", valor)
+                .setParameter("insumoId", insumoId)
+                .executeUpdate();
+    }
+
     public long contarUsosEnApuDetalle(Long insumoId) {
         return getEntityManager()
                 .createQuery("select count(d) from ApuDetalle d where d.insumoId = :insumoId", Long.class)

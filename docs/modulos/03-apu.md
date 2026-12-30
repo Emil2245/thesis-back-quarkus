@@ -165,7 +165,7 @@ ec/uce/propuestas/apu/
 **`ApuSeccion`**: `id`, `apuId`, `tipo` (`SeccionTipo` de `motor`), `subtotal`
 (write-through), `orden` (fijo EQUIPO=1…TRANSPORTE=4). UNIQUE `(apu_id, tipo)`.
 
-**`ApuDetalle`**: `id`, `seccionId`, `insumoId` (nullable), `descripcion` (copia del Insumo al crear fila),
+**`ApuDetalle`**: `id`, `seccionId`, `insumoId` (nullable), `descripcion` (copia del Insumo; editar el insumo la cambia, igual que `unidad`),
 `orden` (dentro de la sección), `esHerramientaMenor`, `cantidad` (nullable),
 `tarifaJornal` (override E/MO), `costoHora` (write-through), `rendimiento`
 (nullable), `unidad` (copia del Insumo, M/T), `precioUnitarioTarifa` (override

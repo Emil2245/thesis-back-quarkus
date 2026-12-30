@@ -108,6 +108,8 @@ public class InsumoCrudService {
 
     private void guardarCambios(Insumo e, InsumoEditarRequest req) {
         IdentidadInsumo antes = IdentidadInsumo.de(e);
+        String descripcionAnterior = e.descripcion;
+        String unidadAnterior = e.unidad;
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());
         if (!antes.esDe(e)) e.insumoCentralId = null; // El usuario lo convirtió en otro (plan 060).
@@ -115,6 +117,9 @@ public class InsumoCrudService {
         e.precioUnitario = req.precioUnitario();
         insumoRepository.persist(e);
         insumoRepository.flush();
+        // Las filas de APU repiten los dos textos, y de ellas salen los documentos.
+        if (!e.descripcion.equals(descripcionAnterior)) insumoRepository.copiarDescripcionAFilas(e);
+        if (!e.unidad.equals(unidadAnterior)) insumoRepository.copiarUnidadAFilas(e);
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_EDITADO, Map.of());
     }
 
