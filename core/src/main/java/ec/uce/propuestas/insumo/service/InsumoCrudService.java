@@ -13,7 +13,7 @@ import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import ec.uce.propuestas.insumo.mapper.InsumoMapper;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
-import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
+import ec.uce.propuestas.plantilla.service.ResolverInsumoPlantillaService;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import ec.uce.propuestas.recalculo.Alcance;
@@ -25,6 +25,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -52,7 +53,7 @@ public class InsumoCrudService {
     ApuRepository apuRepository;
 
     @Inject
-    PlantillaApuRepository plantillaApuRepository;
+    ResolverInsumoPlantillaService plantillas;
 
     @Inject
     BaseInsumosRepository baseInsumosRepository;
@@ -147,37 +148,16 @@ public class InsumoCrudService {
                     "insumo-en-uso",
                     "No se puede cambiar el tipo: el insumo se usa en " + apus
                             + " APU, contando todas las versiones. Crea otro insumo con el tipo correcto y"
-                            + " reemplázalo en esos APU");
+                            + " reemplázalo en " + (apus == 1 ? "ese APU" : "esos APU"));
         }
-        long plantillas = contarPlantillasQueUsan(e);
-        if (plantillas > 0) {
+        long deBiblioteca = plantillas.contarPlantillasQueToman(e);
+        if (deBiblioteca > 0) {
             throw ProblemaException.conflicto(
                     "insumo-en-uso",
-                    "No se puede cambiar el tipo: el insumo se usa en " + plantillas
-                            + (plantillas == 1 ? " plantilla" : " plantillas")
+                    "No se puede cambiar el tipo: el insumo se usa en " + deBiblioteca
+                            + (deBiblioteca == 1 ? " plantilla" : " plantillas")
                             + " de APU. Crea otro insumo con el tipo correcto");
         }
-    }
-
-    /**
-     * Las plantillas que toman su insumo de esta base: de una central, cualquiera; de una personal, las de su dueño.
-     * Con otro tipo no lo reconocerían y su fila quedaría pendiente. Las de un insumo de un proyecto no cuentan: nunca
-     * lo nombran a él, sino al central del que vino o su texto.
-     */
-    private long contarPlantillasQueUsan(Insumo e) {
-        BaseInsumos base = baseInsumosRepository.findById(e.baseId);
-        if (base == null || base.tipo == TipoBase.PROYECTO) return 0;
-        IdentidadInsumo identidad = IdentidadInsumo.de(e);
-        return plantillaApuRepository
-                .lineasQueNombran(e.publicId, e.tipo.name(), CodigoDerivado.raiz(e.codigo), base.usuarioId)
-                .stream()
-                .filter(l -> l.nombraAlCentral()
-                        || l.descripcion() == null
-                        || l.unidad() == null
-                        || identidad.equals(new IdentidadInsumo(e.tipo, l.descripcion(), l.unidad())))
-                .map(l -> l.plantillaId())
-                .distinct()
-                .count();
     }
 
     /** D-08: no permite borrar si el insumo está vinculado a un APU. */
@@ -195,11 +175,12 @@ public class InsumoCrudService {
     }
 
     /**
-     * Bloquea los proyectos que usan el insumo y lo lee otra vez: mientras esperaba, otra petición pudo
-     * cambiarlo (los APU saldrían con el precio viejo) o borrarlo (404).
+     * Bloquea los proyectos que usan el insumo, después el insumo, y lo lee otra vez: mientras esperaba, otra petición
+     * pudo cambiarlo (los APU saldrían con el precio viejo) o borrarlo (404). En una base central o personal no hay
+     * proyecto que las ordene: sin el bloqueo del insumo, una guardaría su unidad con el tipo que puso la otra.
      */
     private Insumo bloquearYLeer(Long baseId, UUID insumoPublicId) {
-        Insumo previo = validarExistencia(baseId, insumoPublicId);
+        Insumo previo = existente(insumoRepository.findByPublicIdAndBase(insumoPublicId, baseId));
         TreeSet<Long> proyectos = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(previo.id));
         BaseInsumos base = baseInsumosRepository.findById(previo.baseId);
         if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
@@ -208,13 +189,11 @@ public class InsumoCrudService {
         proyectos.forEach(apuRepository::lockProyectoCi);
         // Sin soltarlo, la sesión devolvería la copia que ya tiene.
         insumoRepository.getEntityManager().detach(previo);
-        return validarExistencia(baseId, insumoPublicId);
+        return existente(insumoRepository.bloquearPorPublicIdYBase(insumoPublicId, baseId));
     }
 
-    private Insumo validarExistencia(Long baseId, UUID insumoPublicId) {
-        return insumoRepository
-                .findByPublicIdAndBase(insumoPublicId, baseId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado en esta base"));
+    private static Insumo existente(Optional<Insumo> insumo) {
+        return insumo.orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado en esta base"));
     }
 
     private void emitirSiBaseProyecto(Insumo insumo, EventoLogActividad evento, Map<String, Object> detalle) {

@@ -51,33 +51,38 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                 .list();
     }
 
-    /** Una línea de plantilla que puede ser de un insumo. Sin el identificador, lo nombra solo por su texto. */
-    public record LineaDeInsumo(Long plantillaId, boolean nombraAlCentral, String descripcion, String unidad) {}
+    /**
+     * Una línea de plantilla, tal como está guardada.
+     *
+     * @param usuarioId dueño de la plantilla; nulo si es de SISTEMA
+     */
+    public record Linea(Long plantillaId, Long usuarioId, String json) {}
 
     /**
-     * Las líneas de una sección que nombran este insumo por su identificador o, si no traen ninguno, por su código o
-     * uno derivado ({@code CodigoDerivado}). En este caso falta comparar el texto.
+     * Las líneas de una sección que nombran un insumo central por su identificador, o cualquiera por ese código o uno
+     * derivado ({@code CodigoDerivado}). Cuál toma cada una lo decide {@code ResolverInsumoPlantillaService}.
      *
-     * @param usuarioId dueño de las plantillas; nulo para mirar todas
+     * @param usuarioId además de las de SISTEMA, solo las suyas; nulo para mirar las de todos
      */
-    public List<LineaDeInsumo> lineasQueNombran(UUID insumoPublicId, String seccion, String raiz, Long usuarioId) {
+    public List<Linea> lineasQueNombran(UUID central, String seccion, String raiz, Long usuarioId) {
         return getEntityManager()
                 .unwrap(Session.class)
                 .createNativeQuery(
-                        "select p.id, l->>'insumoCentralId' is not null, l->>'insumoDescripcion', l->>'insumoUnidad' "
+                        "select p.id, p.usuario_id, cast(l as text) "
                                 + "from plantilla_apu p cross join lateral jsonb_path_query(p.snapshot_secciones, "
                                 + "'$.secciones[*] ? (@.tipo == $tipo).lineas[*]', jsonb_build_object('tipo', cast(:tipo as text))) l "
-                                + "where (l->>'insumoCentralId' = :insumo or l->>'insumoCentralId' is null "
-                                + "and regexp_replace(l->>'insumoCodigo', ' \\([0-9]+\\)$', '') = :raiz) "
-                                + "and (cast(:usuario as bigint) is null or p.usuario_id = cast(:usuario as bigint))",
+                                + "where (l->>'insumoCentralId' = :central "
+                                + "or regexp_replace(l->>'insumoCodigo', ' \\([0-9]+\\)$', '') = :raiz) "
+                                + "and (cast(:usuario as bigint) is null or p.usuario_id is null "
+                                + "or p.usuario_id = cast(:usuario as bigint))",
                         Object[].class)
                 .setParameter("tipo", seccion)
-                .setParameter("insumo", insumoPublicId.toString())
+                .setParameter("central", central.toString())
                 .setParameter("raiz", raiz)
                 .setParameter("usuario", usuarioId, Long.class)
                 .getResultList()
                 .stream()
-                .map(f -> new LineaDeInsumo(((Number) f[0]).longValue(), (Boolean) f[1], (String) f[2], (String) f[3]))
+                .map(f -> new Linea(((Number) f[0]).longValue(), (Long) f[1], (String) f[2]))
                 .toList();
     }
 

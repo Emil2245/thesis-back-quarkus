@@ -31,6 +31,11 @@ public record InsumoEditarRequest(
                 message = ReglaPrecio.MENSAJE_DIGITOS)
         BigDecimal precioUnitario) {
 
+    /** Sin espacios alrededor, como lo lee un CSV: con ellos no encontraría el insumo. */
+    public InsumoEditarRequest {
+        if (codigo != null) codigo = codigo.trim();
+    }
+
     /** Conserva el código y el tipo, como la importación de un CSV. */
     public InsumoEditarRequest(String descripcion, String unidad, BigDecimal precioUnitario) {
         this(null, null, descripcion, unidad, precioUnitario);

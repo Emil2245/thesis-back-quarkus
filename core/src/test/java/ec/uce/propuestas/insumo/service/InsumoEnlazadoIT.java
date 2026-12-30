@@ -260,6 +260,50 @@ class InsumoEnlazadoIT {
         assertEquals(List.of("TRANSPORTE"), base.leer("SELECT tipo FROM insumo WHERE id = " + sinUso));
     }
 
+    /**
+     * La plantilla toma el central que nombra. Si ese se borró o su base está archivada, toma por su texto otro igual,
+     * de otra base central o de una personal, y entonces es ese el que no puede cambiar de tipo.
+     */
+    @Test
+    void uno_igual_en_otra_base_solo_esta_en_uso_si_falta_el_que_nombra_la_plantilla() {
+        long nombrado = numero("SELECT id " + deTulcan("MO-002"));
+        String plantillasQueLoUsan = "se usa en "
+                + numero("SELECT count(*) FROM plantilla_apu WHERE snapshot_secciones::text LIKE '%"
+                        + publico("insumo", nombrado) + "%'")
+                + " plantilla";
+        long personal = numero("INSERT INTO base_insumos (tipo, usuario_id, nombre) VALUES ('PERSONAL', " + john
+                + ", 'Mis precios') RETURNING id");
+        long otraCentral = numero("SELECT id FROM base_insumos WHERE public_id = '" + LICO + "'");
+
+        for (long otraBase : List.of(personal, otraCentral)) {
+            long igual =
+                    numero("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) SELECT "
+                            + otraBase + ", codigo, tipo, descripcion, unidad, 9 " + deTulcan("MO-002")
+                            + " RETURNING id");
+            String archivar = " WHERE public_id = '" + TULCAN + "'";
+            base.ejecutar("UPDATE base_insumos SET archivada = true" + archivar);
+            assertTrue(enUso(igual).contains(plantillasQueLoUsan), enUso(igual));
+
+            base.ejecutar("UPDATE base_insumos SET archivada = false" + archivar);
+            cambiar(igual, null, TipoInsumo.TRANSPORTE);
+            assertEquals(List.of("TRANSPORTE"), base.leer("SELECT tipo FROM insumo WHERE id = " + igual));
+            base.ejecutar("UPDATE insumo SET tipo = 'MANO_OBRA' WHERE id = " + igual);
+        }
+        base.ejecutar("DELETE FROM insumo WHERE id = " + nombrado);
+        // Las bases centrales van antes que las personales.
+        assertTrue(enUso(numero("SELECT id FROM insumo WHERE codigo = 'MO-002' AND base_id = " + otraCentral))
+                .contains(plantillasQueLoUsan));
+        cambiar(
+                numero("SELECT id FROM insumo WHERE codigo = 'MO-002' AND base_id = " + personal),
+                null,
+                TipoInsumo.TRANSPORTE);
+    }
+
+    private String enUso(long insumo) {
+        var e = assertThrows(ProblemaException.class, () -> cambiar(insumo, null, TipoInsumo.TRANSPORTE));
+        return ((ErrorPayload) e.getResponse().getEntity()).mensaje();
+    }
+
     @Test
     void lo_que_se_trae_de_una_base_central_llega_enlazado_y_con_la_fecha_de_su_precio() {
         long conPlantilla = proyectoVacio();

@@ -92,6 +92,26 @@ class CambiarCodigoYTipoIT {
         editar(cemento, cambio("CEM", "MATERIAL", "kg")).then().statusCode(200);
     }
 
+    /** El CSV quita los espacios de alrededor: con ellos guardados, no encontraría el insumo y crearía otro. */
+    @Test
+    void el_codigo_se_guarda_sin_los_espacios_de_alrededor_y_el_csv_lo_encuentra() {
+        String arena = obra.insumo(" ARE ", "MATERIAL", "12");
+        String cemento = obra.insumo("CEM", "MATERIAL", "8.50");
+        editar(cemento, cambio(" CEM-01 ", null, "kg")).then().statusCode(200).body("codigo", equalTo("CEM-01"));
+        assertEquals(List.of("ARE", "CEM-01"), base.leer("SELECT codigo FROM insumo ORDER BY codigo"));
+
+        editar(arena, cambio(" CEM-01", null, "kg"))
+                .then()
+                .statusCode(400)
+                .body("mensaje", equalTo("Código duplicado en esta base"));
+        obra.importarInsumos(
+                        "codigo,tipo,descripcion,unidad,precio\nARE,MATERIAL,Arena,kg,13\nCEM-01,MATERIAL,Cemento,kg,9\n")
+                .then()
+                .statusCode(200)
+                .body("actualizados", equalTo(2))
+                .body("creados", equalTo(0));
+    }
+
     /** Es lo que avisa la pantalla al cambiarlo. */
     @Test
     void un_csv_con_el_codigo_anterior_crea_otro_insumo_y_con_el_nuevo_actualiza() {
@@ -152,11 +172,24 @@ class CambiarCodigoYTipoIT {
                 .statusCode(409)
                 .body("codigo", equalTo("insumo-en-uso"))
                 .body("mensaje", containsString("se usa en 2 APU"))
-                .body("mensaje", containsString("Crea otro insumo con el tipo correcto"));
+                .body("mensaje", containsString("Crea otro insumo con el tipo correcto"))
+                .body("mensaje", containsString("reemplázalo en esos APU"));
 
         assertEquals(antes, base.leer("SELECT to_jsonb(i)::text FROM insumo i"));
         // Repetir el que tiene no es cambiarlo.
         editar(cemento, cambio(null, "MATERIAL", "kg")).then().statusCode(200);
+    }
+
+    @Test
+    void con_un_solo_uso_el_aviso_habla_de_ese_apu() {
+        String cemento = obra.insumo("CEM", "MATERIAL", "8.50");
+        obra.fila(obra.apu("A-1"), "MATERIAL", cemento, "2", null);
+
+        editar(cemento, cambio(null, "TRANSPORTE", "kg"))
+                .then()
+                .statusCode(409)
+                .body("mensaje", containsString("se usa en 1 APU"))
+                .body("mensaje", containsString("reemplázalo en ese APU"));
     }
 
     // ── A la vez que otra petición lo agrega a un APU ────────────────────────────────────────────────
@@ -210,14 +243,7 @@ class CambiarCodigoYTipoIT {
     /** Una plantilla nombra al de la base personal por su código y su texto; con otro tipo no lo encontraría. */
     @Test
     void el_de_una_base_personal_no_cambia_de_tipo_si_una_plantilla_suya_lo_usa() {
-        String personal = obra.req()
-                .body(Map.of("nombre", "Mis precios"))
-                .post("/api/v1/bases-personales")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("id");
-        String insumos = "/api/v1/bases-personales/" + personal + "/insumos";
+        String insumos = basePersonal();
         String cal = crearEn(insumos, "CAL", "Cal");
         String yeso = crearEn(insumos, "YES", "Yeso");
         String apu = obra.apu("A-1");
@@ -257,6 +283,47 @@ class CambiarCodigoYTipoIT {
                 .put("/api/v1/bases-personales/" + suya + "/insumos/" + suCal)
                 .then()
                 .statusCode(200);
+    }
+
+    /** Sin proyecto que los ordene: el segundo tiene que ver lo que guardó el primero. */
+    @Test
+    void dos_ediciones_a_la_vez_en_una_base_personal_no_mezclan_el_tipo_de_una_con_la_unidad_de_otra()
+            throws Exception {
+        String insumos = basePersonal();
+        String cal = crearEn(insumos, "CAL", "Cal");
+        String yeso = crearEn(insumos, "YES", "Yeso");
+
+        assertEquals(
+                List.of(200, 200),
+                aLaVezEn(insumos, cal, cuerpo(null, "EQUIPO", "Cal", null), cuerpo(null, null, "Cal", "m3")));
+        assertEquals(
+                List.of(200, 200),
+                aLaVezEn(
+                        insumos, yeso, cuerpo(null, "EQUIPO", "Yeso", null), cuerpo(null, "TRANSPORTE", "Yeso", "kg")));
+
+        assertEquals(
+                List.of("CAL|EQUIPO|h", "YES|TRANSPORTE|kg"),
+                base.leer("SELECT concat_ws('|', codigo, tipo, unidad) FROM insumo ORDER BY codigo"));
+    }
+
+    private List<Integer> aLaVezEn(String insumos, String insumo, Map<String, Object> una, Map<String, Object> otra)
+            throws Exception {
+        try (ColaDeBloqueos cola = ColaDeBloqueos.retener(ds, "insumo", insumo)) {
+            cola.encolar(() -> obra.req().body(una).put(insumos + "/" + insumo));
+            cola.encolar(() -> obra.req().body(otra).put(insumos + "/" + insumo));
+            return cola.soltar().stream().map(Response::statusCode).toList();
+        }
+    }
+
+    private String basePersonal() {
+        String id = obra.req()
+                .body(Map.of("nombre", "Mis precios"))
+                .post("/api/v1/bases-personales")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+        return "/api/v1/bases-personales/" + id + "/insumos";
     }
 
     private String crearEn(String insumos, String codigo, String descripcion) {
