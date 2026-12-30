@@ -54,7 +54,7 @@ class PresupuestoPdfRendererTest {
                             "ñ m² m³",
                             "=COD",
                             "TOTAL",
-                            "Nota: los precios no incluyen IVA",
+                            "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "123.12" : "123.1235") + ", sin IVA",
                             "Nota propia",
                             "Legal ñ",
                             "Técnico ñ",

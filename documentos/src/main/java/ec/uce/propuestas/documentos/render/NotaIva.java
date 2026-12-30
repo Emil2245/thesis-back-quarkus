@@ -1,13 +1,16 @@
 package ec.uce.propuestas.documentos.render;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * El presupuesto lleva siempre una nota de que los precios no incluyen IVA y el mensaje de pie de un proyecto
- * nuevo dice lo mismo. Aquí se decide cuál de los dos se imprime, para que salga una sola vez.
+ * El APU dice al pie que el precio no incluye IVA, el presupuesto lo dice junto al precio total y el mensaje de
+ * un proyecto nuevo lo repite. Aquí se decide qué se imprime para que salga una sola vez.
  */
 final class NotaIva {
-    static final String TEXTO = "Nota: los precios no incluyen IVA";
+    /** Como la escribe el formulario del APU. */
+    static final String TEXTO = "ESTE PRECIO NO INCLUYE IVA.";
 
     private static final String NO_INCLUYE = "no\\s+incluyen?\\s+(el\\s+)?(IVA\\b|I\\.V\\.A\\.?)";
     private static final int OPCIONES = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -17,15 +20,18 @@ final class NotaIva {
 
     private NotaIva() {}
 
-    /** Falta la nota si el mensaje del proyecto ya lo dice junto con otra cosa. */
-    static boolean hayQuePonerla(String mensaje) {
-        return mensaje == null
-                || esSoloLaNota(mensaje)
-                || !LO_DICE.matcher(mensaje).find();
+    /** Pie del APU: la nota, salvo que el mensaje ya lo diga junto con otra cosa, y el mensaje si añade algo. */
+    static List<String> conNota(String mensaje) {
+        var lineas = new ArrayList<String>();
+        if (!tieneAlgoMas(mensaje) || !LO_DICE.matcher(mensaje).find()) lineas.add(TEXTO);
+        if (tieneAlgoMas(mensaje)) lineas.add(mensaje);
+        return lineas;
     }
 
-    /** El mensaje no añade nada a la nota. */
-    static boolean esSoloLaNota(String mensaje) {
-        return SOLO_LO_DICE.matcher(mensaje).matches();
+    /** El mensaje dice algo aparte de que el precio no incluye IVA. */
+    static boolean tieneAlgoMas(String mensaje) {
+        return mensaje != null
+                && !mensaje.isBlank()
+                && !SOLO_LO_DICE.matcher(mensaje).matches();
     }
 }

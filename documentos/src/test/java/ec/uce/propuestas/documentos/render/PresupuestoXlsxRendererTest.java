@@ -57,7 +57,7 @@ class PresupuestoXlsxRendererTest {
             assertEquals("9.123456", row.getCell(6).getRawValue());
             assertEquals("123.123456", sheet.getRow(7).getCell(6).getRawValue());
             assertEquals(
-                    "Nota: los precios no incluyen IVA",
+                    "PRECIO TOTAL DE LA OFERTA: 123.12, sin IVA",
                     sheet.getRow(8).getCell(0).getStringCellValue());
             assertEquals("APROBADO POR:", sheet.getRow(10).getCell(0).getStringCellValue());
             assertNotNull(sheet.getRepeatingRows());

@@ -57,7 +57,7 @@ public final class PresupuestoPdfRenderer {
             table.setHeaderRows(1);
             table.setSplitRows(false);
             table.setSplitLate(false);
-            for (String header : HEADERS) celda(table, header, bold, false);
+            for (int i = 0; i < HEADERS.length; i++) celda(table, HEADERS[i], bold, i >= 4);
             int precision = snapshot.display().precision();
             var regla = snapshot.parametros().redondeo();
             // Cantidad, precio unitario y precio total.
@@ -76,6 +76,8 @@ public final class PresupuestoPdfRenderer {
             for (int i = 1; i < 6; i++) celda(table, "", bold, false);
             celda(table, visible(snapshot.total(), precision), bold, true);
             doc.add(table);
+            doc.add(new Paragraph(
+                    "PRECIO TOTAL DE LA OFERTA: " + visible(snapshot.total(), precision) + ", sin IVA", bold));
             for (String line : cierre(snapshot)) doc.add(new Paragraph(line, normal));
             doc.close();
 
@@ -161,7 +163,6 @@ public final class PresupuestoPdfRenderer {
     private static List<String> cierre(Snapshot s) {
         var result = new ArrayList<String>();
         String mensaje = s.parametros().mensajeFooter();
-        if (NotaIva.hayQuePonerla(mensaje)) result.add(NotaIva.TEXTO);
         if (s.notas() != null && !s.notas().isBlank()) result.add(seguro(s.notas()));
         var roles = new LinkedHashMap<String, List<Firmante>>();
         for (String role : List.of("CONSOLIDADO", "APROBADO")) roles.put(role, new ArrayList<>());
@@ -178,7 +179,7 @@ public final class PresupuestoPdfRenderer {
                 result.add("FIRMA:");
             }
         });
-        if (mensaje != null && !mensaje.isBlank() && !NotaIva.esSoloLaNota(mensaje)) result.add(seguro(mensaje));
+        if (NotaIva.tieneAlgoMas(mensaje)) result.add(seguro(mensaje));
         return result;
     }
 

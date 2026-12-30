@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -27,6 +28,8 @@ public final class PresupuestoXlsxRenderer {
         "Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.Unitario", "P.Total"
     };
 
+    private static final int[] ANCHOS = {12, 18, 44, 10, 20, 20, 20};
+
     private PresupuestoXlsxRenderer() {}
 
     public static byte[] renderizar(DocumentProjectionV1 projection) {
@@ -34,36 +37,37 @@ public final class PresupuestoXlsxRenderer {
         try (var wb = new XSSFWorkbook();
                 var out = new ByteArrayOutputStream()) {
             var sh = wb.createSheet("Presupuesto");
-            CellStyle texto = estilo(wb, false, false, snapshot.display().precision());
-            CellStyle numero = estilo(wb, false, true, snapshot.display().precision());
-            CellStyle subtotal = estilo(wb, true, true, snapshot.display().precision());
+            int precision = snapshot.display().precision();
+            CellStyle parrafo = estilo(wb, false, false, precision);
+            CellStyle parrafoNegrita = estilo(wb, true, false, precision);
+            CellStyle texto = conBordes(wb, parrafo);
+            CellStyle numero = conBordes(wb, estilo(wb, false, true, precision));
+            CellStyle subtotal = conBordes(wb, estilo(wb, true, true, precision));
             // Las filas y los capítulos muestran todos sus decimales; solo el TOTAL se imprime redondeado.
-            var completo = wb.createDataFormat()
-                    .getFormat(NumeroImpreso.formatoExcel(snapshot.display().precision()));
+            var completo = wb.createDataFormat().getFormat(NumeroImpreso.formatoExcel(precision));
             numero.setDataFormat(completo);
             subtotal.setDataFormat(completo);
             CellStyle precioUnitario = numero;
             CellStyle renglon = numero;
             var regla = snapshot.parametros().redondeo();
             if (regla != null) {
-                int pantalla = snapshot.display().precision();
-                precioUnitario = conMinimo(wb, numero, NumeroImpreso.minimo(regla.precioUnitario(), pantalla));
-                renglon = conMinimo(wb, numero, NumeroImpreso.minimo(regla.renglon(), pantalla));
+                precioUnitario = conMinimo(wb, numero, NumeroImpreso.minimo(regla.precioUnitario(), precision));
+                renglon = conMinimo(wb, numero, NumeroImpreso.minimo(regla.renglon(), precision));
             }
             CellStyle[] numeros = {numero, precioUnitario, renglon};
-            CellStyle titulo = estilo(wb, true, false, snapshot.display().precision());
-            CellStyle total = estilo(wb, true, true, snapshot.display().precision());
+            CellStyle titulo = conBordes(wb, parrafoNegrita);
+            CellStyle total = conBordes(wb, estilo(wb, true, true, precision));
             int rowIndex = 0;
             for (String linea : identificacion(snapshot)) {
                 var row = sh.createRow(rowIndex++);
-                texto(row.createCell(0), linea, titulo);
+                texto(row.createCell(0), linea, parrafoNegrita);
                 sh.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 0, 6));
                 row.setHeightInPoints(altura(linea, 110));
             }
             int header = rowIndex;
             var cabecera = sh.createRow(rowIndex++);
-            for (int c = 0; c < 7; c++) texto(cabecera.createCell(c), CABECERAS[c], titulo);
-            cabecera.setHeightInPoints(30);
+            for (int c = 0; c < 7; c++) texto(cabecera.createCell(c), CABECERAS[c], c < 4 ? titulo : total);
+            cabecera.setHeightInPoints(18);
             for (Fila fila : filasPresentacion(snapshot)) {
                 var row = sh.createRow(rowIndex++);
                 for (int c = 0; c < 7; c++) {
@@ -78,25 +82,31 @@ public final class PresupuestoXlsxRenderer {
                         if (value != null) HojaExcel.numero(cell, value);
                     }
                 }
-                float height = 24;
-                int[] readableWidths = {10, 14, 30, 8};
+                float height = 0;
                 for (int c = 0; c < 4; c++)
-                    height = Math.max(height, altura(fila.textos().get(c), readableWidths[c]));
+                    height = Math.max(height, HojaExcel.alto(fila.textos().get(c), ANCHOS[c]));
                 row.setHeightInPoints(height);
             }
             var cierre = sh.createRow(rowIndex++);
             texto(cierre.createCell(0), "TOTAL", titulo);
+            for (int c = 1; c < 6; c++) cierre.createCell(c).setCellStyle(titulo);
+            sh.addMergedRegion(new CellRangeAddress(cierre.getRowNum(), cierre.getRowNum(), 0, 5));
+            cierre.setHeightInPoints(18);
             XSSFCell importe = cierre.createCell(6);
             importe.setCellStyle(total);
             HojaExcel.numero(importe, snapshot.total());
-            for (String linea : cierre(snapshot)) {
+            // Es texto y no otro número: el importe ya está en la fila TOTAL.
+            String oferta = "PRECIO TOTAL DE LA OFERTA: "
+                    + snapshot.total().setScale(precision, RoundingMode.HALF_UP).toPlainString() + ", sin IVA";
+            var lineas = cierre(snapshot);
+            lineas.addFirst(oferta);
+            for (String linea : lineas) {
                 var row = sh.createRow(rowIndex++);
-                texto(row.createCell(0), linea, texto);
+                texto(row.createCell(0), linea, linea.equals(oferta) ? parrafoNegrita : parrafo);
                 sh.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 0, 6));
                 row.setHeightInPoints(altura(linea, 110));
             }
-            int[] widths = {12, 18, 44, 10, 20, 20, 20};
-            for (int c = 0; c < 7; c++) sh.setColumnWidth(c, widths[c] * 256);
+            for (int c = 0; c < 7; c++) sh.setColumnWidth(c, ANCHOS[c] * 256);
             sh.setRepeatingRows(new CellRangeAddress(header, header, -1, -1));
             sh.createFreezePane(0, header + 1);
             sh.getPrintSetup().setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);
@@ -109,6 +119,14 @@ public final class PresupuestoXlsxRenderer {
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo generar el XLSX del presupuesto", e);
         }
+    }
+
+    private static CellStyle conBordes(XSSFWorkbook wb, CellStyle base) {
+        var style = wb.createCellStyle();
+        style.cloneStyleFrom(base);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        HojaExcel.bordes(style);
+        return style;
     }
 
     private static CellStyle conMinimo(XSSFWorkbook wb, CellStyle base, int decimales) {
@@ -168,7 +186,6 @@ public final class PresupuestoXlsxRenderer {
     private static List<String> cierre(Snapshot s) {
         var result = new ArrayList<String>();
         String mensaje = s.parametros().mensajeFooter();
-        if (NotaIva.hayQuePonerla(mensaje)) result.add(NotaIva.TEXTO);
         if (s.notas() != null && !s.notas().isBlank()) result.add(seguro(s.notas()));
         var porRol = new LinkedHashMap<String, List<Firmante>>();
         for (var rol : List.of("CONSOLIDADO", "APROBADO")) porRol.put(rol, new ArrayList<>());
@@ -185,8 +202,8 @@ public final class PresupuestoXlsxRenderer {
                 result.add("FIRMA:");
             }
         });
-        if (mensaje != null && !mensaje.isBlank() && !NotaIva.esSoloLaNota(mensaje)) result.add(seguro(mensaje));
-        return List.copyOf(result);
+        if (NotaIva.tieneAlgoMas(mensaje)) result.add(seguro(mensaje));
+        return result;
     }
 
     private record Fila(boolean capitulo, List<String> textos, List<BigDecimal> numeros) {}

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import java.io.ByteArrayInputStream;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -112,7 +113,7 @@ class PresupuestoXlsxFormatTest {
                     "2025",
                     "Versión: 7",
                     HOSTIL,
-                    "Nota: los precios no incluyen IVA",
+                    "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "4321.99" : "4321.9877") + ", sin IVA",
                     "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                     "PROYECTO: Proyecto histórico ñ",
                     "Legal ñ",
@@ -159,7 +160,10 @@ class PresupuestoXlsxFormatTest {
                     col.add(row.getCell(0).getStringCellValue());
             assertTrue(col.contains("TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS"));
             int total = col.indexOf("TOTAL");
-            assertEquals("Nota: los precios no incluyen IVA", col.get(total + 1));
+            assertEquals(
+                    "PRECIO TOTAL DE LA OFERTA: "
+                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP) + ", sin IVA",
+                    col.get(total + 1));
             var signers = col.subList(col.indexOf("CONSOLIDADO POR:"), col.size());
             String footer = projection.snapshot().parametros().mensajeFooter();
             assertEquals(

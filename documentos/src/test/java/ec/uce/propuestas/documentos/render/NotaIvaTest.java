@@ -10,6 +10,7 @@ import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Snapshot;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.CellType;
@@ -19,9 +20,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** El presupuesto dice una sola vez que los precios no incluyen IVA. */
+/** El APU y el presupuesto dicen una sola vez que los precios no incluyen IVA. */
 class NotaIvaTest {
-    private static final String NOTA = "Nota: los precios no incluyen IVA";
+    private static final String NOTA = "ESTE PRECIO NO INCLUYE IVA.";
+    private static final String OFERTA = "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA";
 
     @ParameterizedTest
     @NullSource
@@ -33,33 +35,36 @@ class NotaIvaTest {
                 "Los precios no incluyen el IVA",
                 "Nota: los precios no incluyen IVA"
             })
-    void siElMensajeSoloDiceEsoQuedaLaNota(String mensaje) throws Exception {
+    void siElMensajeSoloDiceEsoSaleUnaSolaVez(String mensaje) throws Exception {
+        assertEquals(List.of(NOTA), NotaIva.conNota(mensaje));
         for (String texto : documentos(mensaje)) {
-            assertEquals(1, veces(texto), texto);
-            assertTrue(texto.contains(NOTA), texto);
+            assertEquals(1, veces(texto, "IVA"), texto);
+            assertEquals(1, veces(texto, OFERTA), texto);
         }
     }
 
     @Test
     void unMensajeQueAnadeAlgoMasSeImprimeEnteroYSinLaNota() throws Exception {
         String mensaje = "Estos precios no incluyen IVA y valen por 60 días";
+        assertEquals(List.of(mensaje), NotaIva.conNota(mensaje));
         for (String texto : documentos(mensaje)) {
-            assertEquals(1, veces(texto), texto);
-            assertTrue(texto.contains(mensaje), texto);
+            assertEquals(1, veces(texto, mensaje), texto);
+            assertEquals(1, veces(texto, OFERTA), texto);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Oferta válida por 60 días", "El transporte no incluye IVA", "Los precios incluyen IVA"})
     void otroMensajeNoQuitaLaNota(String mensaje) throws Exception {
+        assertEquals(List.of(NOTA, mensaje), NotaIva.conNota(mensaje));
         for (String texto : documentos(mensaje)) {
-            assertTrue(texto.contains(NOTA), texto);
+            assertEquals(1, veces(texto, OFERTA), texto);
             assertTrue(texto.contains(mensaje), texto);
         }
     }
 
-    private static int veces(String texto) {
-        return texto.split("(?i)no incluyen?( el)? IVA", -1).length - 1;
+    private static int veces(String texto, String buscado) {
+        return texto.split(Pattern.quote(buscado), -1).length - 1;
     }
 
     private static List<String> documentos(String mensaje) throws Exception {
