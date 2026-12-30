@@ -657,6 +657,37 @@ class AuthResourceIT {
         assertEquals(antes, contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'"));
     }
 
+    /** H-10 — un enlace de un solo uso se gasta una vez, también si llegan varias peticiones a la vez. */
+    @Test
+    void enlace_de_un_solo_uso_gastado_a_la_vez_solo_vale_una_vez() throws Exception {
+        for (int ronda = 0; ronda < 5; ronda++) {
+            String email = "vera" + ronda + "@ex.com";
+            mailbox.clear();
+            given().contentType(JSON)
+                    .body(new RegistroRequest("Vera", email, "Pass1234", "Pass1234", true))
+                    .post("/api/v1/auth/registro")
+                    .then()
+                    .statusCode(201);
+            String enlace = mailbox.entregas().getFirst().tokenRaw();
+            int n = 8;
+            var salida = new java.util.concurrent.CountDownLatch(1);
+            try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(n)) {
+                var respuestas = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+                for (int i = 0; i < n; i++) {
+                    respuestas.add(hilos.submit(() -> {
+                        salida.await();
+                        return verificar(enlace).extract().statusCode();
+                    }));
+                }
+                salida.countDown();
+                var estados = new java.util.ArrayList<Integer>();
+                for (var r : respuestas) estados.add(r.get());
+                assertEquals(1, java.util.Collections.frequency(estados, 204), estados.toString());
+                assertEquals(n - 1, java.util.Collections.frequency(estados, 410), estados.toString());
+            }
+        }
+    }
+
     @Test
     void refresco_simultaneo_deja_un_solo_token_valido() throws Exception {
         registrarYVerificar("rita@ex.com", "Rita", "Pass1234");
