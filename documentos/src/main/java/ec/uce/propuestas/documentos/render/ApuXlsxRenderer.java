@@ -26,6 +26,14 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /** Serializes Core's ordered, render-ready APU projection without calculating amounts. */
 public final class ApuXlsxRenderer {
+    private static final int[] ANCHOS = {44, 14, 20, 20, 20, 20};
+    private static final int ANCHO_TOTAL = 138;
+    /**
+     * Puntos de alto que caben en una hoja. La A4 vertical deja 770 entre márgenes y, para que entren los 138
+     * caracteres de ancho, se imprime al 74 %: caben 1 040. El resto es holgura.
+     */
+    private static final float ALTO_HOJA = 1000;
+
     private ApuXlsxRenderer() {}
 
     public static byte[] renderizar(DocumentProjectionV1 projection) {
@@ -140,6 +148,7 @@ public final class ApuXlsxRenderer {
             for (var signer : values) {
                 c.line(safe(signer.nombre()) + "\n" + safe(signer.cargo()), false);
                 c.line("FIRMA:", false);
+                c.pending.height = 30; // Sitio para firmar.
             }
         });
     }
@@ -156,8 +165,7 @@ public final class ApuXlsxRenderer {
     }
 
     private static void configure(XSSFWorkbook wb, XSSFSheet sheet, int rows) {
-        int[] widths = {44, 14, 20, 20, 20, 20};
-        for (int i = 0; i < widths.length; i++) sheet.setColumnWidth(i, widths[i] * 256);
+        for (int i = 0; i < ANCHOS.length; i++) sheet.setColumnWidth(i, ANCHOS[i] * 256);
         sheet.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);
         sheet.getPrintSetup().setLandscape(false);
         sheet.getPrintSetup().setFitWidth((short) 1);
@@ -214,7 +222,9 @@ public final class ApuXlsxRenderer {
         final int precisionPorcentaje;
 
         Styles(XSSFWorkbook wb, Snapshot snapshot) {
+            this.wb = wb;
             Display display = snapshot.display();
+            precisionPorcentaje = display.precisionPorcentaje();
             text = wb.createCellStyle();
             text.setWrapText(true);
             text.setVerticalAlignment(VerticalAlignment.TOP);
@@ -222,9 +232,7 @@ public final class ApuXlsxRenderer {
             title.cloneStyleFrom(text);
             var font = wb.createFont();
             font.setBold(true);
-            this.wb = wb;
             title.setFont(font);
-            precisionPorcentaje = display.precisionPorcentaje();
             var d = DecimalesApu.de(snapshot.parametros().redondeo(), display.precision());
             Function<Integer, CellStyle> importe = decimales -> numeric(d.formatoExcel(decimales));
             fila = importe.apply(d.fila());
@@ -255,7 +263,7 @@ public final class ApuXlsxRenderer {
 
     private static final class Row {
         final Map<Integer, Cell> cells = new TreeMap<>();
-        float height = 24;
+        float height = 18;
         boolean merged;
     }
 
@@ -286,7 +294,7 @@ public final class ApuXlsxRenderer {
 
         void flush() {
             if (pending == null) return;
-            boolean pageBreak = pageHeight + pending.height + (first ? headingHeight() : 0) > 650;
+            boolean pageBreak = pageHeight + pending.height + (first ? headingHeight() : 0) > ALTO_HOJA;
             if (pageBreak) {
                 sheet.setRowBreak(index - 1);
                 pageHeight = 0;
@@ -310,7 +318,6 @@ public final class ApuXlsxRenderer {
             title.merged = true;
             text(title, 0, label, true);
             var schema = new Row();
-            schema.height = 30;
             for (int i = 0; i < columns.size(); i++) text(schema, i, columns.get(i), true);
             headings = List.of(title, schema);
             first = true;
@@ -319,7 +326,7 @@ public final class ApuXlsxRenderer {
         void endSection() {
             flush();
             if (first) {
-                if (pageHeight + headingHeight() > 650) {
+                if (pageHeight + headingHeight() > ALTO_HOJA) {
                     sheet.setRowBreak(index - 1);
                     pageHeight = 0;
                     pageHeader();
@@ -334,8 +341,7 @@ public final class ApuXlsxRenderer {
             for (String value : identity) {
                 var row = new Row();
                 row.merged = true;
-                row.height = 30;
-                row.cells.put(0, new Cell(value, null, styles.title));
+                text(row, 0, value, true);
                 write(row);
             }
         }
@@ -363,10 +369,8 @@ public final class ApuXlsxRenderer {
 
         void text(Row row, int col, String value, boolean bold) {
             row.cells.put(col, new Cell(value, null, bold ? styles.title : styles.text));
-            int lines = 0;
-            for (String line : value.split("\n", -1))
-                lines += Math.max(1, (line.codePointCount(0, line.length()) + 29) / 30);
-            row.height = Math.max(row.height, Math.min(240, lines * 15 + 15));
+            float height = HojaExcel.alto(value, row.merged ? ANCHO_TOTAL : ANCHOS[col]);
+            row.height = Math.max(row.height, Math.min(240, height));
         }
 
         void number(Row row, int col, BigDecimal value, CellStyle style) {
@@ -377,14 +381,13 @@ public final class ApuXlsxRenderer {
             if (value == null || value.isBlank()) return;
             for (String chunk : chunks(value)) {
                 var row = next();
-                text(row, 0, chunk, bold);
                 row.merged = true;
+                text(row, 0, chunk, bold);
             }
         }
 
         void amount(String label, BigDecimal value, CellStyle style) {
             var row = next();
-            row.height = 30;
             text(row, 0, label, true);
             number(row, 5, value, style);
         }

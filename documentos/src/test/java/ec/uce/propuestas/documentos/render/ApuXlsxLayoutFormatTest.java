@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuBlock;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuFooter;
+import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuRow;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuSubtotal;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuView;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Detalle;
@@ -539,7 +540,7 @@ class ApuXlsxLayoutFormatTest {
                             assertFalse(row.getCell(0).getCellStyle().getShrinkToFit());
                         }
                         height += row.getHeightInPoints();
-                        assertTrue(height <= 650, "page height " + height);
+                        assertTrue(height <= 1000, "page height " + height);
                         if (breaks.contains(row.getRowNum())) height = 0;
                     }
                     assertTrue(height > 0);
@@ -611,6 +612,61 @@ class ApuXlsxLayoutFormatTest {
                                                 .equals("-12.345000003"))
                                 .count());
             }
+    }
+
+    /** Un APU corriente (cuatro secciones, 12 filas, pie y tres firmas) cabe en una hoja; antes se partía en dos. */
+    @Test
+    void unApuCorrienteOcupaUnaSolaHoja() throws Exception {
+        var base = load("apus-identidad-pestanas");
+        var a = base.snapshot().apuRender().getFirst();
+        var blocks = new ArrayList<ApuBlock>();
+        for (var type : SeccionTipo.values()) {
+            var filas = new ArrayList<ApuRow>();
+            for (int i = 0; i < 3; i++) {
+                var d = sample(2, 4, "Insumo " + i + " ")
+                        .snapshot()
+                        .apuRender()
+                        .getFirst()
+                        .bloques()
+                        .get(type.ordinal())
+                        .filas()
+                        .getFirst();
+                filas.add(d);
+            }
+            blocks.add(new ApuBlock(type, type.name(), (short) type.ordinal(), filas, new BigDecimal("1.00"), true));
+        }
+        var apus = new ArrayList<ApuView>();
+        for (int i = 0; i < 3; i++)
+            apus.add(new ApuView(
+                    new UUID(9, i),
+                    "C" + i,
+                    "C" + i,
+                    "Provisión e instalación de tubería de presión",
+                    "m",
+                    null,
+                    blocks,
+                    a.pie()));
+        var d = ApuFixtures.apus(base, apus);
+        try (var tabs = new XSSFWorkbook(new ByteArrayInputStream(render(d, "pestanas")));
+                var stacked = new XSSFWorkbook(new ByteArrayInputStream(render(d, "apilado")))) {
+            for (var sheet : tabs) assertEquals(0, sheet.getRowBreaks().length, "ningún salto dentro del APU");
+            assertEquals(2, stacked.getSheetAt(0).getRowBreaks().length, "solo el salto entre un APU y el siguiente");
+        }
+    }
+
+    @Test
+    void lasFilasDeUnRenglonNoLlevanAltoDeMasYLasLargasSeLeenEnteras() throws Exception {
+        try (var wb = new XSSFWorkbook(new ByteArrayInputStream(
+                render(sample(2, 4, "Maestro mayor en obras civiles, ".repeat(5)), "pestanas")))) {
+            var directo = labelled(wb, "Costo directo");
+            assertTrue(directo.getHeightInPoints() <= 20, "alto " + directo.getHeightInPoints());
+            var largo = rows(wb).stream()
+                    .filter(r -> label(r).startsWith("Maestro mayor"))
+                    .findFirst()
+                    .orElseThrow();
+            // 164 caracteres en una columna de 44: al menos cuatro renglones.
+            assertTrue(largo.getHeightInPoints() >= 60, "alto " + largo.getHeightInPoints());
+        }
     }
 
     @Test
