@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -134,14 +135,14 @@ class CronogramaXlsxFormatTest {
             for (var cell : header) columns.add(cell.getStringCellValue());
             assertEquals(
                     List.of(
-                            "Item",
+                            "Ítem",
                             "Código",
                             "Descripción",
                             "Unidad",
                             "Cantidad",
                             "P.Unitario",
                             "P.Total",
-                            "Peso",
+                            "Peso (%)",
                             "Semana 1",
                             "Semana 2",
                             "Semana 3",
@@ -358,5 +359,144 @@ class CronogramaXlsxFormatTest {
         long millis = (System.nanoTime() - start) / 1_000_000L;
         assertTrue(millis < 5_000L, "NFR-PER-02 <5s, took " + millis + "ms");
         assertTrue(bytes.length > 10_000, "200-row XLSX should exceed 10KB, was " + bytes.length);
+    }
+
+    /** 298 rubros, como la obra de Tulcán: nombre, institución y una descripción largos. */
+    private static Sheet larga(int periods) {
+        var rows = new ArrayList<SheetRow>();
+        for (int i = 1; i <= 298; i++) {
+            int period = (i - 1) % periods;
+            var pct = new String[periods];
+            pct[period] = "0.3356";
+            rows.add(row(
+                    "1." + i,
+                    "R" + i,
+                    i == 1 ? LARGO : "Rubro " + i,
+                    "u",
+                    "1.000000",
+                    "1325.890000",
+                    "1325.890000",
+                    "0.3356",
+                    percentages(pct),
+                    Map.of(period + 1, "1325.890000")));
+        }
+        return sheet(
+                "LARGA",
+                LARGO + LARGO,
+                2026,
+                periods > 12 ? "SEMANA" : "MES",
+                periods,
+                "2026-01-01",
+                rows,
+                List.of(new Chapter("1", LARGO, "395115.220000", 0)),
+                LARGO,
+                "Dirección Provincial",
+                2,
+                4);
+    }
+
+    private static final String LARGO = "Construcción de la estancia académica, bloque de aulas, infraestructura "
+            + "hidrosanitaria y vía de acceso al centro experimental, incluye equipamiento. ";
+
+    private static double ancho(XSSFSheet sh, int column) {
+        return sh.getColumnWidth(column) / 256.0;
+    }
+
+    @Test
+    void losTextosLargosNoEnsanchanLasColumnas() throws Exception {
+        try (var wb = render(larga(6))) {
+            var sh = wb.getSheetAt(0);
+            assertTrue(ancho(sh, 0) <= 12, "Ítem mide " + ancho(sh, 0));
+            assertTrue(ancho(sh, 2) <= 50, "Descripción mide " + ancho(sh, 2));
+            // Las descripciones y los títulos bajan de renglón y la fila tiene alto para todos ellos.
+            for (int r : new int[] {1, 4, 5}) {
+                var cell = sh.getRow(r).getCell(r == 1 ? 0 : 2);
+                double width = r == 1 ? totalWidth(sh, 14) : ancho(sh, 2);
+                assertTrue(cell.getCellStyle().getWrapText(), "fila " + r);
+                double lines = Math.ceil(cell.getStringCellValue().length() / (width * 1.2));
+                assertTrue(sh.getRow(r).getHeightInPoints() >= lines * 14.4, "fila " + r);
+            }
+            assertTrue(sh.getRow(5).getHeightInPoints() > sh.getRow(6).getHeightInPoints());
+        }
+    }
+
+    private static double totalWidth(XSSFSheet sh, int columns) {
+        double sum = 0;
+        for (int c = 0; c < columns; c++) sum += ancho(sh, c);
+        return sum;
+    }
+
+    @Test
+    void titulosYRotulosDelPieSeCombinanSinTaparValores() throws Exception {
+        var sheet = larga(6);
+        try (var wb = render(sheet)) {
+            var sh = wb.getSheetAt(0);
+            var merged = new ArrayList<String>();
+            for (var region : sh.getMergedRegions()) merged.add(region.formatAsString());
+            int pie = 4 + 1 + 298 + 1;
+            assertEquals(
+                    List.of(
+                            "A1:N1",
+                            "A2:N2",
+                            "A3:N3",
+                            "A" + pie + ":C" + pie,
+                            "A" + (pie + 1) + ":C" + (pie + 1),
+                            "A" + (pie + 2) + ":C" + (pie + 2),
+                            "A" + (pie + 3) + ":C" + (pie + 3)),
+                    merged);
+            var totals = sheet.totals();
+            var series = List.of(
+                    totals.partialAmount(),
+                    totals.partialPercentage(),
+                    totals.accumulatedAmount(),
+                    totals.accumulatedPercentage());
+            for (int line = 0; line < 4; line++)
+                for (int period = 0; period < 6; period++)
+                    assertEquals(
+                            series.get(line).get(period),
+                            sh.getRow(pie - 1 + line).getCell(8 + period).getRawValue());
+        }
+    }
+
+    @Test
+    void seImprimeEnA4HorizontalAUnaPaginaDeAncho() throws Exception {
+        for (int periods : new int[] {6, 12})
+            try (var wb = render(larga(periods))) {
+                var sh = wb.getSheetAt(0);
+                var print = sh.getPrintSetup();
+                assertTrue(print.getLandscape());
+                assertEquals(PrintSetup.A4_PAPERSIZE, print.getPaperSize());
+                assertTrue(sh.getFitToPage());
+                assertEquals(1, print.getFitWidth());
+                assertEquals(0, print.getFitHeight());
+                assertEquals("4:4", sh.getRepeatingRows().formatAsString());
+                assertEquals("Página &P de &N", sh.getFooter().getCenter());
+            }
+    }
+
+    /** A una página de ancho, 52 semanas saldrían al 20 %: se reparten y cada hoja repite de qué rubro habla. */
+    @Test
+    void cincuentaYDosSemanasSeRepartenEnHojasLegibles() throws Exception {
+        try (var wb = render(larga(52))) {
+            var sh = wb.getSheetAt(0);
+            assertFalse(sh.getFitToPage());
+            assertEquals(55, sh.getPrintSetup().getScale());
+            assertEquals("4:4", sh.getRepeatingRows().formatAsString());
+            assertEquals("A:C", sh.getRepeatingColumns().formatAsString());
+            for (var region : sh.getMergedRegions()) assertTrue(region.getLastColumn() <= 2, region.formatAsString());
+            int from = 0;
+            double repeated = totalWidth(sh, 3);
+            var breaks = new ArrayList<Integer>();
+            for (int b : sh.getColumnBreaks()) breaks.add(b);
+            Collections.sort(breaks);
+            breaks.add(59);
+            assertEquals(4, breaks.size());
+            for (int last : breaks) {
+                double width = from == 0 ? 0 : repeated;
+                for (int c = from; c <= last; c++) width += ancho(sh, c);
+                assertTrue(width <= 250, "columnas " + from + "-" + last + ": " + width);
+                from = last + 1;
+            }
+        }
     }
 }

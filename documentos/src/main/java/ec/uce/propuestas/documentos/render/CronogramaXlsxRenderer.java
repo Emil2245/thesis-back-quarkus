@@ -1,13 +1,28 @@
 package ec.uce.propuestas.documentos.render;
 
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1;
+import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.Sheet;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.PageMargin;
+import org.apache.poi.ss.usermodel.PrintSetup;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFRow;
@@ -16,6 +31,26 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /** Renders the captured sheet values without recalculating the schedule. */
 public final class CronogramaXlsxRenderer {
+    private static final String[] FIJAS = {
+        "Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.Unitario", "P.Total", "Peso (%)"
+    };
+    /** Ancho mínimo de cada columna fija, en caracteres; crece si un número no cabe. */
+    private static final int[] ANCHOS = {9, 12, 44, 9, 10, 11, 11, 10};
+
+    private static final int ANCHO_PERIODO = 11;
+    /** Ítem, código y descripción: las que se combinan en el pie y se repiten si el cronograma se reparte. */
+    private static final int COLUMNAS_TEXTO = 3;
+    /**
+     * Ancho, en caracteres, que aún se lee reducido a una A4 horizontal: queda cerca del 50 %, con letra de
+     * 5,5 puntos. Alcanza para unos 12 períodos; con más, se reparten en varias hojas.
+     */
+    private static final int ANCHO_LEGIBLE = 280;
+
+    /** Escala de las hojas cuando los períodos se reparten y caracteres que caben a lo ancho con ella. */
+    private static final short ESCALA_REPARTIDA = 55;
+
+    private static final int CARACTERES_POR_HOJA = 250;
+
     private CronogramaXlsxRenderer() {}
 
     public static byte[] renderizar(CronogramaProjectionV1 projection) {
@@ -33,6 +68,9 @@ public final class CronogramaXlsxRenderer {
             CellStyle title = wb.createCellStyle();
             title.setFont(titleFont);
             title.setAlignment(HorizontalAlignment.CENTER);
+            CellStyle identity = wb.createCellStyle();
+            identity.setWrapText(true);
+            identity.setVerticalAlignment(VerticalAlignment.TOP);
             CellStyle header = wb.createCellStyle();
             header.setFont(bold);
             header.setAlignment(HorizontalAlignment.CENTER);
@@ -52,6 +90,9 @@ public final class CronogramaXlsxRenderer {
             chapter.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
             chapter.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             borders(chapter);
+            chapter.setVerticalAlignment(VerticalAlignment.TOP);
+            CellStyle wrapped = wrapped(wb, text);
+            CellStyle wrappedChapter = wrapped(wb, chapter);
             CellStyle money = numeric(wb, text, p.moneyPrecision());
             CellStyle quantity = numeric(wb, text, NumeroImpreso.formatoExcel(p.moneyPrecision()));
             CellStyle unitPrice =
@@ -60,51 +101,58 @@ public final class CronogramaXlsxRenderer {
             CellStyle summaryMoney = numeric(wb, summary, p.moneyPrecision());
             CellStyle summaryPct = numeric(wb, summary, PieCronograma.DECIMALES_AVANCE);
             CellStyle chapterMoney = numeric(wb, chapter, p.moneyPrecision());
-            int columns = 8 + p.periodCount();
+            int columns = FIJAS.length + p.periodCount();
+            int[] widths = widths(p);
+            for (int i = 0; i < columns; i++) sh.setColumnWidth(i, widths[i] * 256);
+            boolean split = IntStream.of(widths).sum() > ANCHO_LEGIBLE;
+            int titleColumns = split ? COLUMNAS_TEXTO : columns;
+            int titleWidth = IntStream.of(widths).limit(titleColumns).sum();
             cell(sh.createRow(0), 0, "CRONOGRAMA VALORADO DE TRABAJOS", title);
-            sh.addMergedRegion(new CellRangeAddress(0, 0, 0, columns - 1));
-            cell(
+            sh.getRow(0).setHeightInPoints(24);
+            identity(
                     sh.createRow(1),
-                    0,
                     "Proyecto: " + safe(p.projectName()) + "  ·  Código: " + safe(p.projectCode())
                             + "  ·  Año: " + p.year() + "  ·  Unidad: " + p.timeUnit() + "  ·  Períodos: "
                             + p.periodCount()
                             + (p.startDate() == null ? "" : "  ·  Inicio: " + p.startDate()),
-                    null);
+                    titleWidth,
+                    identity);
             String institution = Stream.of(p.institution(), p.subdirection())
                     .filter(s -> s != null && !s.isBlank())
                     .collect(Collectors.joining(" · "));
-            cell(
+            identity(
                     sh.createRow(2),
-                    0,
                     institution.isEmpty()
                             ? "Sistema APU — Cronograma Valorado de Trabajos"
                             : "Institución: " + safe(institution),
-                    null);
+                    titleWidth,
+                    identity);
+            for (int i = 0; i < 3; i++) sh.addMergedRegion(new CellRangeAddress(i, i, 0, titleColumns - 1));
             Row headings = sh.createRow(3);
-            String[] fixed = {"Item", "Código", "Descripción", "Unidad", "Cantidad", "P.Unitario", "P.Total", "Peso"};
-            for (int i = 0; i < fixed.length; i++) cell(headings, i, fixed[i], header);
-            for (int i = 0; i < p.periodCount(); i++)
-                cell(headings, 8 + i, ("SEMANA".equalsIgnoreCase(p.timeUnit()) ? "Semana " : "Mes ") + (i + 1), header);
+            headings.setHeightInPoints(18);
+            for (int i = 0; i < FIJAS.length; i++) cell(headings, i, FIJAS[i], header);
+            for (int i = 0; i < p.periodCount(); i++) cell(headings, 8 + i, periodo(p, i), header);
             int index = 4, chapterIndex = 0;
             for (int i = 0; i <= p.rows().size(); i++) {
                 while (chapterIndex < p.chapters().size()
                         && p.chapters().get(chapterIndex).beforeRow() <= i) {
                     var c = p.chapters().get(chapterIndex++);
                     XSSFRow row = sh.createRow(index++);
-                    cell(row, 0, "Cap. " + safe(c.item()), chapter);
-                    cell(row, 1, "", chapter);
-                    cell(row, 2, safe(c.description()), chapter);
+                    textos(row, widths, wrappedChapter, "Cap. " + safe(c.item()), "", safe(c.description()));
                     for (int col = 3; col < columns; col++) cell(row, col, "", chapter);
                     number(row, 6, c.total(), chapterMoney);
                 }
                 if (i == p.rows().size()) break;
                 var source = p.rows().get(i);
                 XSSFRow row = sh.createRow(index++);
-                cell(row, 0, safe(source.item()), text);
-                cell(row, 1, safe(source.code()), text);
-                cell(row, 2, safe(source.description()), text);
-                cell(row, 3, safe(source.unit()), text);
+                textos(
+                        row,
+                        widths,
+                        wrapped,
+                        safe(source.item()),
+                        safe(source.code()),
+                        safe(source.description()),
+                        safe(source.unit()));
                 number(row, 4, source.quantity(), quantity);
                 number(row, 5, source.unitPrice(), unitPrice);
                 number(row, 6, source.totalPrice(), money);
@@ -117,7 +165,7 @@ public final class CronogramaXlsxRenderer {
             summary(sh, index++, PieCronograma.AVANCE_PARCIAL, totals.partialPercentage(), summary, summaryPct);
             summary(sh, index++, PieCronograma.INVERSION_ACUMULADA, totals.accumulatedAmount(), summary, summaryMoney);
             summary(sh, index, PieCronograma.AVANCE_ACUMULADO, totals.accumulatedPercentage(), summary, summaryPct);
-            for (int i = 0; i < columns; i++) sh.autoSizeColumn(i);
+            configurar(sh, widths, split);
             wb.write(output);
             return output.toByteArray();
         } catch (IOException e) {
@@ -128,14 +176,112 @@ public final class CronogramaXlsxRenderer {
     private static void summary(
             XSSFSheet sheet, int index, String label, List<String> values, CellStyle style, CellStyle numberStyle) {
         XSSFRow row = sheet.createRow(index);
+        row.setHeightInPoints(18);
         cell(row, 0, label, style);
+        for (int i = 1; i < FIJAS.length; i++) cell(row, i, "", style);
+        sheet.addMergedRegion(new CellRangeAddress(index, index, 0, COLUMNAS_TEXTO - 1));
         for (int i = 0; i < values.size(); i++) number(row, i + 8, values.get(i), numberStyle);
+    }
+
+    /**
+     * Una A4 horizontal de ancho y las de alto que hagan falta. Si así no se leyera ({@link #ANCHO_LEGIBLE}),
+     * los períodos se reparten en varias hojas y cada una repite las columnas de texto.
+     */
+    private static void configurar(XSSFSheet sh, int[] widths, boolean split) {
+        var print = sh.getPrintSetup();
+        print.setPaperSize(PrintSetup.A4_PAPERSIZE);
+        print.setLandscape(true);
+        sh.setMargin(PageMargin.LEFT, 0.4);
+        sh.setMargin(PageMargin.RIGHT, 0.4);
+        sh.setMargin(PageMargin.TOP, 0.5);
+        sh.setMargin(PageMargin.BOTTOM, 0.6);
+        sh.getFooter().setCenter("Página &P de &N");
+        sh.setRepeatingRows(new CellRangeAddress(3, 3, -1, -1));
+        if (!split) {
+            sh.setFitToPage(true);
+            print.setFitWidth((short) 1);
+            print.setFitHeight((short) 0);
+            return;
+        }
+        print.setScale(ESCALA_REPARTIDA);
+        sh.setRepeatingColumns(new CellRangeAddress(-1, -1, 0, COLUMNAS_TEXTO - 1));
+        sh.createFreezePane(COLUMNAS_TEXTO, 4);
+        int repeated = IntStream.of(widths).limit(COLUMNAS_TEXTO).sum();
+        int used = IntStream.of(widths).limit(FIJAS.length).sum();
+        for (int i = FIJAS.length; i < widths.length; i++) {
+            if (used + widths[i] > CARACTERES_POR_HOJA) {
+                sh.setColumnBreak(i - 1);
+                used = repeated;
+            }
+            used += widths[i];
+        }
+    }
+
+    /** Anchos en caracteres. Solo los números ensanchan una columna; un texto largo baja de renglón. */
+    private static int[] widths(Sheet p) {
+        int[] widths = Arrays.copyOf(ANCHOS, FIJAS.length + p.periodCount());
+        Arrays.fill(widths, FIJAS.length, widths.length, ANCHO_PERIODO);
+        for (var c : p.chapters()) fit(widths, 6, c.total(), p.moneyPrecision());
+        for (var row : p.rows()) {
+            if (row.quantity() != null)
+                fit(widths, 4, NumeroImpreso.completo(new BigDecimal(row.quantity()), p.moneyPrecision()));
+            fit(widths, 5, row.unitPrice(), p.unitPricePrecision());
+            fit(widths, 6, row.totalPrice(), p.moneyPrecision());
+            fit(widths, 7, row.weight(), p.percentagePrecision());
+            for (var amount : row.amountByPeriod())
+                fit(widths, 7 + amount.period(), amount.value(), p.moneyPrecision());
+        }
+        for (int i = 0; i < p.periodCount(); i++) {
+            fit(widths, 8 + i, p.totals().partialAmount().get(i), p.moneyPrecision());
+            fit(widths, 8 + i, p.totals().accumulatedAmount().get(i), p.moneyPrecision());
+        }
+        return widths;
+    }
+
+    private static void fit(int[] widths, int column, String value, int precision) {
+        if (value != null)
+            fit(
+                    widths,
+                    column,
+                    new BigDecimal(value)
+                            .setScale(Math.max(0, precision), RoundingMode.HALF_UP)
+                            .toPlainString());
+    }
+
+    private static void fit(int[] widths, int column, String printed) {
+        widths[column] = Math.max(widths[column], printed.length() + 2);
+    }
+
+    private static String periodo(Sheet p, int index) {
+        return ("SEMANA".equalsIgnoreCase(p.timeUnit()) ? "Semana " : "Mes ") + (index + 1);
+    }
+
+    private static void identity(Row row, String value, int width, CellStyle style) {
+        cell(row, 0, value, style);
+        row.setHeightInPoints(HojaExcel.alto(value, width));
+    }
+
+    /** Las primeras celdas de la fila, con el alto que necesita la más larga. */
+    private static void textos(Row row, int[] widths, CellStyle style, String... values) {
+        float height = 0;
+        for (int i = 0; i < values.length; i++) {
+            cell(row, i, values[i], style);
+            height = Math.max(height, HojaExcel.alto(values[i], widths[i]));
+        }
+        row.setHeightInPoints(height);
+    }
+
+    private static CellStyle wrapped(Workbook wb, CellStyle base) {
+        CellStyle style = wb.createCellStyle();
+        style.cloneStyleFrom(base);
+        style.setWrapText(true);
+        return style;
     }
 
     private static void cell(Row row, int column, String value, CellStyle style) {
         Cell cell = row.createCell(column);
         cell.setCellValue(value);
-        if (style != null) cell.setCellStyle(style);
+        cell.setCellStyle(style);
     }
 
     private static void number(XSSFRow row, int column, String value, CellStyle style) {

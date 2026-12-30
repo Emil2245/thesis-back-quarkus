@@ -7,6 +7,8 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 /** Lo que comparten los Excel de APU, presupuesto y cronograma. */
 final class HojaExcel {
     private static final int LARGO_NOMBRE = 31;
+    /** Excel no admite filas más altas. */
+    private static final float ALTO_MAXIMO = 409;
 
     private HojaExcel() {}
 
@@ -26,6 +28,45 @@ final class HojaExcel {
         int fin = Math.min(texto.length(), max);
         if (fin > 0 && Character.isHighSurrogate(texto.charAt(fin - 1))) fin--;
         return texto.substring(0, fin);
+    }
+
+    /**
+     * Alto en puntos para que {@code texto} se lea entero en {@code ancho} caracteres con ajuste de texto.
+     * Excel no calcula el alto de las celdas combinadas, así que lo fija quien escribe la fila.
+     */
+    static float alto(String texto, int ancho) {
+        return Math.min(ALTO_MAXIMO, 15 * lineas(texto, ancho) + 3);
+    }
+
+    /** Renglones que ocupa el texto partido por palabras; una mayúscula ocupa más que una cifra. */
+    static int lineas(String texto, int ancho) {
+        int disponible = Math.max(1, ancho - 1) * 10;
+        int lineas = 0;
+        for (String parrafo : texto.split("\n", -1)) {
+            lineas++;
+            int usado = 0;
+            for (String palabra : parrafo.split("(?<=\\s)")) {
+                int largo = palabra.codePoints().map(HojaExcel::decimas).sum();
+                if (usado > 0 && usado + largo > disponible) {
+                    lineas++;
+                    usado = 0;
+                }
+                usado += largo;
+                // Una palabra más larga que la columna se parte.
+                lineas += (usado - 1) / disponible;
+                usado = usado == 0 ? 0 : (usado - 1) % disponible + 1;
+            }
+        }
+        return lineas;
+    }
+
+    /** Ancho aproximado de un carácter, en décimas del ancho de una cifra. */
+    private static int decimas(int caracter) {
+        if (caracter >= 0x1100) return 22;
+        if (Character.isWhitespace(caracter)) return caracter == '\t' ? 40 : 6;
+        if ("MWmw@%".indexOf(caracter) >= 0) return 16;
+        if ("fijlrtI.,:;'()".indexOf(caracter) >= 0) return 6;
+        return Character.isUpperCase(caracter) ? 12 : 10;
     }
 
     /** Escribe el decimal tal como llega, con su escala; pasar por {@code double} lo cambiaría. */
