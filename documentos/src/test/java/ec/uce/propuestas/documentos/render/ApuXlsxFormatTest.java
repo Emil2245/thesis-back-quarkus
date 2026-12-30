@@ -155,9 +155,14 @@ class ApuXlsxFormatTest {
             assertEquals(2, wb.getNumberOfSheets());
             for (var sheet : wb) {
                 var col = new ArrayList<String>();
-                for (var row : sheet)
+                for (var row : sheet) {
                     if (row.getCell(0) != null && row.getCell(0).getCellType() == CellType.STRING)
                         col.add(row.getCell(0).getStringCellValue());
+                    // La firma va al lado del nombre.
+                    if (row.getCell(3) != null
+                            && row.getCell(3).getCellType() == CellType.STRING
+                            && row.getCell(3).getStringCellValue().equals("FIRMA:")) col.add("FIRMA:");
+                }
                 col.removeIf(x -> x.startsWith("APU código: ") || x.startsWith("APU descripción: "));
                 assertTrue(col.contains("PROYECTO: " + proyecto.nombre()), col.toString());
                 assertTrue(col.contains("Año: " + proyecto.anio()));

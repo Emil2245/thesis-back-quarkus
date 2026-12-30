@@ -35,7 +35,7 @@ public final class ApuXlsxRenderer {
      * caracteres de ancho, se imprime al 74 %: caben 1 040. El resto es holgura.
      */
     private static final float ALTO_HOJA = 1000;
-    /** El alto normal de Excel, sin aire: así el APU con tres firmas también cabe en una hoja. */
+    /** El alto normal de Excel, sin aire: deja sitio para las firmas en la misma hoja. */
     private static final float ALTO_RENGLON = 15;
 
     private ApuXlsxRenderer() {}
@@ -138,13 +138,14 @@ public final class ApuXlsxRenderer {
                 .forEach(f -> groups.computeIfAbsent(f.rol(), ignored -> new ArrayList<>())
                         .add(f));
         groups.forEach((role, values) -> {
-            if (values.isEmpty()) return;
-            c.line(safe(role) + (role.equals("CONSOLIDADO") || role.equals("APROBADO") ? " POR:" : ":"), true);
-            for (var signer : values) {
-                c.line(safe(signer.nombre()) + "\n" + safe(signer.cargo()), false);
-                c.line("FIRMA:", false);
-                c.pending.height = 30; // Sitio para firmar.
-            }
+            for (var signer : values)
+                c.together(() -> {
+                    if (signer == values.getFirst())
+                        c.line(
+                                safe(role) + (role.equals("CONSOLIDADO") || role.equals("APROBADO") ? " POR:" : ":"),
+                                true);
+                    c.signer(safe(signer.nombre()) + "\n" + safe(signer.cargo()));
+                });
         });
     }
 
@@ -296,6 +297,9 @@ public final class ApuXlsxRenderer {
         int index;
         float pageHeight;
         Row pending;
+        /** Filas que no se deben separar, mientras se juntan. */
+        List<Row> group;
+
         List<Row> headings = List.of();
         boolean first;
 
@@ -322,16 +326,52 @@ public final class ApuXlsxRenderer {
 
         void flush() {
             if (pending == null) return;
-            boolean pageBreak = pageHeight + pending.height + (first ? headingHeight() : 0) > ALTO_HOJA;
-            if (pageBreak) {
-                sheet.setRowBreak(index - 1);
-                pageHeight = 0;
-                pageHeader();
+            if (group != null) {
+                group.add(pending);
+                pending = null;
+                return;
             }
+            boolean pageBreak = pageHeight + pending.height + (first ? headingHeight() : 0) > ALTO_HOJA;
+            if (pageBreak) newPage();
             if (first || pageBreak) headings.forEach(this::write);
             first = false;
             write(pending);
             pending = null;
+        }
+
+        void newPage() {
+            sheet.setRowBreak(index - 1);
+            pageHeight = 0;
+            pageHeader();
+        }
+
+        /** Las filas que añade {@code content} salen en la misma hoja, salvo que no quepan ni en una entera. */
+        void together(Runnable content) {
+            flush();
+            group = new ArrayList<>();
+            content.run();
+            flush();
+            var rows = group;
+            group = null;
+            float height = 0;
+            for (var row : rows) height += row.height;
+            // Una hoja que continúa empieza con el código y la descripción, de un renglón cada uno.
+            if (pageHeight + height > ALTO_HOJA && height + 2 * 18 <= ALTO_HOJA) newPage();
+            for (var row : rows) {
+                pending = row;
+                flush();
+            }
+        }
+
+        /** Nombre y cargo, y al lado el sitio para firmar. */
+        void signer(String value) {
+            boolean firstChunk = true;
+            for (String chunk : chunks(value)) {
+                var row = next();
+                text(row, 0, 2, chunk, styles.text);
+                if (firstChunk) text(row, 3, 5, "FIRMA:", styles.text);
+                firstChunk = false;
+            }
         }
 
         float headingHeight() {
@@ -366,11 +406,7 @@ public final class ApuXlsxRenderer {
         void endSection() {
             flush();
             if (first) {
-                if (pageHeight + headingHeight() > ALTO_HOJA) {
-                    sheet.setRowBreak(index - 1);
-                    pageHeight = 0;
-                    pageHeader();
-                }
+                if (pageHeight + headingHeight() > ALTO_HOJA) newPage();
                 headings.forEach(this::write);
             }
             headings = List.of();

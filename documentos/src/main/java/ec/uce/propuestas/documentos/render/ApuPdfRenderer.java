@@ -166,10 +166,25 @@ public final class ApuPdfRenderer {
         for (var group : groups.entrySet()) {
             if (group.getValue().isEmpty()) continue;
             String role = group.getKey();
-            line(doc, safe(role) + (role.equals("CONSOLIDADO") || role.equals("APROBADO") ? " POR:" : ":"), f.bold);
             for (var signer : group.getValue()) {
-                line(doc, safe(signer.nombre()) + "\n" + safe(signer.cargo()), f.normal);
-                line(doc, "FIRMA:", f.normal);
+                // Rótulo, nombre, cargo y firma van en una tabla que no se parte entre páginas.
+                var table = table(new float[] {5.7f, 3.7f});
+                table.setKeepTogether(true);
+                if (signer == group.getValue().getFirst())
+                    for (String chunk : chunks(
+                            safe(role) + (role.equals("CONSOLIDADO") || role.equals("APROBADO") ? " POR:" : ":"),
+                            400)) {
+                        var label = cell(chunk, f.bold, false);
+                        label.setColspan(2);
+                        table.addCell(label);
+                    }
+                String sign = "FIRMA:";
+                for (String chunk : chunks(safe(signer.nombre()) + "\n" + safe(signer.cargo()), 240)) {
+                    table.addCell(cell(chunk, f.normal, false));
+                    table.addCell(cell(sign, f.normal, false));
+                    sign = "";
+                }
+                doc.add(table);
             }
         }
     }

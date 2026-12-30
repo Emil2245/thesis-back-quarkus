@@ -78,7 +78,7 @@ public final class PresupuestoPdfRenderer {
             doc.add(table);
             doc.add(new Paragraph(
                     "PRECIO TOTAL DE LA OFERTA: " + visible(snapshot.total(), precision) + ", sin IVA", bold));
-            for (String line : cierre(snapshot)) doc.add(new Paragraph(line, normal));
+            for (var paragraph : cierre(snapshot, normal)) doc.add(paragraph);
             doc.close();
 
             PdfReader reader = new PdfReader(body.toByteArray());
@@ -160,10 +160,10 @@ public final class PresupuestoPdfRenderer {
         return result;
     }
 
-    private static List<String> cierre(Snapshot s) {
-        var result = new ArrayList<String>();
+    private static List<Paragraph> cierre(Snapshot s, Font font) {
+        var result = new ArrayList<Paragraph>();
         String mensaje = s.parametros().mensajeFooter();
-        if (s.notas() != null && !s.notas().isBlank()) result.add(seguro(s.notas()));
+        if (s.notas() != null && !s.notas().isBlank()) result.add(new Paragraph(seguro(s.notas()), font));
         var roles = new LinkedHashMap<String, List<Firmante>>();
         for (String role : List.of("CONSOLIDADO", "APROBADO")) roles.put(role, new ArrayList<>());
         s.firmantes().stream()
@@ -173,13 +173,17 @@ public final class PresupuestoPdfRenderer {
         roles.forEach((role, signers) -> {
             if (signers.isEmpty()) return;
             boolean known = role.equals("CONSOLIDADO") || role.equals("APROBADO");
-            result.add(seguro(role) + (known ? " POR:" : ":"));
+            String label = seguro(role) + (known ? " POR:" : ":") + "\n";
             for (var signer : signers) {
-                result.add(seguro(signer.nombre()) + "\n" + seguro(signer.cargo()));
-                result.add("FIRMA:");
+                // Un solo párrafo, para que la firma no se separe de su nombre entre páginas.
+                var block = new Paragraph(
+                        label + seguro(signer.nombre()) + "\n" + seguro(signer.cargo()) + "\nFIRMA:", font);
+                block.setKeepTogether(true);
+                result.add(block);
+                label = "";
             }
         });
-        if (NotaIva.tieneAlgoMas(mensaje)) result.add(seguro(mensaje));
+        if (NotaIva.tieneAlgoMas(mensaje)) result.add(new Paragraph(seguro(mensaje), font));
         return result;
     }
 

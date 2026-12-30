@@ -430,8 +430,14 @@ class ApuXlsxLayoutFormatTest {
                 closing.addAll(fragmentos(largo));
                 closing.addAll(fragmentos(largo + ":"));
                 closing.addAll(fragmentos(largo + "\n" + largo));
-                closing.add("FIRMA:");
                 assertEquals(closing, labels.subList(labels.size() - closing.size(), labels.size()));
+                assertEquals(
+                        1,
+                        rows(wb).stream()
+                                .map(r -> r.getCell(3))
+                                .filter(c -> c != null && c.getCellType() == CellType.STRING)
+                                .filter(c -> c.getStringCellValue().equals("FIRMA:"))
+                                .count());
                 for (var row : rows(wb))
                     for (var cell : row)
                         if (cell.getCellType() == CellType.STRING) {
