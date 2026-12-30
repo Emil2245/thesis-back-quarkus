@@ -142,26 +142,14 @@ public final class ApuXlsxRenderer {
     }
 
     private static String sheetName(ApuView apu, Set<String> used) {
-        String base = safe(apu.codigo())
-                .replaceAll("[\\[\\]:*?/\\\\\\p{Cc}]", " ")
-                .strip()
-                .replaceAll("^'+|'+$", "")
-                .strip();
-        if (base.isEmpty()) base = "APU";
-        base = cut(base, 31).replaceAll("'+$", "");
+        String base = HojaExcel.nombre(apu.codigo(), "APU");
         String name = base;
         int attempt = 0;
-        while (name.equalsIgnoreCase("History") || !used.add(name.toLowerCase(Locale.ROOT))) {
+        while (!used.add(name.toLowerCase(Locale.ROOT))) {
             String suffix = "-" + apu.id().toString().replace("-", "").substring(0, 8) + "-" + (++attempt);
-            name = cut(base, 31 - suffix.length()) + suffix;
+            name = HojaExcel.cortar(base, 31 - suffix.length()) + suffix;
         }
         return name;
-    }
-
-    private static String cut(String text, int max) {
-        int end = Math.min(text.length(), max);
-        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
-        return text.substring(0, end);
     }
 
     private static void configure(XSSFWorkbook wb, XSSFSheet sheet, int rows) {
@@ -349,7 +337,7 @@ public final class ApuXlsxRenderer {
 
         static String preview(String value) {
             String single = value == null ? "" : value.replaceAll("\\s+", " ").strip();
-            return single.length() <= 90 ? single : cut(single, 89) + "…";
+            return single.length() <= 90 ? single : HojaExcel.cortar(single, 89) + "…";
         }
 
         void write(Row source) {

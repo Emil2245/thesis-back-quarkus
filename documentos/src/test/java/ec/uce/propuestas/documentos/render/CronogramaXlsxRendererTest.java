@@ -47,7 +47,7 @@ class CronogramaXlsxRendererTest {
         try (var wb =
                 new XSSFWorkbook(new ByteArrayInputStream(CronogramaXlsxRenderer.renderizar(projection("xlsx"))))) {
             var sheet = wb.getSheetAt(0);
-            assertEquals("12__abc", sheet.getSheetName());
+            assertEquals("12 _abc", sheet.getSheetName());
             assertEquals("Cap. A", sheet.getRow(4).getCell(0).getStringCellValue());
             assertEquals(7, sheet.getRow(4).getCell(6).getNumericCellValue());
             var row = sheet.getRow(5);

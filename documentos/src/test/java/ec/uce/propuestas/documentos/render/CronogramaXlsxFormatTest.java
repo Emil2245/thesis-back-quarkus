@@ -162,6 +162,21 @@ class CronogramaXlsxFormatTest {
     }
 
     @Test
+    void elNombreDeHojaSiempreEsValidoParaExcel() throws Exception {
+        var esperados = new LinkedHashMap<String, String>();
+        esperados.put("'QUOTE'", "QUOTE");
+        esperados.put("' 'x' '", "x");
+        esperados.put("'", "Cronograma");
+        esperados.put("History", "History_");
+        esperados.put("a\u0007b", "a b");
+        esperados.put("X".repeat(30) + "'fin", "X".repeat(30));
+        for (var caso : esperados.entrySet())
+            try (var wb = render(sheet(caso.getKey(), "Proyecto", 1, List.of()))) {
+                assertEquals(caso.getValue(), wb.getSheetName(0));
+            }
+    }
+
+    @Test
     void TC_P37_24_formulaInjectionIsNeutralizedInTextCells() throws Exception {
         var hostile = row(
                 "=SUM(A1:A2)",

@@ -171,11 +171,7 @@ public final class CronogramaXlsxRenderer {
 
     private static String sheetName(String code, String name) {
         String base = code == null || code.isBlank() ? name : code;
-        if (base == null || base.isBlank()) base = "Cronograma";
-        base = base.replaceAll("\\d{6,}", "")
-                .replaceAll("[\\\\/:*?\\[\\]]", "_")
-                .replace("..", "_");
-        if (base.length() > 31) base = base.substring(0, 31);
-        return base.isBlank() ? "Cronograma" : base;
+        if (base == null) base = "";
+        return HojaExcel.nombre(base.replaceAll("\\d{6,}", "").replace("..", "_"), "Cronograma");
     }
 }
