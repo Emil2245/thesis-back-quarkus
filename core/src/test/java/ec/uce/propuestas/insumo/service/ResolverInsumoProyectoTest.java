@@ -209,6 +209,39 @@ class ResolverInsumoProyectoTest {
         assertEquals("h", result.unidad);
     }
 
+    /** H-26: la búsqueda cruzaba el insumo con todos los proyectos, y sin ninguno no encontraba el personal. */
+    @Test
+    void cada_uno_ve_sus_insumos_aunque_no_haya_proyectos() throws Exception {
+        Usuarios u = sembrarUsuarios();
+        long personal = sembrarInsumo(
+                sembrarBase(TipoBase.PERSONAL, u.duenoA(), null, "Personal A"),
+                "P-1",
+                TipoInsumo.MATERIAL,
+                "kg",
+                BigDecimal.ONE);
+        assertTrue(ve(u.duenoA(), personal), "sin proyectos");
+
+        long proyecto = sembrarProyecto(u.duenoA());
+        long propio = sembrarInsumo(
+                sembrarBase(TipoBase.PROYECTO, null, proyecto, "Obra"),
+                "O-1",
+                TipoInsumo.MATERIAL,
+                "kg",
+                BigDecimal.ONE);
+        long central = sembrarInsumo(
+                sembrarBase(TipoBase.CENTRAL, null, null, "Central"), "C-1", TipoInsumo.MATERIAL, "kg", BigDecimal.ONE);
+        for (long insumo : new long[] {personal, propio}) {
+            assertTrue(ve(u.duenoA(), insumo));
+            assertFalse(ve(u.duenoB(), insumo));
+        }
+        assertFalse(ve(u.duenoA(), central));
+    }
+
+    private boolean ve(long usuario, long insumo) {
+        var publicId = insumoRepository.findById(insumo).publicId;
+        return insumoRepository.findByPublicIdAndOwnerScope(publicId, usuario).isPresent();
+    }
+
     /** PERSONAL de OTRO dueño → 404 no-encontrado. */
     @Test
     void TC_RES_03_personal_de_otro_dueno_devuelve_404() throws Exception {

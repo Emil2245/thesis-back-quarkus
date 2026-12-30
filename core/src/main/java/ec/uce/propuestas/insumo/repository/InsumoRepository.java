@@ -289,11 +289,12 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
     public Optional<Insumo> findByPublicIdAndOwnerScope(UUID publicId, Long callerUsuarioId) {
         return getEntityManager()
                 .createQuery(
-                        "select i from Insumo i, BaseInsumos b, Proyecto p "
-                                + "where i.publicId = :publicId and i.baseId = b.id "
+                        "select i from Insumo i join BaseInsumos b on b.id = i.baseId "
+                                + "where i.publicId = :publicId "
                                 + "and ((b.tipo = :tipoPersonal and b.usuarioId = :caller) "
-                                + "  or (b.tipo = :tipoProyecto "
-                                + "      and b.proyectoId = p.id and p.usuarioId = :caller))",
+                                + "  or (b.tipo = :tipoProyecto and exists "
+                                + "      (select 1 from Proyecto p "
+                                + "       where p.id = b.proyectoId and p.usuarioId = :caller)))",
                         Insumo.class)
                 .setParameter("publicId", publicId)
                 .setParameter("caller", callerUsuarioId)
