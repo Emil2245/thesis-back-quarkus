@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -76,20 +75,20 @@ public final class CronogramaXlsxRenderer {
             header.setAlignment(HorizontalAlignment.CENTER);
             header.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
             header.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            borders(header);
+            HojaExcel.bordes(header);
             CellStyle summary = wb.createCellStyle();
             summary.setFont(bold);
             summary.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
             summary.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            borders(summary);
+            HojaExcel.bordes(summary);
             CellStyle text = wb.createCellStyle();
-            borders(text);
+            HojaExcel.bordes(text);
             text.setVerticalAlignment(VerticalAlignment.TOP);
             CellStyle chapter = wb.createCellStyle();
             chapter.setFont(bold);
             chapter.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
             chapter.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            borders(chapter);
+            HojaExcel.bordes(chapter);
             chapter.setVerticalAlignment(VerticalAlignment.TOP);
             CellStyle wrapped = wrapped(wb, text);
             CellStyle wrappedChapter = wrapped(wb, chapter);
@@ -299,13 +298,6 @@ public final class CronogramaXlsxRenderer {
         style.cloneStyleFrom(base);
         style.setDataFormat(wb.createDataFormat().getFormat(format));
         return style;
-    }
-
-    private static void borders(CellStyle style) {
-        style.setBorderTop(BorderStyle.THIN);
-        style.setBorderBottom(BorderStyle.THIN);
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setBorderRight(BorderStyle.THIN);
     }
 
     private static String safe(String value) {
