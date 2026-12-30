@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.Session;
 
 @ApplicationScoped
 public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaApu, Long> {
@@ -48,6 +49,41 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                         PlantillaApu.Tipo.PERSONAL,
                         callerUsuarioId)
                 .list();
+    }
+
+    /**
+     * Una línea de plantilla, tal como está guardada.
+     *
+     * @param usuarioId dueño de la plantilla; nulo si es de SISTEMA
+     */
+    public record Linea(Long plantillaId, Long usuarioId, String json) {}
+
+    /**
+     * Las líneas de una sección que nombran un insumo central por su identificador, o cualquiera por ese código o uno
+     * derivado ({@code CodigoDerivado}). Cuál toma cada una lo decide {@code ResolverInsumoPlantillaService}.
+     *
+     * @param usuarioId además de las de SISTEMA, solo las suyas; nulo para mirar las de todos
+     */
+    public List<Linea> lineasQueNombran(UUID central, String seccion, String raiz, Long usuarioId) {
+        return getEntityManager()
+                .unwrap(Session.class)
+                .createNativeQuery(
+                        "select p.id, p.usuario_id, cast(l as text) "
+                                + "from plantilla_apu p cross join lateral jsonb_path_query(p.snapshot_secciones, "
+                                + "'$.secciones[*] ? (@.tipo == $tipo).lineas[*]', jsonb_build_object('tipo', cast(:tipo as text))) l "
+                                + "where (l->>'insumoCentralId' = :central "
+                                + "or regexp_replace(l->>'insumoCodigo', ' \\([0-9]+\\)$', '') = :raiz) "
+                                + "and (cast(:usuario as bigint) is null or p.usuario_id is null "
+                                + "or p.usuario_id = cast(:usuario as bigint))",
+                        Object[].class)
+                .setParameter("tipo", seccion)
+                .setParameter("central", central.toString())
+                .setParameter("raiz", raiz)
+                .setParameter("usuario", usuarioId, Long.class)
+                .getResultList()
+                .stream()
+                .map(f -> new Linea(((Number) f[0]).longValue(), (Long) f[1], (String) f[2]))
+                .toList();
     }
 
     /** Plan 036 — lookup administrativo restringido a plantillas SISTEMA. */

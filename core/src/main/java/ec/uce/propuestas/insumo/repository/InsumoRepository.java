@@ -9,6 +9,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -61,6 +62,16 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
         return find(
                         "publicId = :publicId and baseId = :baseId",
                         Parameters.with("publicId", publicId).and("baseId", baseId))
+                .firstResultOptional();
+    }
+
+    /**
+     * Lo mismo y bloquea la fila ({@code for no key update}): espera a quien lo esté cambiando y lee lo que guardó.
+     * No choca con el {@code for key share} de {@link #bloquearCentrales}.
+     */
+    public Optional<Insumo> bloquearPorPublicIdYBase(UUID publicId, Long baseId) {
+        return find("publicId = ?1 and baseId = ?2", publicId, baseId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
                 .firstResultOptional();
     }
 
@@ -134,11 +145,13 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
     /**
      * Los insumos de las bases CENTRAL no archivadas y después los de las PERSONAL del usuario, por antigüedad,
      * cuyo código o el original del que deriva ({@code CodigoDerivado.raiz}) está en la lista.
+     *
+     * @param usuarioId nulo para mirar solo las CENTRAL
      */
-    @SuppressWarnings("unchecked")
     public List<Insumo> listarPorRaizDeCodigo(Collection<String> raices, Long usuarioId) {
         if (raices.isEmpty()) return List.of();
         return getEntityManager()
+                .unwrap(Session.class)
                 .createNativeQuery(
                         "select i.* from insumo i join base_insumos b on b.id = i.base_id "
                                 + "where regexp_replace(i.codigo, ' \\([0-9]+\\)$', '') in (:raices) and not b.archivada "
@@ -146,7 +159,7 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
                                 + "order by b.tipo <> 'CENTRAL', i.id",
                         Insumo.class)
                 .setParameter("raices", raices)
-                .setParameter("usuario", usuarioId)
+                .setParameter("usuario", usuarioId, Long.class)
                 .getResultList();
     }
 
@@ -175,6 +188,17 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
     public long contarUsosEnApuDetalle(Long insumoId) {
         return getEntityManager()
                 .createQuery("select count(d) from ApuDetalle d where d.insumoId = :insumoId", Long.class)
+                .setParameter("insumoId", insumoId)
+                .getSingleResult();
+    }
+
+    /** En cuántos APU está, contando los de todas las versiones. */
+    public long contarApuQueUsan(Long insumoId) {
+        return getEntityManager()
+                .createQuery(
+                        "select count(distinct s.apuId) from ApuDetalle d, ApuSeccion s "
+                                + "where d.insumoId = :insumoId and s.id = d.seccionId",
+                        Long.class)
                 .setParameter("insumoId", insumoId)
                 .getSingleResult();
     }

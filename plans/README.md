@@ -37,6 +37,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`063-quitar-plantillas-de-proyecto.md`](063-quitar-plantillas-de-proyecto.md) | **HECHO en rama local** (2026-12-28): se quitan las plantillas de proyecto (9 rutas y su tabla); las sustituyen las copias de proyecto. Un administrador solo publica APU propios. `--solo-admin` en el script de cuentas. |
 | [`064-estado-del-proyecto.md`](064-estado-del-proyecto.md) | **HECHO en rama local** (2026-12-29): el usuario cambia el estado de su proyecto con `PUT /proyectos/{id}`; la lista filtrada cuenta lo filtrado y una página negativa es un 400. |
 | [`065-correcciones-de-la-auditoria-externa.md`](065-correcciones-de-la-auditoria-externa.md) | **HECHO en rama local** (2026-12-30): documentos sin identificadores ni apóstrofos y con toda la cantidad; una base de insumos por proyecto; el CSV recalcula una vez y admite punto y coma; más de 6 decimales o falta de unidad son un 400. |
+| [`066-cambiar-codigo-y-tipo-de-un-insumo.md`](066-cambiar-codigo-y-tipo-de-un-insumo.md) | **HECHO en rama local** (2026-12-30): al editar un insumo se puede cambiar su código siempre y su tipo solo si ningún APU ni plantilla lo usa (409 `insumo-en-uso`). |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 
@@ -59,7 +60,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 
 ## Cómo añadir un plan
 
-- El siguiente número libre es **066**; la numeración es monótona y no se reutiliza.
+- El siguiente número libre es **067**; la numeración es monótona y no se reutiliza.
 - Nombre `NNN-slug.md`. Empieza con «Contexto» (el porqué), lista explícitamente los
   archivos dentro y fuera de alcance y termina con «Criterios de terminado»: comandos con
   salida esperada, no prosa.

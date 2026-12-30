@@ -1,8 +1,12 @@
 package ec.uce.propuestas.plantilla.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.apu.entity.ApuDetalle;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.insumo.entity.BaseInsumos;
 import ec.uce.propuestas.insumo.entity.Insumo;
+import ec.uce.propuestas.insumo.entity.TipoBase;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
@@ -11,6 +15,7 @@ import ec.uce.propuestas.insumo.service.IdentidadInsumo;
 import ec.uce.propuestas.insumo.service.ResolverInsumoProyectoService;
 import ec.uce.propuestas.motor.SeccionTipo;
 import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
+import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
 import ec.uce.propuestas.plantilla.service.SnapshotApuMapper.SnapshotFila;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
@@ -21,6 +26,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +72,12 @@ public class ResolverInsumoPlantillaService {
 
     @Inject
     ProyectoRepository proyectoRepository;
+
+    @Inject
+    PlantillaApuRepository plantillaApuRepository;
+
+    @Inject
+    ObjectMapper objectMapper;
 
     /** El insumo PROYECTO a usar, si alguno vale, y lo que haya que avisar. */
     public record Resultado(Optional<Insumo> insumoProyecto, List<AdvertenciaPlantillaResponse> advertencias) {
@@ -122,11 +134,7 @@ public class ResolverInsumoPlantillaService {
         List<Insumo> centrales = copiados.isEmpty() && nombrados.isEmpty()
                 ? List.of()
                 : insumoRepository.list("id in ?1 or publicId in ?2", copiados, nombrados);
-        Set<Long> basesCentrales = deOtrasBases.isEmpty() && nombrados.isEmpty()
-                ? Set.of()
-                : baseInsumosRepository.listarCentralesActivas().stream()
-                        .map(b -> b.id)
-                        .collect(Collectors.toSet());
+        Set<Long> basesCentrales = deOtrasBases.isEmpty() && nombrados.isEmpty() ? Set.of() : centralesActivas();
         return new InsumosDelProyecto(proyecto, propios, deOtrasBases, basesCentrales, centrales);
     }
 
@@ -227,50 +235,28 @@ public class ResolverInsumoPlantillaService {
         if (codigo == null || codigo.isBlank()) {
             return Resultado.pendiente(AdvertenciaPlantillaResponse.noExiste(codigo == null ? "" : codigo));
         }
-        TipoInsumo tipo = TipoInsumo.valueOf(seccion.name());
-        Optional<IdentidadInsumo> identidad = referencia.identidad(tipo);
-        Optional<Insumo> central = delProyecto
-                .central(referencia.centralId())
-                .filter(c ->
-                        identidad.filter(buscada -> buscada.mismoTipoYUnidad(c)).isPresent());
-        // El texto de la plantilla y el que tiene ahora su central, que pudo corregirse después.
-        List<IdentidadInsumo> textos = Stream.concat(identidad.stream(), central.map(IdentidadInsumo::de).stream())
-                .distinct()
-                .toList();
-        Predicate<Insumo> esElMismo = i -> identidad.isEmpty()
-                ? i.tipo == tipo
-                : textos.contains(IdentidadInsumo.de(i))
-                        && central.filter(c -> delProyecto.vieneDeOtroDeSuBase(i, c))
-                                .isEmpty();
+        Busqueda buscado = Busqueda.de(referencia, TipoInsumo.valueOf(seccion.name()), delProyecto);
+        Optional<IdentidadInsumo> identidad = buscado.identidad();
+        Predicate<Insumo> esElMismo = buscado.esElMismo();
         Optional<Insumo> conEseCodigo = delProyecto.conCodigo(codigo);
 
         Optional<Insumo> usado = identidad.isEmpty()
                 ? conEseCodigo.filter(esElMismo)
-                : central.flatMap(c -> delProyecto.copiadoDe(c, codigo))
+                : buscado.central()
+                        .flatMap(c -> delProyecto.copiadoDe(c, codigo))
                         .or(() -> delProyecto.copiadoDelCentral(codigo, identidad.get()))
                         .or(() -> conEseCodigo.filter(esElMismo))
                         .or(() -> delProyecto
                                 .conMismaRaiz(codigo)
                                 .filter(esElMismo)
                                 .findFirst())
-                        .or(() -> textos.stream()
+                        .or(() -> buscado.textos().stream()
                                 .flatMap(t -> delProyecto.unicoDeAntes(t).stream())
                                 .filter(esElMismo)
                                 .findFirst());
 
-        List<Insumo> enOtrasBases = delProyecto
-                .conMismaRaizEnOtrasBases(codigo)
-                .filter(i -> i.codigo.equals(codigo))
-                .toList();
         // El que se copia si el proyecto no lo tiene; si lo tiene, dice si está a otro precio.
-        Optional<Insumo> deFuera = central.filter(delProyecto::disponible)
-                .or(() -> enOtrasBases.stream().filter(esElMismo).findFirst())
-                .or(() -> identidad.isEmpty()
-                        ? Optional.empty()
-                        : delProyecto
-                                .conMismaRaizEnOtrasBases(codigo)
-                                .filter(esElMismo)
-                                .findFirst());
+        Optional<Insumo> deFuera = buscado.deFuera(delProyecto);
         boolean estaba = usado.isPresent();
         if (!estaba) usado = deFuera.map(delProyecto::traer);
 
@@ -289,6 +275,115 @@ public class ResolverInsumoPlantillaService {
         return Resultado.pendiente(conEseCodigo
                 .map(otro -> AdvertenciaPlantillaResponse.otroInsumo(referencia, otro))
                 .orElseGet(() -> AdvertenciaPlantillaResponse.noDisponible(referencia)));
+    }
+
+    /**
+     * Lo que se busca para una referencia.
+     *
+     * @param central   el insumo central que nombra, si existe y conserva su tipo y su unidad
+     * @param textos    el de la plantilla y el que tiene ahora su central, que pudo corregirse después
+     * @param esElMismo si un insumo vale como el que se busca
+     */
+    private record Busqueda(
+            String codigo,
+            Optional<IdentidadInsumo> identidad,
+            Optional<Insumo> central,
+            List<IdentidadInsumo> textos,
+            Predicate<Insumo> esElMismo) {
+
+        static Busqueda de(ReferenciaInsumo referencia, TipoInsumo tipo, InsumosDelProyecto insumos) {
+            Optional<IdentidadInsumo> identidad = referencia.identidad(tipo);
+            Optional<Insumo> central = insumos.central(referencia.centralId())
+                    .filter(c -> identidad
+                            .filter(buscada -> buscada.mismoTipoYUnidad(c))
+                            .isPresent());
+            List<IdentidadInsumo> textos = Stream.concat(identidad.stream(), central.map(IdentidadInsumo::de).stream())
+                    .distinct()
+                    .toList();
+            Predicate<Insumo> esElMismo = i -> identidad.isEmpty()
+                    ? i.tipo == tipo
+                    : textos.contains(IdentidadInsumo.de(i))
+                            && central.filter(c -> insumos.vieneDeOtroDeSuBase(i, c))
+                                    .isEmpty();
+            return new Busqueda(referencia.codigo(), identidad, central, textos, esElMismo);
+        }
+
+        /** El que se tomaría de las demás bases. */
+        Optional<Insumo> deFuera(InsumosDelProyecto insumos) {
+            return central.filter(insumos::disponible)
+                    .or(() -> insumos.conMismaRaizEnOtrasBases(codigo)
+                            .filter(i -> i.codigo.equals(codigo))
+                            .filter(esElMismo)
+                            .findFirst())
+                    .or(() -> identidad.isEmpty()
+                            ? Optional.empty()
+                            : insumos.conMismaRaizEnOtrasBases(codigo)
+                                    .filter(esElMismo)
+                                    .findFirst());
+        }
+    }
+
+    /**
+     * Cuántas plantillas dejarían de reconocer este insumo si cambiara de tipo (plan 066): las que lo nombran por su
+     * identificador y las que hoy lo tomarían para un proyecto que aún no lo tiene. Uno igual en otra base no cuenta
+     * mientras la plantilla pueda usar el que nombra. El de un proyecto nunca cuenta: la plantilla no lo nombra a él,
+     * sino al central del que vino o su texto.
+     */
+    @Transactional
+    public long contarPlantillasQueToman(Insumo insumo) {
+        BaseInsumos base = baseInsumosRepository.findById(insumo.baseId);
+        if (base == null || base.tipo == TipoBase.PROYECTO) return 0;
+        String raiz = CodigoDerivado.raiz(insumo.codigo);
+        List<PlantillaApuRepository.Linea> lineas =
+                plantillaApuRepository.lineasQueNombran(insumo.publicId, insumo.tipo.name(), raiz, base.usuarioId);
+        if (lineas.isEmpty()) return 0;
+        Map<PlantillaApuRepository.Linea, ReferenciaInsumo> referencias =
+                lineas.stream().distinct().collect(Collectors.toMap(l -> l, this::referencia));
+        List<Insumo> nombrados = insumoRepository.list(
+                "publicId in ?1",
+                referencias.values().stream()
+                        .map(ReferenciaInsumo::centralId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
+        Set<Long> activas = centralesActivas();
+        // Cada dueño ve sus bases personales. Una de SISTEMA la aplica cualquiera: solo cuentan las centrales y, si se
+        // edita un insumo personal, las de su dueño.
+        Map<Optional<Long>, InsumosDelProyecto> visibles = new HashMap<>();
+        return lineas.stream()
+                .filter(l -> {
+                    ReferenciaInsumo referencia = referencias.get(l);
+                    if (referencia.codigo() == null || referencia.codigo().isBlank()) return false;
+                    Optional<Long> usuario =
+                            Optional.ofNullable(l.usuarioId()).or(() -> Optional.ofNullable(base.usuarioId));
+                    InsumosDelProyecto insumos = visibles.computeIfAbsent(
+                            usuario,
+                            u -> new InsumosDelProyecto(
+                                    null,
+                                    List.of(),
+                                    insumoRepository.listarPorRaizDeCodigo(Set.of(raiz), u.orElse(null)),
+                                    activas,
+                                    nombrados));
+                    Busqueda buscado = Busqueda.de(referencia, insumo.tipo, insumos);
+                    return Stream.concat(buscado.central().stream(), buscado.deFuera(insumos).stream())
+                            .anyMatch(i -> i.id.equals(insumo.id));
+                })
+                .map(PlantillaApuRepository.Linea::plantillaId)
+                .distinct()
+                .count();
+    }
+
+    private ReferenciaInsumo referencia(PlantillaApuRepository.Linea linea) {
+        try {
+            return ReferenciaInsumo.leer(objectMapper.readTree(linea.json()));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Línea de plantilla ilegible", e);
+        }
+    }
+
+    private Set<Long> centralesActivas() {
+        return baseInsumosRepository.listarCentralesActivas().stream()
+                .map(b -> b.id)
+                .collect(Collectors.toSet());
     }
 
     /**

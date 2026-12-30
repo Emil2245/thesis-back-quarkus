@@ -20,8 +20,12 @@ public record InsumoCrearRequest(
         @Digits(integer = ReglaPrecio.ENTEROS, fraction = ReglaPrecio.DECIMALES, message = ReglaPrecio.MENSAJE_DIGITOS)
         BigDecimal precioUnitario) {
 
-    /** Los ceros a la derecha no son decimales: «4.280000», como lo devuelve la API, vale 4.28. */
+    /**
+     * El código, sin espacios alrededor, como lo lee un CSV. Los ceros a la derecha no son decimales: «4.280000»,
+     * como lo devuelve la API, vale 4.28.
+     */
     public InsumoCrearRequest {
+        if (codigo != null) codigo = codigo.trim();
         if (precioUnitario != null
                 && precioUnitario.scale() > ReglaPrecio.DECIMALES
                 && precioUnitario.stripTrailingZeros().scale() <= ReglaPrecio.DECIMALES) {
