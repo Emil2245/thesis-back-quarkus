@@ -12,7 +12,6 @@ import java.math.BigDecimal;
 @Converter
 public class PorcentajeConverter implements AttributeConverter<BigDecimal, BigDecimal> {
 
-    public static final int DECIMALES = 6;
     private static final int MINIMO_VISIBLE = 4;
 
     @Override
@@ -29,8 +28,6 @@ public class PorcentajeConverter implements AttributeConverter<BigDecimal, BigDe
 
     /** Un sexto decimal es el máximo que cabe: más se perderían al guardar. */
     public static void validarDecimales(BigDecimal valor, String campo) {
-        if (valor != null && valor.stripTrailingZeros().scale() > DECIMALES) {
-            throw ProblemaException.validacion(campo + " admite hasta " + DECIMALES + " decimales");
-        }
+        LimitesNumericos.validarDecimales(valor, campo);
     }
 }

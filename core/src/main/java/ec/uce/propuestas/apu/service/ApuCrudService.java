@@ -10,6 +10,7 @@ import ec.uce.propuestas.apu.mapper.ApuResumenMapper;
 import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.PorcentajeConverter;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.ReglaPrecio;
@@ -133,6 +134,7 @@ public class ApuCrudService {
                 && req.rendimiento() != null) {
             throw ProblemaException.validacion("rendimiento no aplica en MATERIAL/TRANSPORTE");
         }
+        validarDecimales(req);
 
         Apu apu = _validar(apuId);
         Long proyectoId = apuRepository
@@ -365,8 +367,14 @@ public class ApuCrudService {
         emitir(apu, EventoLogActividad.APU_ELIMINADO);
     }
 
+    private static void validarDecimales(ApuDetalleCrearRequest req) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
+        LimitesNumericos.validarDecimales(req.rendimiento(), "rendimiento");
+    }
+
     @Transactional
     public ApuResponse agregarDetalle(Long apuId, ApuDetalleCrearRequest req, Long callerUsuarioId) {
+        validarDecimales(req);
         bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         Long proyectoId = apuRepository
@@ -439,6 +447,7 @@ public class ApuCrudService {
                 && req.cantidad().get() != null) {
             BigDecimal v = req.cantidad().get();
             if (v.signum() <= 0) throw ProblemaException.validacion("cantidad debe ser mayor a 0");
+            LimitesNumericos.validarDecimales(v, "cantidad");
             d.cantidad = v;
         }
         if (req.rendimiento() != null && req.rendimiento().isPresent()) {
@@ -450,6 +459,7 @@ public class ApuCrudService {
             } else {
                 BigDecimal v = req.rendimiento().get();
                 if (v.signum() <= 0) throw ProblemaException.validacion("rendimiento debe ser mayor a 0");
+                LimitesNumericos.validarDecimales(v, "rendimiento");
                 d.rendimiento = v;
             }
         }

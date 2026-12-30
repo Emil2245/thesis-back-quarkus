@@ -2,6 +2,7 @@ package ec.uce.propuestas.presupuesto.service;
 
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoResponse;
 import ec.uce.propuestas.presupuesto.dto.RubroCrearRequest;
@@ -149,6 +150,7 @@ public class RubroService {
     @Transactional
     public PresupuestoResponse crear(
             UUID presupuestoPublicId, UUID capituloPublicId, RubroCrearRequest req, Long callerUsuarioId) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
         Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
@@ -195,6 +197,7 @@ public class RubroService {
             UUID rubroPublicId,
             RubroPatchRequest req,
             Long callerUsuarioId) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
         Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);

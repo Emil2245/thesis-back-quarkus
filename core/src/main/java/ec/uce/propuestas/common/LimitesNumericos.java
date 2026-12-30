@@ -20,5 +20,15 @@ public final class LimitesNumericos {
     public static final String MENSAJE_IMPORTE =
             "El resultado supera el máximo que admite el sistema (99999999.99). Revise las cantidades y los precios";
 
+    /** Los que guardan las columnas de cantidades, rendimientos y porcentajes. */
+    public static final int DECIMALES = 6;
+
     private LimitesNumericos() {}
+
+    /** Con más decimales se calcularía con un valor y se guardaría otro. Los ceros a la derecha no cuentan. */
+    public static void validarDecimales(BigDecimal valor, String campo) {
+        if (valor != null && valor.stripTrailingZeros().scale() > DECIMALES) {
+            throw ProblemaException.validacion(campo + " admite hasta " + DECIMALES + " decimales");
+        }
+    }
 }
