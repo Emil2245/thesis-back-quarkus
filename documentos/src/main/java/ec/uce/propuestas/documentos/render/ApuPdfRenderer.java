@@ -5,7 +5,6 @@ import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -100,10 +99,7 @@ public final class ApuPdfRenderer {
             table.setHeaderRows(2);
             for (var row : section.filas()) {
                 var detail = row.detalle();
-                String description = row.porcentajeHerramientaMenor() == null
-                        ? row.descripcion()
-                        : "Herramienta Menor " + f.percent(row.porcentajeHerramientaMenor()) + "MO";
-                var descriptions = chunks(description);
+                var descriptions = chunks(description(row, f.percent));
                 var units = hourly ? List.of("") : chunks(detail.unidad());
                 for (int i = 0; i < Math.max(descriptions.size(), units.size()); i++) {
                     table.addCell(cell(i < descriptions.size() ? descriptions.get(i) : "", f.normal, false));
@@ -139,7 +135,7 @@ public final class ApuPdfRenderer {
         amount(doc, "Costo directo", f.d.texto(footer.costoDirecto(), f.d.costoDirecto()), f);
         amount(
                 doc,
-                "Costo indirecto " + f.percent(footer.porcentajeIndirecto()),
+                "Costo indirecto " + NumeroImpreso.porcentaje(footer.porcentajeIndirecto(), f.percent),
                 f.d.texto(footer.costoIndirecto(), f.d.costoIndirecto()),
                 f);
         amount(doc, "Costo total", f.d.texto(footer.costoTotal(), f.d.costoTotal()), f);
@@ -155,6 +151,13 @@ public final class ApuPdfRenderer {
             case MATERIAL -> List.of("Descripción", "Unidad", "Cantidad", "Precio unitario", "Costo");
             case TRANSPORTE -> List.of("Descripción", "Unidad", "Cantidad", "Tarifa", "Costo");
         };
+    }
+
+    /** La herramienta menor lleva su porcentaje en la descripción. */
+    static String description(ApuRow row, int precision) {
+        return row.porcentajeHerramientaMenor() == null
+                ? row.descripcion()
+                : "Herramienta Menor " + NumeroImpreso.porcentaje(row.porcentajeHerramientaMenor(), precision) + " MO";
     }
 
     static String sectionTitle(SeccionTipo type, boolean suffix) {
@@ -271,14 +274,6 @@ public final class ApuPdfRenderer {
             money = display.precision();
             d = DecimalesApu.de(snapshot.parametros().redondeo(), money);
             percent = display.precisionPorcentaje();
-        }
-
-        String percent(BigDecimal value) {
-            return value == null
-                    ? ""
-                    : value.movePointRight(2)
-                                    .setScale(percent, RoundingMode.HALF_UP)
-                                    .toPlainString() + "%";
         }
     }
 

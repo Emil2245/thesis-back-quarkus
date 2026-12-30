@@ -74,7 +74,8 @@ public final class ApuXlsxRenderer {
             c.section(section.etiqueta(), headers(section.tipo()));
             for (var projected : section.filas()) {
                 var detail = projected.detalle();
-                var descriptions = chunks(projected.descripcion());
+                var descriptions = chunks(
+                        ApuPdfRenderer.description(projected, snapshot.display().precisionPorcentaje()));
                 var units = chunks(detail.unidad());
                 int count = Math.max(descriptions.size(), hourly ? 0 : units.size());
                 for (int i = 0; i < count; i++) {
@@ -108,7 +109,7 @@ public final class ApuXlsxRenderer {
         c.amount("Costo directo", footer.costoDirecto(), c.styles.costoDirecto);
         var indirect = c.next();
         c.text(indirect, 0, "Costo indirecto", true);
-        c.number(indirect, 4, footer.porcentajeIndirecto(), c.styles.percent);
+        c.number(indirect, 4, footer.porcentajeIndirecto(), c.styles.percent(footer.porcentajeIndirecto()));
         c.number(indirect, 5, footer.costoIndirecto(), c.styles.costoIndirecto);
         c.amount("Costo total", footer.costoTotal(), c.styles.costoTotal);
         c.amount("Valor ofertado", footer.valorOfertado(), c.styles.precioUnitario);
@@ -205,8 +206,12 @@ public final class ApuXlsxRenderer {
     }
 
     private static final class Styles {
-        final CellStyle text, title, operand, percent, effective;
+        final CellStyle text, title, operand, effective;
         final CellStyle fila, subtotal, costoDirecto, costoIndirecto, costoTotal, precioUnitario;
+        // Un estilo por formato distinto: con la regla por defecto, uno solo.
+        final Map<String, CellStyle> porFormato = new HashMap<>();
+        final XSSFWorkbook wb;
+        final int precisionPorcentaje;
 
         Styles(XSSFWorkbook wb, Snapshot snapshot) {
             Display display = snapshot.display();
@@ -217,32 +222,32 @@ public final class ApuXlsxRenderer {
             title.cloneStyleFrom(text);
             var font = wb.createFont();
             font.setBold(true);
+            this.wb = wb;
             title.setFont(font);
+            precisionPorcentaje = display.precisionPorcentaje();
             var d = DecimalesApu.de(snapshot.parametros().redondeo(), display.precision());
-            // Un estilo por formato distinto: con la regla por defecto, uno solo.
-            var estilos = new HashMap<String, CellStyle>();
-            Function<Integer, CellStyle> importe =
-                    decimales -> estilos.computeIfAbsent(d.formatoExcel(decimales), formato -> numeric(wb, formato));
+            Function<Integer, CellStyle> importe = decimales -> numeric(d.formatoExcel(decimales));
             fila = importe.apply(d.fila());
             subtotal = importe.apply(d.subtotal());
             costoDirecto = importe.apply(d.costoDirecto());
             costoIndirecto = importe.apply(d.costoIndirecto());
             costoTotal = importe.apply(d.costoTotal());
             precioUnitario = importe.apply(d.precioUnitario());
-            operand = numeric(wb, NumeroImpreso.formatoExcel(display.precision()));
-            percent = numeric(wb, format(display.precisionPorcentaje()) + "%");
-            effective = numeric(wb, "0.##############################");
+            operand = numeric(NumeroImpreso.formatoExcel(display.precision()));
+            effective = numeric("0.##############################");
         }
 
-        private static String format(int precision) {
-            return "0" + (precision == 0 ? "" : "." + "0".repeat(precision));
+        CellStyle percent(BigDecimal value) {
+            return value == null ? text : numeric(NumeroImpreso.formatoPorcentaje(value, precisionPorcentaje));
         }
 
-        private CellStyle numeric(XSSFWorkbook wb, String format) {
-            var style = wb.createCellStyle();
-            style.cloneStyleFrom(text);
-            style.setDataFormat(wb.createDataFormat().getFormat(format));
-            return style;
+        private CellStyle numeric(String format) {
+            return porFormato.computeIfAbsent(format, ignored -> {
+                var style = wb.createCellStyle();
+                style.cloneStyleFrom(text);
+                style.setDataFormat(wb.createDataFormat().getFormat(format));
+                return style;
+            });
         }
     }
 

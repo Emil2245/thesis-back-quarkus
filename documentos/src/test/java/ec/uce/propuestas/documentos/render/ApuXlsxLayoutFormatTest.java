@@ -277,11 +277,11 @@ class ApuXlsxLayoutFormatTest {
                     exact(labelled(wb, "Costo total"), 5, pie.costoTotal());
                     exact(labelled(wb, "Valor ofertado"), 5, pie.valorOfertado());
                     assertEquals(
-                            "12.3457%",
+                            "12.3457 %",
                             formatter.formatCellValue(
                                     labelled(wb, "Costo indirecto").getCell(4)));
                     assertEquals(
-                            "0.0000%",
+                            "0.0000 %",
                             labelled(wb, "Costo indirecto")
                                     .getCell(4)
                                     .getCellStyle()
@@ -361,7 +361,7 @@ class ApuXlsxLayoutFormatTest {
                     assertEquals(b.filas().getFirst().descripcion(), reconstructed.toString());
                 }
                 assertEquals(
-                        "0.000%",
+                        "0.000 %",
                         labelled(wb, "Costo indirecto")
                                 .getCell(4)
                                 .getCellStyle()
@@ -428,7 +428,7 @@ class ApuXlsxLayoutFormatTest {
                             assertTrue(row.getHeightInPoints() <= 240);
                         }
                 assertEquals(
-                        "0%",
+                        "0 %",
                         labelled(wb, "Costo indirecto")
                                 .getCell(4)
                                 .getCellStyle()
@@ -611,5 +611,29 @@ class ApuXlsxLayoutFormatTest {
                                                 .equals("-12.345000003"))
                                 .count());
             }
+    }
+
+    @Test
+    void elPorcentajeDeIndirectosSaleSinCerosDeMasYSinPerderDecimales() throws Exception {
+        var casos = Map.of("0.1800", "18 %", "0.125000", "12.5 %", "0.127998", "12.7998 %", "0.200000", "20 %");
+        var base = sample(2, 4, "fila ");
+        var a = base.snapshot().apuRender().getFirst();
+        for (var caso : casos.entrySet()) {
+            var p = a.pie();
+            var pie = new ApuFooter(
+                    p.subtotales(),
+                    new BigDecimal(caso.getKey()),
+                    p.costoDirecto(),
+                    p.costoIndirecto(),
+                    p.costoTotal(),
+                    p.valorOfertado(),
+                    p.mensaje());
+            var d = ApuFixtures.apus(base, List.of(ApuFixtures.copy(a, a.codigo(), a.descripcion(), a.bloques(), pie)));
+            try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(d, "pestanas")))) {
+                var row = labelled(wb, "Costo indirecto");
+                exact(row, 4, new BigDecimal(caso.getKey()));
+                assertEquals(caso.getValue(), new DataFormatter(Locale.US).formatCellValue(row.getCell(4)));
+            }
+        }
     }
 }

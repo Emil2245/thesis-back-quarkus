@@ -144,8 +144,8 @@ class ApuPdfFormatTest {
                     "10.00",
                     "2.000001",
                     "0.000123456",
-                    "18.0000%",
-                    "7.3000%MO")) assertTrue(text.contains(value), value + " missing: " + text);
+                    "18 %",
+                    "7.3 % MO")) assertTrue(text.contains(value), value + " missing: " + text);
             assertTrue(text.indexOf("Descripción") < text.indexOf("Herramienta Menor"));
             assertTrue(text.indexOf("@SUM(A1)") < text.indexOf("Herramienta Menor"));
             assertTrue(text.indexOf("EQUIPOS (M)") < text.indexOf("MANO DE OBRA (N)"));
@@ -191,7 +191,7 @@ class ApuPdfFormatTest {
                     "Código: 1")) assertFalse(text.contains(absent), absent);
             assertTrue(text.contains("EQUIPOS"));
             assertTrue(text.contains("MATERIALES"));
-            assertTrue(text.contains("18.0%"));
+            assertTrue(text.contains("18 %"));
         }
     }
 
@@ -214,7 +214,7 @@ class ApuPdfFormatTest {
                 assertTrue(text.contains(precision == 0 ? "Costo directo 2" : "2.35"), text);
                 assertTrue(text.contains(precision == 0 ? "-2" : "-2.36"), text);
                 assertTrue(text.contains(precision == 0 ? "Valor ofertado 3" : "2.50"), text);
-                assertTrue(text.contains("12.346%"));
+                assertTrue(text.contains("12.346 %"));
                 assertTrue(text.contains("2.000001"));
                 assertTrue(text.contains("0.000123456"));
             }
@@ -386,8 +386,8 @@ class ApuPdfFormatTest {
                 d, List.of(copy(a, "C".repeat(2000), "IDENTIFICADOR", List.of(equipo, longMaterial), a.pie())));
         try (var pdf = Loader.loadPDF(render(d))) {
             String text = new PDFTextStripper().getText(pdf);
-            assertTrue(text.indexOf("Herramienta Menor 7.3000%MO") < text.indexOf("DESPUESHM"));
-            assertTrue(text.contains("Costo indirecto 12.3456% 4.99"));
+            assertTrue(text.indexOf("Herramienta Menor 7.3 % MO") < text.indexOf("DESPUESHM"));
+            assertTrue(text.contains("Costo indirecto 12.3456 % 4.99"));
             assertEquals(1, occurrences(text, "87654.32"));
             assertEquals(2000, text.chars().filter(c -> c == 'W').count());
             assertEquals(2000, text.chars().filter(c -> c == 'w').count());

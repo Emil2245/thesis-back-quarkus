@@ -28,6 +28,24 @@ final class NumeroImpreso {
         return decimalesRegla == null ? pantalla : Math.max(decimalesRegla, pantalla);
     }
 
+    /** Un porcentaje guardado como fracción, solo con los decimales que tiene: 0.18 es «18 %». */
+    static String porcentaje(BigDecimal fraccion, int maximo) {
+        return fraccion == null ? "" : enCientos(fraccion, maximo).toPlainString() + " %";
+    }
+
+    /** Formato de Excel con que la fracción se lee igual que en {@link #porcentaje}. */
+    static String formatoPorcentaje(BigDecimal fraccion, int maximo) {
+        int decimales = enCientos(fraccion, maximo).scale();
+        return (decimales == 0 ? "0" : "0." + "0".repeat(decimales)) + " %";
+    }
+
+    private static BigDecimal enCientos(BigDecimal fraccion, int maximo) {
+        BigDecimal valor = fraccion.movePointRight(2)
+                .setScale(maximo, RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        return valor.scale() < 0 ? valor.setScale(0) : valor;
+    }
+
     /** Formato de Excel equivalente a {@link #completo}. */
     static String formatoExcel(int minimo) {
         String opcionales = "#".repeat(Math.max(0, MAXIMO - minimo));

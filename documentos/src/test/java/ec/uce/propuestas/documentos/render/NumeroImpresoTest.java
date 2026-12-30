@@ -33,4 +33,20 @@ class NumeroImpresoTest {
         assertEquals("0.00####", NumeroImpreso.formatoExcel(2));
         assertEquals("0.######", NumeroImpreso.formatoExcel(0));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0.180000,4,18 %,0 %",
+        "0.1250,4,12.5 %,0.0 %",
+        "0.127998,4,12.7998 %,0.0000 %",
+        "0.10,4,10 %,0 %",
+        "0,4,0 %,0 %",
+        "1,4,100 %,0 %",
+        "0.123456,3,12.346 %,0.000 %"
+    })
+    void el_porcentaje_lleva_solo_los_decimales_que_tiene(
+            BigDecimal fraccion, int maximo, String impreso, String formato) {
+        assertEquals(impreso, NumeroImpreso.porcentaje(fraccion, maximo));
+        assertEquals(formato, NumeroImpreso.formatoPorcentaje(fraccion, maximo));
+    }
 }

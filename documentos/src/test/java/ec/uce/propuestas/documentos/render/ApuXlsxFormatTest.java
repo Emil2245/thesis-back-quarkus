@@ -263,7 +263,7 @@ class ApuXlsxFormatTest {
             try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(xlsx(source, layout))))) {
                 var all = rows(wb);
                 var hm = all.stream()
-                        .filter(r -> label(r).equals("Herramienta Menor 7.300%MO"))
+                        .filter(r -> label(r).equals("Herramienta Menor 7.3 % MO"))
                         .toList();
                 assertEquals(2, hm.size());
                 for (var row : hm) {
