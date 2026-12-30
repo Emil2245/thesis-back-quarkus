@@ -13,6 +13,9 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
 
     private static final Logger LOG = Logger.getLogger(GlobalExceptionMapper.class);
 
+    private static final String INTERBLOQUEO = "40P01";
+    private static final String DUPLICADO = "23505";
+
     @Override
     public Response toResponse(Throwable t) {
         if (t instanceof WebApplicationException wae) {
@@ -55,9 +58,10 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
 
         // Interbloqueo: PostgreSQL canceló esta operación para que la otra terminara. No se guardó nada.
         // Unicidad: los servicios la comprueban antes de guardar, así que otra operación se adelantó.
-        boolean duplicado = tieneSqlState(t, "23505");
-        if (duplicado) LOG.warnf("Valor único ya guardado por otra operación: %s", restriccion(t));
-        if (duplicado || esInterbloqueo(t)) {
+        if (esOperacionSimultanea(t)) {
+            if (tieneSqlState(t, DUPLICADO)) {
+                LOG.warnf("Valor único ya guardado por otra operación: %s", restriccion(t));
+            }
             return Response.status(409)
                     .entity(new ErrorPayload(
                             "operacion-simultanea",
@@ -73,8 +77,8 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
     }
 
     /** Quien convierte los fallos en un 400 debe dejar pasar este: los datos estaban bien. */
-    public static boolean esInterbloqueo(Throwable t) {
-        return tieneSqlState(t, "40P01");
+    public static boolean esOperacionSimultanea(Throwable t) {
+        return tieneSqlState(t, INTERBLOQUEO) || tieneSqlState(t, DUPLICADO);
     }
 
     public static boolean esImporteQueNoCabe(Throwable t) {

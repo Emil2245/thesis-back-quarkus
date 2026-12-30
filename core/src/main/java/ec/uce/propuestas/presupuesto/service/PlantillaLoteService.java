@@ -185,7 +185,7 @@ public class PlantillaLoteService {
         } catch (ProblemaException e) {
             throw e;
         } catch (RuntimeException e) {
-            if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
+            if (GlobalExceptionMapper.esOperacionSimultanea(e)) throw e;
             throw new ProblemaException(400, FALLIDA, "No se pudieron agregar las plantillas seleccionadas.");
         }
     }
@@ -197,7 +197,7 @@ public class PlantillaLoteService {
         } catch (ProblemaException e) {
             throw fallo(indice, plantillaId, e);
         } catch (RuntimeException e) {
-            if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
+            if (GlobalExceptionMapper.esOperacionSimultanea(e)) throw e;
             throw fallo(indice, plantillaId);
         }
     }

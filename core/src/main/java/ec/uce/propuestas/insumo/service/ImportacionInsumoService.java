@@ -128,7 +128,7 @@ public class ImportacionInsumoService {
                 }
                 errores.add(new ErrorFila(num, "general", e.getMessage()));
             } catch (PersistenceException e) {
-                if (GlobalExceptionMapper.esInterbloqueo(e)) throw e;
+                if (GlobalExceptionMapper.esOperacionSimultanea(e)) throw e;
                 // La transacción quedó abortada: seguir informaría filas que no se guardan.
                 LOG.error("Importación CSV: la base rechazó una fila", e);
                 throw ProblemaException.validacion(

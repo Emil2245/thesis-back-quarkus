@@ -208,6 +208,34 @@ class ImportacionInsumoCsvIT {
         assertEquals(1, obra.importarInsumos(csv).<Integer>path("actualizados"));
     }
 
+    /** Las bases personales no se bloquean: otra petición puede crear el mismo código mientras se importa. */
+    @Test
+    void si_otra_operacion_crea_el_mismo_codigo_pide_intentarlo_de_nuevo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "csv-codigo@ex.com");
+        String base = given().header("Authorization", "Bearer " + token)
+                .contentType(JSON)
+                .body(Map.of("nombre", "Mi base"))
+                .post("/api/v1/bases-personales")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        // La otra operación confirma su insumo cuando la importación ya espera por el mismo código.
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
+                        + "SELECT id, 'M-1', 'MATERIAL', 'De otra petición', 'kg', 5 FROM base_insumos "
+                        + "WHERE public_id = '" + base + "'",
+                "COMMIT",
+                () -> given().header("Authorization", "Bearer " + token)
+                        .multiPart("archivo", "insumos.csv", CSV_INICIAL.getBytes(UTF_8), "text/csv")
+                        .post("/api/v1/bases-personales/" + base + "/insumos/importar"));
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
+    }
+
     /** Un archivo ilegible es culpa del archivo: 400 con el motivo, nunca 500, en las tres rutas de importación. */
     @Test
     void archivo_invalido_da_400_con_el_motivo() {
