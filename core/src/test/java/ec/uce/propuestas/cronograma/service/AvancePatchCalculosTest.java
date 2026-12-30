@@ -353,6 +353,18 @@ class AvancePatchCalculosTest {
         assertEquals(4, r.size());
     }
 
+    /** H-04 — peso mínimo que pasa a ser todo el presupuesto, con el mayor avance que se puede escribir. */
+    @Test
+    void reescalar_y_redimensionar_no_desbordan() {
+        Map<String, String> r = AvancePatchCalculos.reescalar(
+                mapaPares("1", "999999.99999999", "2", "999999.99999999"), bd("0.00000001"), bd("100"));
+        assertEquals("9999999999999900.00000000", r.get("1"));
+        assertEquals("9999999999999900.00000000", r.get("2"));
+
+        ResultadoMap uno = AvancePatchCalculos.redimensionar(r, 1, 2, 3, 3, 3);
+        assertEquals(Map.of("3", "19999999999999800.00000000"), uno.mapa());
+    }
+
     private static void assertSinNegativosYSuma(Map<String, String> mapa, String esperado) {
         BigDecimal suma = BigDecimal.ZERO;
         for (String v : mapa.values()) {
