@@ -14,6 +14,10 @@
 - Especificaciones en Word: hoja A4, un párrafo por línea y sin los caracteres que XML no admite (H-08).
 - APU y presupuesto ya no imprimen identificadores internos, y los subtotales del pie llevan el nombre de su sección
   (H-09).
+- El Excel del cronograma sale en A4 horizontal, con anchos fijos, títulos y pie combinados y el encabezado repetido.
+  Con más de doce períodos, aproximadamente, los reparte en varias hojas y repite ítem, código y descripción.
+- Cada APU del Excel cabe en una hoja cuando su contenido lo permite, y los porcentajes salen sin ceros de más (18 %).
+- El presupuesto lleva una sola nota de IVA, y el PDF del cronograma numera sus páginas.
 
 ## Insumos y APU
 
@@ -29,6 +33,8 @@
 
 ## Contrato
 
+- `PUT /cronogramas/{id}/configuracion`: `perdidas` trae solo los avances que se borran. Cambiar la unidad sigue
+  pidiendo confirmación, pero no borra nada por sí mismo.
 - Cantidad y rendimiento con más de 6 decimales: 400 `validacion`, «cantidad admite hasta 6 decimales» (H-02). Los ceros
   a la derecha no cuentan. Vale para las filas de APU, el APU manual completo y los rubros.
 - Material o transporte sin `unidad`, al crear y al editar: 400 `validacion`, «Unidad requerida» (H-26). En mano de obra

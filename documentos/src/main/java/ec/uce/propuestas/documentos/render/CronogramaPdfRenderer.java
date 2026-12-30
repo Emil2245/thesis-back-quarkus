@@ -17,7 +17,7 @@ import org.openpdf.text.pdf.*;
 /** Renders the captured sheet without deriving any domain values. */
 public final class CronogramaPdfRenderer {
     private static final String[] HEADERS = {
-        "Item", "Código", "Descripción", "Unidad", "Cant.", "P.Unit.", "P.Total", "Peso"
+        "Ítem", "Código", "Descripción", "Unidad", "Cant.", "P.Unit.", "P.Total", "Peso (%)"
     };
     private static volatile BaseFont font;
 
