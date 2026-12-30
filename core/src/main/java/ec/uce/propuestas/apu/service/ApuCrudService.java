@@ -478,50 +478,23 @@ public class ApuCrudService {
     }
 
     /**
-     * MOVE atómico dentro de la sección de la fila {@code d}.
-     *
-     * <p>Semántica (Plan 03, N04 §A3):
-     * <ul>
-     *   <li>{@code new == old}: no-op.</li>
-     *   <li>{@code new < old}: los hermanos con {@code orden} en {@code [new, old)}
-     *       incrementan en 1; la fila movida toma {@code new}.</li>
-     *   <li>{@code new > old}: los hermanos con {@code orden} en {@code (old, new]}
-     *       decrementan en 1; la fila movida toma {@code new}.</li>
-     * </ul>
-     *
-     * <p>El destino se valida contra {@code [1, count]} (count = filas
-     * actuales de la sección); un valor fuera de rango devuelve 400
-     * {@code validacion}. El MOVE es transaccional dentro del mismo
-     * {@code @Transactional editarDetalle}.
+     * MOVE atómico dentro de la sección (Plan 03, N04 §A3): la fila pasa a la posición {@code nuevoOrden}, entre 1 y
+     * el número de filas, y las demás se corren. Trabaja con posiciones y no con el {@code orden} guardado, que puede
+     * tener huecos de filas borradas antes de H-18.
      */
-    private void reordenarEnSeccion(ApuDetalle d, Integer nuevoOrden) {
-        List<ApuDetalle> hermanos = new ArrayList<>(detalleRepository.listarDeSeccion(d.seccionId));
-        int count = hermanos.size();
-        if (nuevoOrden < 1 || nuevoOrden > count) {
-            throw ProblemaException.validacion("orden debe estar entre 1 y " + count);
+    private void reordenarEnSeccion(ApuDetalle d, int nuevoOrden) {
+        List<ApuDetalle> filas = new ArrayList<>(detalleRepository.listarDeSeccion(d.seccionId));
+        if (nuevoOrden < 1 || nuevoOrden > filas.size()) {
+            throw ProblemaException.validacion("orden debe estar entre 1 y " + filas.size());
         }
-        short oldOrden = d.orden;
-        if (nuevoOrden == oldOrden) {
-            return; // no-op
-        }
-        if (nuevoOrden < oldOrden) {
-            for (ApuDetalle h : hermanos) {
-                if (h.id.equals(d.id)) continue;
-                if (h.orden >= nuevoOrden && h.orden < oldOrden) {
-                    h.orden = (short) (h.orden + 1);
-                    detalleRepository.persist(h);
-                }
-            }
-        } else {
-            for (ApuDetalle h : hermanos) {
-                if (h.id.equals(d.id)) continue;
-                if (h.orden > oldOrden && h.orden <= nuevoOrden) {
-                    h.orden = (short) (h.orden - 1);
-                    detalleRepository.persist(h);
-                }
-            }
-        }
-        d.orden = nuevoOrden.shortValue();
+        filas.removeIf(fila -> fila.id.equals(d.id));
+        filas.add(nuevoOrden - 1, d);
+        numerar(filas);
+    }
+
+    /** Orden seguido, 1..n, según la posición en la lista. */
+    private static void numerar(List<ApuDetalle> filas) {
+        for (int i = 0; i < filas.size(); i++) filas.get(i).orden = (short) (i + 1);
     }
 
     @Transactional
@@ -533,6 +506,7 @@ public class ApuCrudService {
             throw ProblemaException.filaProtegida("La fila de Herramienta Menor no se puede eliminar");
         }
         detalleRepository.delete(d);
+        numerar(detalleRepository.listarDeSeccion(d.seccionId));
         recalculoService.recalcular(new Alcance.Apu(apu.id));
         return respuestaCompleta(apu);
     }
@@ -573,17 +547,16 @@ public class ApuCrudService {
         List<ApuSeccionResponse> respSecciones = new ArrayList<>();
 
         for (ApuSeccion s : secciones) {
-            List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(s.id);
-            List<ApuDetalleResponse> respDetalles = detalles.stream()
-                    .map(d -> {
-                        Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-                        return ApuDetalleMapper.toResponse(
-                                d,
-                                insumo,
-                                calculoService.precioEfectivo(d, s.tipo, insumo),
-                                overrideDe(d, s.tipo) == null);
-                    })
-                    .toList();
+            List<ApuDetalleResponse> respDetalles = new ArrayList<>();
+            for (ApuDetalle d : detalleRepository.listarDeSeccion(s.id)) {
+                Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
+                respDetalles.add(ApuDetalleMapper.toResponse(
+                        d,
+                        (short) (respDetalles.size() + 1),
+                        insumo,
+                        calculoService.precioEfectivo(d, s.tipo, insumo),
+                        overrideDe(d, s.tipo) == null));
+            }
             respSecciones.add(new ApuSeccionResponse(s.tipo, s.orden, s.subtotal, respDetalles));
         }
 

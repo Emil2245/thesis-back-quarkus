@@ -20,7 +20,7 @@ public class ApuDetalleRepository implements PanacheRepositoryBase<ApuDetalle, L
     }
 
     public List<ApuDetalle> listarDeSeccion(Long seccionId) {
-        return find("seccionId = :seccionId order by orden", Parameters.with("seccionId", seccionId))
+        return find("seccionId = :seccionId order by orden, id", Parameters.with("seccionId", seccionId))
                 .list();
     }
 
