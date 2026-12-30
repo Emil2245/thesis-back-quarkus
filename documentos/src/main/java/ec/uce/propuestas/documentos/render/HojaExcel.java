@@ -1,7 +1,9 @@
 package ec.uce.propuestas.documentos.render;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -53,6 +55,50 @@ final class HojaExcel {
      */
     static float alto(String texto, int ancho) {
         return Math.min(ALTO_MAXIMO, 15 * lineas(texto, ancho) + 3);
+    }
+
+    /**
+     * El texto entero si cabe en una fila de altura cómoda; si no, en trozos de diez renglones de 30 caracteres,
+     * cortados entre palabras. El primero va con los datos de la fila y los demás, en filas de continuación.
+     */
+    static List<String> fragmentos(String text) {
+        int renglones = 0;
+        for (String line : text.split("\n", -1)) renglones += Math.max(1, (line.length() + 29) / 30);
+        if (text.length() <= 32767 && renglones <= 16) return List.of(text);
+        var result = new ArrayList<String>();
+        int start = 0;
+        while (start < text.length()) {
+            int end = start;
+            int lines = 1;
+            int columns = 0;
+            int boundary = start;
+            while (end < text.length()) {
+                int cp = text.codePointAt(end);
+                int nextLines = lines;
+                int nextColumns = columns + (cp == '\t' ? 4 : 1);
+                if (cp == '\n') {
+                    nextLines++;
+                    nextColumns = 0;
+                } else if (nextColumns > 30) {
+                    nextLines++;
+                    nextColumns = 1;
+                }
+                if (nextLines > 10) break;
+                end += Character.charCount(cp);
+                lines = nextLines;
+                columns = nextColumns;
+                if (Character.isWhitespace(cp)) boundary = end;
+            }
+            if (end < text.length() && boundary > start) end = boundary;
+            result.add(text.substring(start, end));
+            start = end;
+        }
+        return result.isEmpty() ? List.of("") : List.copyOf(result);
+    }
+
+    /** El texto se lee entero en una sola fila: no llega al alto máximo de Excel. */
+    static boolean cabe(String texto, int ancho) {
+        return texto.length() <= 32767 && alto(texto, ancho) < ALTO_MAXIMO;
     }
 
     /** Renglones que ocupa el texto partido por palabras; una mayúscula ocupa más que una cifra. */

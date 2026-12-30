@@ -215,7 +215,7 @@ public final class PresupuestoXlsxRenderer {
         for (var capitulo : s.capitulos()) recorrer(capitulo, filas);
         var result = new ArrayList<Fila>();
         for (Fila fila : filas) {
-            List<String> chunks = fragmentos(fila.textos().get(2));
+            List<String> chunks = HojaExcel.fragmentos(fila.textos().get(2));
             for (int i = 0; i < chunks.size(); i++) {
                 result.add(new Fila(
                         fila.capitulo(),
@@ -230,39 +230,6 @@ public final class PresupuestoXlsxRenderer {
             }
         }
         return List.copyOf(result);
-    }
-
-    private static List<String> fragmentos(String text) {
-        if (text.length() <= 32767 && altura(text, 30) <= 240) return List.of(text);
-        var result = new ArrayList<String>();
-        int start = 0;
-        while (start < text.length()) {
-            int end = start;
-            int lines = 1;
-            int columns = 0;
-            int boundary = start;
-            while (end < text.length()) {
-                int cp = text.codePointAt(end);
-                int nextLines = lines;
-                int nextColumns = columns + (cp == '\t' ? 4 : 1);
-                if (cp == '\n') {
-                    nextLines++;
-                    nextColumns = 0;
-                } else if (nextColumns > 30) {
-                    nextLines++;
-                    nextColumns = 1;
-                }
-                if (nextLines > 10) break;
-                end += Character.charCount(cp);
-                lines = nextLines;
-                columns = nextColumns;
-                if (Character.isWhitespace(cp)) boundary = end;
-            }
-            if (end < text.length() && boundary > start) end = boundary;
-            result.add(text.substring(start, end));
-            start = end;
-        }
-        return result.isEmpty() ? List.of("") : List.copyOf(result);
     }
 
     private static void recorrer(Capitulo c, List<Fila> result) {

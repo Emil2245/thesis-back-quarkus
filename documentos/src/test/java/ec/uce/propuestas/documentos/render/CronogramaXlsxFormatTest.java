@@ -547,4 +547,35 @@ class CronogramaXlsxFormatTest {
                 }
         }
     }
+
+    /** Excel no pasa de 409 puntos por fila: lo que no cabe sigue en filas sin importes, como en el presupuesto. */
+    @Test
+    void unaDescripcionEnormeSaleEnteraEnFilasDeContinuacion() throws Exception {
+        String enorme = "Excavación a máquina con desalojo ".repeat(100) + "FIN";
+        try (var wb = render(conPeriodos("Proyecto", enorme, 12))) {
+            var sh = wb.getSheetAt(0);
+            var texto = new StringBuilder();
+            int filas = 0;
+            int importes = 0;
+            for (int r = 4; !sh.getRow(r).getCell(0).getStringCellValue().startsWith("INVERSIÓN"); r++) {
+                var fila = sh.getRow(r);
+                texto.append(fila.getCell(2).getStringCellValue());
+                assertTrue(
+                        HojaExcel.alto(fila.getCell(2).getStringCellValue(), sh.getColumnWidth(2) / 256)
+                                <= fila.getHeightInPoints(),
+                        "fila " + r);
+                assertTrue(fila.getHeightInPoints() < 409, "fila " + r);
+                for (var celda : fila) if (celda.getCellType() == CellType.NUMERIC) importes++;
+                filas++;
+            }
+            assertTrue(filas > 1);
+            assertEquals(enorme, texto.toString());
+            assertEquals(5, importes, "cantidad, precio, total, peso y un período, una sola vez");
+        }
+        try (var wb = render(conPeriodos("Proyecto", "Excavación a máquina con desalojo ".repeat(25), 12))) {
+            assertTrue(
+                    wb.getSheetAt(0).getRow(5).getCell(0).getStringCellValue().startsWith("INVERSIÓN"),
+                    "850 caracteres caben en una fila");
+        }
+    }
 }

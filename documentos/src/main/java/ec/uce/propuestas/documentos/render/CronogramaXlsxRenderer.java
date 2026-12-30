@@ -140,20 +140,23 @@ public final class CronogramaXlsxRenderer {
                         && p.chapters().get(chapterIndex).beforeRow() <= i) {
                     var c = p.chapters().get(chapterIndex++);
                     XSSFRow row = sh.createRow(index++);
-                    textos(row, widths, wrappedChapter, "Cap. " + safe(c.item()), "", safe(c.description()));
+                    var partes = partes(c.description(), widths[2]);
+                    textos(row, widths, wrappedChapter, "Cap. " + safe(c.item()), "", partes.getFirst());
                     for (int col = 3; col < columns; col++) cell(row, col, "", chapter);
                     number(row, 6, c.total(), chapterMoney);
+                    index = continuacion(sh, index, widths, partes, wrappedChapter);
                 }
                 if (i == p.rows().size()) break;
                 var source = p.rows().get(i);
                 XSSFRow row = sh.createRow(index++);
+                var partes = partes(source.description(), widths[2]);
                 textos(
                         row,
                         widths,
                         wrapped,
                         safe(source.item()),
                         safe(source.code()),
-                        safe(source.description()),
+                        partes.getFirst(),
                         safe(source.unit()));
                 number(row, 4, source.quantity(), quantity);
                 number(row, 5, source.unitPrice(), unitPrice);
@@ -161,6 +164,7 @@ public final class CronogramaXlsxRenderer {
                 number(row, 7, source.weight(), pct);
                 for (int j = 0; j < p.periodCount(); j++) cell(row, 8 + j, "", text);
                 for (var amount : source.amountByPeriod()) number(row, 7 + amount.period(), amount.value(), money);
+                index = continuacion(sh, index, widths, partes, wrapped);
             }
             var totals = p.totals();
             summary(sh, index++, PieCronograma.inversion(p.timeUnit()), totals.partialAmount(), summary, summaryMoney);
@@ -174,6 +178,22 @@ public final class CronogramaXlsxRenderer {
         } catch (IOException e) {
             throw new RuntimeException("No se pudo generar el XLSX del cronograma", e);
         }
+    }
+
+    /** La descripción entera, o en trozos si no se leería en una fila. */
+    private static List<String> partes(String description, int width) {
+        String text = safe(description);
+        return HojaExcel.cabe(text, width) ? List.of(text) : HojaExcel.fragmentos(text);
+    }
+
+    /** El resto de una descripción que no cabe en una fila, sin repetir los números. */
+    private static int continuacion(XSSFSheet sh, int index, int[] widths, List<String> partes, CellStyle style) {
+        for (String parte : partes.subList(1, partes.size())) {
+            Row row = sh.createRow(index++);
+            textos(row, widths, style, "(cont.)", "", parte);
+            for (int col = COLUMNAS_TEXTO; col < widths.length; col++) cell(row, col, "", style);
+        }
+        return index;
     }
 
     private static void summary(

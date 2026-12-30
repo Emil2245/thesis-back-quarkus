@@ -180,34 +180,7 @@ public final class ApuXlsxRenderer {
     }
 
     private static List<String> chunks(String value) {
-        String text = safe(value);
-        int height = 0;
-        for (String line : text.split("\n", -1)) height += Math.max(1, (line.length() + 29) / 30);
-        if (text.length() <= 32767 && Math.max(24, height * 15) <= 240) return List.of(text);
-        var result = new ArrayList<String>();
-        int start = 0;
-        while (start < text.length()) {
-            int end = start, lines = 1, columns = 0, boundary = start;
-            while (end < text.length()) {
-                int cp = text.codePointAt(end), nextLines = lines, nextColumns = columns + (cp == '\t' ? 4 : 1);
-                if (cp == '\n') {
-                    nextLines++;
-                    nextColumns = 0;
-                } else if (nextColumns > 30) {
-                    nextLines++;
-                    nextColumns = 1;
-                }
-                if (nextLines > 10) break;
-                end += Character.charCount(cp);
-                lines = nextLines;
-                columns = nextColumns;
-                if (Character.isWhitespace(cp)) boundary = end;
-            }
-            if (end < text.length() && boundary > start) end = boundary;
-            result.add(text.substring(start, end));
-            start = end;
-        }
-        return result.isEmpty() ? List.of("") : result;
+        return HojaExcel.fragmentos(safe(value));
     }
 
     private static final class Styles {
