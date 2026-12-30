@@ -194,7 +194,7 @@ padre, no por columna propia.
   `apu-referenciado` (D-09); si no, DELETE (cascada a secciones/detalles vía FK).
 - `agregarDetalle(apuId, ApuDetalleCrearRequest)`:
   - valida `insumoId` obligatorio (I-05 no tiene auxiliares) y que exista;
-  - `cantidad` > 0; `rendimiento` obligatorio solo EQUIPO/MANO_OBRA (> 0);
+  - `cantidad` > 0; `rendimiento` obligatorio solo EQUIPO/MANO_OBRA (> 0); los dos, con 6 decimales como máximo;
   - en MATERIAL/TRANSPORTE el precio efectivo proviene del insumo (sin
     rendimiento — fórmula DM §16);
   - copia `descripcion`/`unidad` del insumo; al añadir EQUIPO (no HM) la fila

@@ -101,7 +101,7 @@ ec/uce/propuestas/insumo/
 
 **InsumoCrudService** (transaccional):
 - `crear(baseId, InsumoCrearRequest)`:
-  - valida `precio > 0` (BigDecimal >0)· `tipo` → unidad (MO/EQUIPO fuerza `h`)
+  - valida `precio > 0` (BigDecimal >0)· `tipo` → unidad (MO/EQUIPO fuerza `h`); en MATERIAL y TRANSPORTE es obligatoria
   - `codigo` duplicado en base → `codigo-duplicado` (400)
   - set `updatedAt = now()`.
 - `editar(baseId, iid, InsumoEditarRequest)` — igual reglas; edición de precio es
