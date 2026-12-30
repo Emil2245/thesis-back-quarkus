@@ -16,6 +16,17 @@ public class BaseInsumosRepository implements PanacheRepositoryBase<BaseInsumos,
         return find("proyectoId = ?1", proyectoId).firstResultOptional();
     }
 
+    /** Si otra transacción la está creando, espera a que termine y no crea una segunda. */
+    public void crearDeProyectoSiFalta(Long proyectoId, String nombre) {
+        getEntityManager()
+                .createNativeQuery("insert into base_insumos (nombre, tipo, proyecto_id) "
+                        + "values (:nombre, 'PROYECTO', :proyecto) "
+                        + "on conflict (proyecto_id) where proyecto_id is not null do nothing")
+                .setParameter("nombre", nombre)
+                .setParameter("proyecto", proyectoId)
+                .executeUpdate();
+    }
+
     public List<BaseInsumos> listarCentralesActivas() {
         return find("tipo = ?1 and archivada = false", TipoBase.CENTRAL).list();
     }

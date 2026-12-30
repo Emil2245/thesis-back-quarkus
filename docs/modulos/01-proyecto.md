@@ -82,8 +82,8 @@ compuesta no may — parametro uso PK propio).
 Al crear (P-06, transacción) se crea:
 - `Proyecto` (dueño desde claim JWT)
 - `ParametrosProyecto` := copia de `ParametrosSistema` (id=1)
-- `base_insumos` PROYECTO del proyecto (en módulo insumo, servicio `InsumoService`
-  provee `crearBaseProyecto`)
+- `base_insumos` PROYECTO del proyecto, una sola (`BaseInsumosService.asegurarBaseProyecto`;
+  índice único `ux_base_insumos_proyecto`)
 - si `origenInsumos.tipo != VACIA`: copia de insumos de la fuente (delegación al
   servicio de insumo `copiarBaseFuenteAProyecto`).
 

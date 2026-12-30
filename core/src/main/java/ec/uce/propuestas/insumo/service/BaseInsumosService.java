@@ -37,17 +37,15 @@ public class BaseInsumosService {
     @Inject
     ProyectoRepository proyectoRepository;
 
-    /** Base PROYECTO del proyecto; la crea si no existe (cada proyecto tiene una). */
+    /**
+     * Base PROYECTO del proyecto. Nace con él y es una sola; si faltara la crea, y dos peticiones simultáneas
+     * acaban con la misma.
+     */
     @Transactional
     public BaseInsumos asegurarBaseProyecto(Long proyectoId) {
         return baseInsumosRepository.findByProyecto(proyectoId).orElseGet(() -> {
-            BaseInsumos base = new BaseInsumos();
-            base.nombre = NOMBRE_BASE_PROYECTO + proyectoId;
-            base.tipo = TipoBase.PROYECTO;
-            base.proyectoId = proyectoId;
-            base.archivada = false;
-            baseInsumosRepository.persist(base);
-            return base;
+            baseInsumosRepository.crearDeProyectoSiFalta(proyectoId, NOMBRE_BASE_PROYECTO + proyectoId);
+            return obtenerBaseProyecto(proyectoId);
         });
     }
 

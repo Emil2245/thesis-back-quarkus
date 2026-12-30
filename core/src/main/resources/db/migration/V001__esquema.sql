@@ -500,7 +500,8 @@ CREATE INDEX ix_apu_detalle_insumo         ON apu_detalle(insumo_id);
 CREATE INDEX ix_insumo_base                ON insumo(base_id);
 -- Sin él, borrar una base central recorrería toda la tabla por cada insumo.
 CREATE INDEX ix_insumo_central             ON insumo(insumo_central_id) WHERE insumo_central_id IS NOT NULL;
-CREATE INDEX ix_base_insumos_proyecto      ON base_insumos(proyecto_id);
+-- Cada proyecto tiene una sola base.
+CREATE UNIQUE INDEX ux_base_insumos_proyecto ON base_insumos(proyecto_id) WHERE proyecto_id IS NOT NULL;
 CREATE INDEX ix_base_insumos_usuario       ON base_insumos(usuario_id);
 CREATE INDEX ix_firmante_proyecto          ON firmante(proyecto_id);
 CREATE INDEX ix_actividad_cronograma       ON actividad(cronograma_id);

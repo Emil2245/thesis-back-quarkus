@@ -40,7 +40,7 @@ Do NOT invent English translations. The following terms are canonical:
 | `cronograma` | execution schedule (1:1 with presupuesto) |
 | `firmante` | signer (CONSOLIDADO / APROBADO roles) |
 | `HM` / `herramienta menor` | minor tools row in EQUIPO section |
-| `base_insumos` | insumo catalog (CENTRAL or PROYECTO scope) |
+| `base_insumos` | insumo catalog (CENTRAL, PERSONAL or PROYECTO scope). Each project has exactly one, created with it (`ux_base_insumos_proyecto`) |
 | `plantilla_apu` | APU template (SISTEMA or PERSONAL) |
 | `descuento` | **Retirado por APU** (Plan 015). **FORMA 1** (descuento global: mutación de las columnas base de los insumos elegibles copiados a la base PROYECTO; MO exenta): **no implementada** — solo existen los parámetros `parametros_sistema.rango_descuento_min/max`; trabajo futuro. **FORMA 2** (edición atómica de un insumo ya PROYECTO): operativa. |
 | `FORMA 1` / `FORMA 2` | mutually exclusive — FORMA 1 = mutación global de la base PROYECTO con MO exenta (**no implementada**, trabajo futuro); FORMA 2 = edición atómica de un insumo ya PROYECTO (`InsumoCrudService.editar` sobre base PROYECTO). Nunca “monto absoluto”. |

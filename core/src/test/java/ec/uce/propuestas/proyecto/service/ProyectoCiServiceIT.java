@@ -253,8 +253,7 @@ class ProyectoCiServiceIT {
             }
             long insumoId;
             long baseId;
-            try (PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO base_insumos (nombre, tipo, proyecto_id, archivada) VALUES ('CI Base', 'PROYECTO', ?, FALSE) RETURNING id")) {
+            try (PreparedStatement ps = con.prepareStatement("SELECT id FROM base_insumos WHERE proyecto_id = ?")) {
                 ps.setLong(1, proyectoInterno);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();

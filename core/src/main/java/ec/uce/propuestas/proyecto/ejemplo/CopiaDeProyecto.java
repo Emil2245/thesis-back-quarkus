@@ -46,8 +46,7 @@ class CopiaDeProyecto {
             Set.of("id", "public_id", "estado", "disponible_para_copiar", "created_at", "updated_at"),
             "proyecto o where o.id = :origen");
 
-    /** Un proyecto usa una sola base; si por error tuviera más, sus insumos se tratan como ajenos. */
-    private static final String BASE_DEL_ORIGINAL = "(select min(id) from base_insumos where proyecto_id = :origen)";
+    private static final String BASE_DEL_ORIGINAL = "(select id from base_insumos where proyecto_id = :origen)";
 
     static final List<TablaCopiada> TABLAS = List.of(
             new TablaCopiada(
@@ -217,6 +216,8 @@ class CopiaDeProyecto {
      * propios, con el mismo precio y su fecha, para que nadie más la pueda cambiar.
      */
     private void traerInsumosAjenos(Session em, Long nuevo) {
+        // Se pide siempre: la copia tiene su base aunque al original le faltara.
+        Long base = baseInsumosService.asegurarBaseProyecto(nuevo).id;
         List<Object[]> ajenos = em.createNativeQuery(
                         "select distinct i.id, i.codigo from " + FILAS + " join insumo i on i.id = d.insumo_id "
                                 + "join base_insumos b on b.id = i.base_id "
@@ -224,8 +225,6 @@ class CopiaDeProyecto {
                         Object[].class)
                 .setParameter("nuevo", nuevo)
                 .getResultList();
-        if (ajenos.isEmpty()) return;
-        Long base = baseInsumosService.asegurarBaseProyecto(nuevo).id;
         for (Object[] ajeno : ajenos) {
             Long copia = em.createNativeQuery(INSUMO_AJENO, Long.class)
                     .setParameter("nuevo", nuevo)
