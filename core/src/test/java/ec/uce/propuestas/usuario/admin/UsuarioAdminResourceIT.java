@@ -766,7 +766,7 @@ class UsuarioAdminResourceIT {
         comoAdmin(ab[1], "POST", "/admin/usuarios/" + ab[2] + "/reactivar", null)
                 .then()
                 .statusCode(403)
-                .body("codigo", equalTo("acceso-denegado"));
+                .body("codigo", equalTo("cuenta-desactivada"));
 
         comoAdmin(ab[0], "GET", "/admin/usuarios/" + ab[2], null).then().body("activo", is(false));
     }
@@ -792,6 +792,68 @@ class UsuarioAdminResourceIT {
                 comoAdmin(ab[1], "PUT", "/proyectos/parametros-sistema", "{}").statusCode());
         // El resto de la aplicación conserva la duración documentada del token.
         assertEquals(200, comoAdmin(ab[1], "GET", "/proyectos", null).statusCode());
+    }
+
+    // =========================================================================
+    // H-03 — la baja corta las sesiones abiertas de cualquier cuenta
+    // =========================================================================
+
+    @Test
+    void desactivar_o_editar_como_inactiva_corta_la_sesion_abierta() {
+        String admin = bootstrapSuperAdmin();
+        for (boolean porEdicion : new boolean[] {false, true}) {
+            String email = "sesion" + porEdicion + "@ex.com";
+            insertarUsuario(email, "Con sesión", Rol.USUARIO, true, true);
+            var sesion = given().contentType(JSON)
+                    .body(new LoginRequest(email, "Pass1234", true))
+                    .post("/api/v1/auth/login")
+                    .then()
+                    .statusCode(200)
+                    .extract();
+            String token = sesion.path("accessToken");
+            UUID id = usuarioRepo.findByEmail(email).orElseThrow().publicId;
+            assertEquals(200, comoAdmin(token, "GET", "/proyectos", null).statusCode());
+
+            (porEdicion ? editar(admin, id, Rol.USUARIO, false) : desactivar(admin, id)).statusCode(200);
+
+            for (String[] peticion :
+                    new String[][] {{"GET", "/perfil", null}, {"GET", "/proyectos", null}, {"POST", "/proyectos", "{}"}
+                    }) {
+                comoAdmin(token, peticion[0], peticion[1], peticion[2])
+                        .then()
+                        .statusCode(403)
+                        .body("codigo", equalTo("cuenta-desactivada"));
+            }
+            // Lo público no depende de la cuenta, aunque llegue el token.
+            assertEquals(200, comoAdmin(token, "GET", "/config/display", null).statusCode());
+
+            comoAdmin(admin, "POST", "/admin/usuarios/" + id + "/reactivar", null)
+                    .then()
+                    .statusCode(200);
+            // La sesión anterior a la baja no revive.
+            given().contentType(JSON)
+                    .body(Map.of("refreshToken", sesion.path("refreshToken")))
+                    .post("/api/v1/auth/refresh")
+                    .then()
+                    .statusCode(401);
+        }
+    }
+
+    @Test
+    void el_token_de_una_cuenta_eliminada_es_un_401() {
+        String admin = bootstrapSuperAdmin();
+        insertarUsuario("borrada@ex.com", "Borrada", Rol.USUARIO, true, true);
+        String token = login("borrada@ex.com");
+        comoAdmin(
+                        admin,
+                        "DELETE",
+                        "/admin/usuarios/"
+                                + usuarioRepo.findByEmail("borrada@ex.com").orElseThrow().publicId,
+                        null)
+                .then()
+                .statusCode(204);
+
+        comoAdmin(token, "GET", "/proyectos", null).then().statusCode(401);
     }
 
     // =========================================================================
