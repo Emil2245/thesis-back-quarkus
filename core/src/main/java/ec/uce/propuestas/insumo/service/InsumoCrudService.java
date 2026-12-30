@@ -172,6 +172,12 @@ public class InsumoCrudService {
 
     private void aplicarUnidad(Insumo e, TipoInsumo tipo, String unidad) {
         // D-06: unidad es no editable para MO/Equipo (siempre 'h').
-        e.unidad = TipoInsumo.esUnidadFijaH(tipo) ? "h" : (unidad == null ? "" : unidad);
+        if (TipoInsumo.esUnidadFijaH(tipo)) {
+            e.unidad = "h";
+        } else if (unidad == null || unidad.isBlank()) {
+            throw ProblemaException.validacion("Unidad requerida");
+        } else {
+            e.unidad = unidad;
+        }
     }
 }
