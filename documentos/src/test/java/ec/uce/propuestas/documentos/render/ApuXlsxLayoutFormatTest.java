@@ -133,7 +133,7 @@ class ApuXlsxLayoutFormatTest {
                 var x = (XSSFRow) raw;
                 if (printedIdentity(x)) continue;
                 if (label(x).equals("ANÁLISIS DE PRECIOS UNITARIOS")) sections.clear();
-                if (x.getRowNum() == skipSchema) continue;
+                if (x.getRowNum() <= skipSchema) continue;
                 var next = (XSSFRow) sheet.getRow(x.getRowNum() + 1);
                 boolean heading = next != null
                         && label(next).equals("Descripción")
@@ -142,7 +142,7 @@ class ApuXlsxLayoutFormatTest {
                         && wb.getFontAt(x.getCell(0).getCellStyle().getFontIndex())
                                 .getBold();
                 if (heading && !sections.add(label(x))) {
-                    skipSchema = next.getRowNum();
+                    skipSchema = next.getRowNum() + 1; // Rótulos y letras.
                     continue;
                 }
                 result.add(x);
@@ -169,6 +169,15 @@ class ApuXlsxLayoutFormatTest {
                 .filter(r -> label(r).equals(label))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError(label));
+    }
+
+    private static String subtotal(SeccionTipo tipo) {
+        return switch (tipo) {
+            case EQUIPO -> "SUBTOTAL M";
+            case MANO_OBRA -> "SUBTOTAL N";
+            case MATERIAL -> "SUBTOTAL O";
+            case TRANSPORTE -> "SUBTOTAL P";
+        };
     }
 
     private static void exact(XSSFRow row, int column, BigDecimal value) {
@@ -253,37 +262,37 @@ class ApuXlsxLayoutFormatTest {
                         var detail = block.filas().getFirst().detalle();
                         var row = labelled(wb, detail.descripcion());
                         boolean hour = hourly(block.tipo());
-                        exact(row, hour ? 1 : 2, detail.cantidad());
-                        exact(row, hour ? 2 : 3, detail.precioEfectivo());
+                        exact(row, hour ? 1 : 3, detail.cantidad());
+                        exact(row, hour ? 2 : 4, detail.precioEfectivo());
                         if (hour) {
                             exact(row, 3, detail.costoHora());
                             exact(row, 4, detail.rendimiento());
                         }
                         exact(row, 5, detail.costo());
                         assertEquals(precision == 0 ? "-12" : "-12.35", formatter.formatCellValue(row.getCell(5)));
-                        assertEquals("2.000001", formatter.formatCellValue(row.getCell(hour ? 1 : 2)));
+                        assertEquals("2.000001", formatter.formatCellValue(row.getCell(hour ? 1 : 3)));
                         if (hour) assertEquals("0.000123456", formatter.formatCellValue(row.getCell(4)));
                         assertEquals(
                                 precision == 0 ? "0" : "0.00",
                                 row.getCell(5).getCellStyle().getDataFormatString());
                         assertEquals(
                                 "0.##############################",
-                                row.getCell(hour ? 1 : 2).getCellStyle().getDataFormatString());
-                        exact(labelled(wb, "Subtotal " + block.etiqueta()), 5, block.subtotal());
+                                row.getCell(hour ? 1 : 3).getCellStyle().getDataFormatString());
+                        exact(labelled(wb, subtotal(block.tipo())), 5, block.subtotal());
                     }
                     var pie = apu.pie();
-                    exact(labelled(wb, "Costo directo"), 5, pie.costoDirecto());
-                    exact(labelled(wb, "Costo indirecto"), 4, pie.porcentajeIndirecto());
-                    exact(labelled(wb, "Costo indirecto"), 5, pie.costoIndirecto());
-                    exact(labelled(wb, "Costo total"), 5, pie.costoTotal());
-                    exact(labelled(wb, "Valor ofertado"), 5, pie.valorOfertado());
+                    exact(labelled(wb, "TOTAL COSTO DIRECTO (M+N+O+P)"), 5, pie.costoDirecto());
+                    exact(labelled(wb, "INDIRECTOS Y UTILIDAD %"), 4, pie.porcentajeIndirecto());
+                    exact(labelled(wb, "INDIRECTOS Y UTILIDAD %"), 5, pie.costoIndirecto());
+                    exact(labelled(wb, "COSTO TOTAL DEL RUBRO"), 5, pie.costoTotal());
+                    exact(labelled(wb, "VALOR OFERTADO"), 5, pie.valorOfertado());
                     assertEquals(
                             "12.3457 %",
                             formatter.formatCellValue(
-                                    labelled(wb, "Costo indirecto").getCell(4)));
+                                    labelled(wb, "INDIRECTOS Y UTILIDAD %").getCell(4)));
                     assertEquals(
                             "0.0000 %",
-                            labelled(wb, "Costo indirecto")
+                            labelled(wb, "INDIRECTOS Y UTILIDAD %")
                                     .getCell(4)
                                     .getCellStyle()
                                     .getDataFormatString());
@@ -342,15 +351,15 @@ class ApuXlsxLayoutFormatTest {
                 else assertEquals(first, logical);
                 var all = rows(wb);
                 for (var b : d.snapshot().apuRender().getFirst().bloques()) {
-                    int start = all.indexOf(labelled(wb, b.etiqueta())) + 2;
-                    int end = all.indexOf(labelled(wb, "Subtotal " + b.etiqueta()));
+                    int start = all.indexOf(labelled(wb, b.etiqueta())) + 3;
+                    int end = all.indexOf(labelled(wb, subtotal(b.tipo())));
                     var reconstructed = new StringBuilder();
                     for (int i = start; i < end; i++) {
                         var row = all.get(i);
                         reconstructed.append(label(row));
                         if (i != start)
                             for (int c = 1; c <= 5; c++) {
-                                boolean unitText = c == 1
+                                boolean unitText = c == 2
                                         && !hourly(b.tipo())
                                         && row.getCell(c) != null
                                         && row.getCell(c).getCellType() == CellType.STRING;
@@ -363,7 +372,7 @@ class ApuXlsxLayoutFormatTest {
                 }
                 assertEquals(
                         "0.000 %",
-                        labelled(wb, "Costo indirecto")
+                        labelled(wb, "INDIRECTOS Y UTILIDAD %")
                                 .getCell(4)
                                 .getCellStyle()
                                 .getDataFormatString());
@@ -412,9 +421,10 @@ class ApuXlsxLayoutFormatTest {
                         "PROYECTO: " + largo,
                         "Año: " + p.anio(),
                         "Proyecto: " + largo,
-                        "Código: " + largo,
-                        largo,
-                        "Unidad: " + largo)) expected.addAll(fragmentos(text));
+                        "Rubro: " + largo,
+                        "Unidad: " + largo,
+                        "Detalle:",
+                        "Código: " + largo)) expected.addAll(fragmentos(text));
                 assertEquals(expected, labels.subList(0, expected.size()));
                 var closing = new ArrayList<String>();
                 closing.addAll(fragmentos(largo));
@@ -430,7 +440,7 @@ class ApuXlsxLayoutFormatTest {
                         }
                 assertEquals(
                         "0 %",
-                        labelled(wb, "Costo indirecto")
+                        labelled(wb, "INDIRECTOS Y UTILIDAD %")
                                 .getCell(4)
                                 .getCellStyle()
                                 .getDataFormatString());
@@ -495,17 +505,15 @@ class ApuXlsxLayoutFormatTest {
                 String text = cell.getStringCellValue();
                 assertTrue(text.length() <= 32767);
                 if (printedIdentity((XSSFRow) raw)) continue;
-                if (text.equals("Código: primero")) {
-                    description = true;
-                    continue;
-                }
+                if (text.startsWith("Rubro: ")) description = true;
                 if (description && text.startsWith("Unidad:")) break;
                 if (description) rebuilt.append(text);
             }
-            assertEquals(largo, rebuilt.toString());
+            assertEquals("Rubro: " + largo, rebuilt.toString());
             assertTrue(sh.getRowBreaks().length > 1);
             assertTrue(sh.getRowBreaks()[0] < 85);
-            assertTrue(wb.getNumCellStyles() < 12);
+            // Uno por formato y tipo de celda, no por fila.
+            assertTrue(wb.getNumCellStyles() < 18, "estilos " + wb.getNumCellStyles());
         }
     }
 
@@ -518,17 +526,23 @@ class ApuXlsxLayoutFormatTest {
         for (String layout : LAYOUTS)
             try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(d, layout)))) {
                 assertEquals(layout.equals("apilado") ? 1 : 3, wb.getNumberOfSheets());
+                int apu = 0;
                 for (var sheet : wb) {
                     assertTrue(sheet.getRowBreaks().length > 3);
                     String identity = null;
                     double height = 0;
+                    int continuations = 0;
                     var breaks = Arrays.stream(sheet.getRowBreaks()).boxed().collect(Collectors.toSet());
                     for (var raw : sheet) {
                         var row = (XSSFRow) raw;
                         String text = label(row);
-                        if (height == 0) {
-                            identity = text;
-                            assertTrue(identities.contains(text));
+                        // La primera hoja de cada APU abre con el título; las demás, con su código y su descripción.
+                        if (text.equals("ANÁLISIS DE PRECIOS UNITARIOS")) {
+                            assertEquals(0, height);
+                            identity = identities.get(apu++);
+                        } else if (height == 0) {
+                            continuations++;
+                            assertEquals(identity, text);
                             assertTrue(label((XSSFRow) sheet.getRow(row.getRowNum() + 1))
                                     .startsWith("APU descripción: "));
                         }
@@ -544,6 +558,7 @@ class ApuXlsxLayoutFormatTest {
                         if (breaks.contains(row.getRowNum())) height = 0;
                     }
                     assertTrue(height > 0);
+                    assertTrue(continuations > 3);
                 }
             }
     }
@@ -571,7 +586,7 @@ class ApuXlsxLayoutFormatTest {
             try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(d, layout)))) {
                 var sheet = wb.getSheetAt(0);
                 var breaks = Arrays.stream(sheet.getRowBreaks()).boxed().collect(Collectors.toSet());
-                String active = null, schema = null;
+                String active = null, schema = null, end = null;
                 int headings = 0;
                 for (var raw : sheet) {
                     var row = (XSSFRow) raw;
@@ -588,14 +603,21 @@ class ApuXlsxLayoutFormatTest {
                         assertEquals("Descripción", label(columns));
                         assertEquals(
                                 hourly(block.get().tipo()) ? "Cantidad" : "Unidad",
-                                columns.getCell(1).getStringCellValue());
+                                columns.getCell(hourly(block.get().tipo()) ? 1 : 2)
+                                        .getStringCellValue());
                         assertFalse(breaks.contains(columns.getRowNum()), "orphan schema " + text);
+                        assertFalse(breaks.contains(columns.getRowNum() + 1), "orphan letters " + text);
+                        end = subtotal(block.get().tipo());
                         schema = text;
                     } else if (active != null && !printedIdentity(row) && !text.equals("Descripción")) {
                         assertEquals(active, schema, "detail/subtotal lacks current page schema");
-                        if (text.equals("Subtotal " + active)) active = null;
+                        if (text.equals(end)) active = null;
                     } else if (active == null
-                            && (text.startsWith("Costo ") || text.equals("Valor ofertado") || text.equals("=footer"))) {
+                            && (text.startsWith("TOTAL ")
+                                    || text.startsWith("COSTO ")
+                                    || text.startsWith("INDIRECTOS")
+                                    || text.equals("VALOR OFERTADO")
+                                    || text.equals("=footer"))) {
                         assertNull(schema, "footer must not inherit section context");
                     }
                     if (active == null) schema = null;
@@ -658,7 +680,7 @@ class ApuXlsxLayoutFormatTest {
     void lasFilasDeUnRenglonNoLlevanAltoDeMasYLasLargasSeLeenEnteras() throws Exception {
         try (var wb = new XSSFWorkbook(new ByteArrayInputStream(
                 render(sample(2, 4, "Maestro mayor en obras civiles, ".repeat(5)), "pestanas")))) {
-            var directo = labelled(wb, "Costo directo");
+            var directo = labelled(wb, "TOTAL COSTO DIRECTO (M+N+O+P)");
             assertTrue(directo.getHeightInPoints() <= 20, "alto " + directo.getHeightInPoints());
             var largo = rows(wb).stream()
                     .filter(r -> label(r).startsWith("Maestro mayor"))
@@ -686,7 +708,7 @@ class ApuXlsxLayoutFormatTest {
                     p.mensaje());
             var d = ApuFixtures.apus(base, List.of(ApuFixtures.copy(a, a.codigo(), a.descripcion(), a.bloques(), pie)));
             try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(d, "pestanas")))) {
-                var row = labelled(wb, "Costo indirecto");
+                var row = labelled(wb, "INDIRECTOS Y UTILIDAD %");
                 exact(row, 4, new BigDecimal(caso.getKey()));
                 assertEquals(caso.getValue(), new DataFormatter(Locale.US).formatCellValue(row.getCell(4)));
             }

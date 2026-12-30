@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFRow;
@@ -72,8 +73,8 @@ class ApuXlsxFormatTest {
             boolean hourly = hourly(b.tipo());
             for (var row : b.filas()) {
                 var d = row.detalle();
-                number(cells, hourly ? 1 : 2, d.cantidad());
-                number(cells, hourly ? 2 : 3, d.precioEfectivo());
+                number(cells, hourly ? 1 : 3, d.cantidad());
+                number(cells, hourly ? 2 : 4, d.precioEfectivo());
                 if (hourly) {
                     number(cells, 3, row.costoHora());
                     number(cells, 4, d.rendimiento());
@@ -162,7 +163,7 @@ class ApuXlsxFormatTest {
                 assertTrue(col.contains("Año: " + proyecto.anio()));
                 assertTrue(col.contains(proyecto.direccionInstitucional()));
                 int from = col.indexOf("CONSOLIDADO POR:");
-                assertTrue(from > col.indexOf("Este precio no incluye IVA"));
+                assertTrue(from > col.indexOf("ESTE PRECIO NO INCLUYE IVA."));
                 assertEquals(FIRMAS, col.subList(from, col.size()));
             }
         }
@@ -186,7 +187,7 @@ class ApuXlsxFormatTest {
                     continue;
                 }
                 if (!inBlock) continue;
-                if (a.startsWith("Subtotal EQUIPOS")) {
+                if (a.equals("SUBTOTAL M")) {
                     var subtotal = new BigDecimal(
                             ((XSSFCell) row.getCell(5)).getCTCell().getV());
                     assertEquals(0, sum.compareTo(subtotal), "Σ rows M = subtotal M");
@@ -215,7 +216,7 @@ class ApuXlsxFormatTest {
                 var x = (XSSFRow) row;
                 if (printedIdentity(x)) continue;
                 if (label(x).equals("ANÁLISIS DE PRECIOS UNITARIOS")) sections.clear();
-                if (x.getRowNum() == skipSchema) continue;
+                if (x.getRowNum() <= skipSchema) continue;
                 var next = (XSSFRow) sheet.getRow(x.getRowNum() + 1);
                 boolean heading = next != null
                         && label(next).equals("Descripción")
@@ -224,7 +225,7 @@ class ApuXlsxFormatTest {
                         && wb.getFontAt(x.getCell(0).getCellStyle().getFontIndex())
                                 .getBold();
                 if (heading && !sections.add(label(x))) {
-                    skipSchema = next.getRowNum();
+                    skipSchema = next.getRowNum() + 1; // Rótulos y letras.
                     continue;
                 }
                 result.add(x);
@@ -276,7 +277,7 @@ class ApuXlsxFormatTest {
                     exact(row, 3, new BigDecimal("10.000000002"));
                 }
                 var ci = all.stream()
-                        .filter(r -> label(r).equals("Costo indirecto"))
+                        .filter(r -> label(r).equals("INDIRECTOS Y UTILIDAD %"))
                         .toList();
                 exact(ci.get(0), 4, new BigDecimal("0.1800"));
                 exact(ci.get(1), 4, new BigDecimal("0.24680"));
@@ -302,6 +303,11 @@ class ApuXlsxFormatTest {
             for (String layout : LAYOUTS)
                 try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(xlsx(source, layout))))) {
                     var labels = rows(wb).stream().map(ApuXlsxFormatTest::label).toList();
+                    var codes = rows(wb).stream()
+                            .flatMap(r -> StreamSupport.stream(r.spliterator(), false))
+                            .filter(x -> x.getCellType() == CellType.STRING)
+                            .map(x -> x.getStringCellValue())
+                            .toList();
                     String ctx = "mask " + mask + " " + layout;
                     assertEquals(
                             2,
@@ -320,18 +326,15 @@ class ApuXlsxFormatTest {
                             labels.stream().filter(l -> l.equals("@mensaje")).count(),
                             ctx);
                     int blockCount = empty ? 4 : 2;
-                    // Los del pie se llaman como los de cada sección.
-                    String titulo = suffix
-                            ? "Subtotal (EQUIPOS \\(M\\)|MANO DE OBRA \\(N\\)|MATERIALES \\(O\\)|TRANSPORTE \\(P\\))"
-                            : "Subtotal (EQUIPOS|MANO DE OBRA|MATERIALES|TRANSPORTE)";
+                    // Los del pie se llaman como los de cada sección, con su letra aunque el título no la lleve.
                     var subtotales = labels.stream()
-                            .filter(l -> l.startsWith("Subtotal "))
+                            .filter(l -> l.startsWith("SUBTOTAL "))
                             .toList();
                     assertEquals((section ? blockCount * 2 : 0) + (footerTotals ? 8 : 0), subtotales.size(), ctx);
-                    assertTrue(subtotales.stream().allMatch(l -> l.matches(titulo)), ctx + subtotales);
+                    assertTrue(subtotales.stream().allMatch(l -> l.matches("SUBTOTAL [MNOP]")), ctx + subtotales);
                     for (int i = 0; i < apus.size(); i++) {
                         assertTrue(
-                                labels.contains("Código: " + (enumerate ? (i + 1) + " " : "")
+                                codes.contains("Código: " + (enumerate ? (i + 1) + " " : "")
                                         + apus.get(i).codigo()),
                                 ctx);
                         var blocks = apus.get(i).bloques();

@@ -17,6 +17,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
@@ -27,12 +30,13 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 /** Serializes Core's ordered, render-ready APU projection without calculating amounts. */
 public final class ApuXlsxRenderer {
     private static final int[] ANCHOS = {44, 14, 20, 20, 20, 20};
-    private static final int ANCHO_TOTAL = 138;
     /**
      * Puntos de alto que caben en una hoja. La A4 vertical deja 770 entre márgenes y, para que entren los 138
      * caracteres de ancho, se imprime al 74 %: caben 1 040. El resto es holgura.
      */
     private static final float ALTO_HOJA = 1000;
+    /** El alto normal de Excel, sin aire: así el APU con tres firmas también cabe en una hoja. */
+    private static final float ALTO_RENGLON = 15;
 
     private ApuXlsxRenderer() {}
 
@@ -68,70 +72,60 @@ public final class ApuXlsxRenderer {
     }
 
     private static void block(Cursor c, Snapshot snapshot, ApuView apu) {
-        c.line("ANÁLISIS DE PRECIOS UNITARIOS", true);
+        c.line(FormularioApu.TITULO, c.styles.heading);
         c.line(snapshot.proyecto().direccionInstitucional(), false);
         c.line(snapshot.proyecto().subdireccionInstitucional(), false);
         c.line("PROYECTO: " + snapshot.proyecto().nombre(), true);
         c.line("Año: " + snapshot.proyecto().anio(), false);
         if (apu.nombreProyectoHeader() != null) c.line("Proyecto: " + apu.nombreProyectoHeader(), false);
-        c.line("Código: " + apu.etiquetaCodigo(), true);
-        c.line(apu.descripcion(), false);
-        c.line("Unidad: " + apu.unidad(), false);
+        c.pair(FormularioApu.RUBRO + apu.descripcion(), FormularioApu.UNIDAD + apu.unidad());
+        c.pair(FormularioApu.DETALLE, FormularioApu.CODIGO + apu.etiquetaCodigo());
         for (var section : apu.bloques()) {
-            boolean hourly = section.tipo() == SeccionTipo.EQUIPO || section.tipo() == SeccionTipo.MANO_OBRA;
-            c.section(section.etiqueta(), headers(section.tipo()));
+            boolean hourly = FormularioApu.porHora(section.tipo());
+            c.section(section.etiqueta(), section.tipo());
             for (var projected : section.filas()) {
                 var detail = projected.detalle();
                 var descriptions = chunks(
-                        ApuPdfRenderer.description(projected, snapshot.display().precisionPorcentaje()));
+                        FormularioApu.descripcion(projected, snapshot.display().precisionPorcentaje()));
                 var units = chunks(detail.unidad());
                 int count = Math.max(descriptions.size(), hourly ? 0 : units.size());
                 for (int i = 0; i < count; i++) {
-                    var row = c.next();
-                    c.text(row, 0, i < descriptions.size() ? descriptions.get(i) : "", false);
-                    if (!hourly) c.text(row, 1, i < units.size() ? units.get(i) : "", false);
+                    var row = c.nextInTable();
+                    String description = i < descriptions.size() ? descriptions.get(i) : "";
+                    c.text(row, 0, hourly ? 0 : 1, description, c.styles.cell);
+                    if (!hourly) c.text(row, 2, 2, i < units.size() ? units.get(i) : "", c.styles.cell);
                     if (i != 0) continue;
                     if (hourly) {
                         c.number(row, 1, detail.cantidad(), c.styles.effective);
                         c.number(row, 2, detail.precioEfectivo(), c.styles.operand);
-                        c.number(row, 3, projected.costoHora(), c.styles.operand);
+                        boolean empty = FormularioApu.sinCostoHora(projected);
+                        c.number(row, 3, projected.costoHora(), empty ? c.styles.hiddenZero : c.styles.operand);
                         c.number(row, 4, detail.rendimiento(), c.styles.effective);
                     } else {
-                        c.number(row, 2, detail.cantidad(), c.styles.effective);
-                        c.number(row, 3, detail.precioEfectivo(), c.styles.operand);
+                        c.number(row, 3, detail.cantidad(), c.styles.effective);
+                        c.number(row, 4, detail.precioEfectivo(), c.styles.operand);
                     }
                     c.number(row, 5, projected.costo(), c.styles.fila);
                 }
             }
             if (section.mostrarSubtotal()) {
-                c.amount("Subtotal " + section.etiqueta(), section.subtotal(), c.styles.subtotal);
+                c.amount(
+                        FormularioApu.subtotal(section.tipo()), c.styles.header, section.subtotal(), c.styles.subtotal);
             }
             c.endSection();
         }
         var footer = apu.pie();
-        for (var subtotal : footer.subtotales()) {
-            String titulo = ApuPdfRenderer.sectionTitle(
-                    subtotal.tipo(), snapshot.parametros().sufijosSeccionActivos());
-            c.amount("Subtotal " + titulo, subtotal.valor(), c.styles.subtotal);
-        }
-        c.amount("Costo directo", footer.costoDirecto(), c.styles.costoDirecto);
-        var indirect = c.next();
-        c.text(indirect, 0, "Costo indirecto", true);
+        for (var subtotal : footer.subtotales())
+            c.total(FormularioApu.subtotal(subtotal.tipo()), subtotal.valor(), c.styles.subtotal);
+        c.total(FormularioApu.COSTO_DIRECTO, footer.costoDirecto(), c.styles.costoDirecto);
+        var indirect = c.nextInTable();
+        c.text(indirect, 0, 3, FormularioApu.INDIRECTOS, c.styles.headerNumber);
         c.number(indirect, 4, footer.porcentajeIndirecto(), c.styles.percent(footer.porcentajeIndirecto()));
         c.number(indirect, 5, footer.costoIndirecto(), c.styles.costoIndirecto);
-        c.amount("Costo total", footer.costoTotal(), c.styles.costoTotal);
-        c.amount("Valor ofertado", footer.valorOfertado(), c.styles.precioUnitario);
-        c.line(footer.mensaje(), false);
+        c.total(FormularioApu.COSTO_TOTAL, footer.costoTotal(), c.styles.costoTotal);
+        c.total(FormularioApu.VALOR_OFERTADO, footer.valorOfertado(), c.styles.precioUnitario);
+        for (String linea : NotaIva.conNota(footer.mensaje())) c.line(linea, false);
         signatures(c, snapshot.firmantes());
-    }
-
-    private static List<String> headers(SeccionTipo type) {
-        return switch (type) {
-            case EQUIPO -> List.of("Descripción", "Cantidad", "Tarifa", "Costo hora", "Rendimiento", "Costo");
-            case MANO_OBRA -> List.of("Descripción", "Cantidad", "Jornal/hr", "Costo hora", "Rendimiento", "Costo");
-            case MATERIAL -> List.of("Descripción", "Unidad", "Cantidad", "Precio unitario", "", "Costo");
-            case TRANSPORTE -> List.of("Descripción", "Unidad", "Cantidad", "Tarifa", "", "Costo");
-        };
     }
 
     private static void signatures(Cursor c, List<Firmante> signers) {
@@ -214,7 +208,11 @@ public final class ApuXlsxRenderer {
     }
 
     private static final class Styles {
-        final CellStyle text, title, operand, effective;
+        // Fuera de la tabla: texto, texto en negrita y título centrado.
+        final CellStyle text, title, heading;
+        // Dentro, con bordes: texto, título de sección, encabezado de texto y encabezado de números.
+        final CellStyle cell, section, header, headerNumber;
+        final CellStyle operand, effective, hiddenZero;
         final CellStyle fila, subtotal, costoDirecto, costoIndirecto, costoTotal, precioUnitario;
         // Un estilo por formato distinto: con la regla por defecto, uno solo.
         final Map<String, CellStyle> porFormato = new HashMap<>();
@@ -233,6 +231,23 @@ public final class ApuXlsxRenderer {
             var font = wb.createFont();
             font.setBold(true);
             title.setFont(font);
+            heading = wb.createCellStyle();
+            heading.cloneStyleFrom(title);
+            heading.setAlignment(HorizontalAlignment.CENTER);
+            cell = wb.createCellStyle();
+            cell.cloneStyleFrom(text);
+            cell.setVerticalAlignment(VerticalAlignment.CENTER);
+            HojaExcel.bordes(cell);
+            header = wb.createCellStyle();
+            header.cloneStyleFrom(cell);
+            header.setFont(font);
+            headerNumber = wb.createCellStyle();
+            headerNumber.cloneStyleFrom(header);
+            headerNumber.setAlignment(HorizontalAlignment.RIGHT);
+            section = wb.createCellStyle();
+            section.cloneStyleFrom(header);
+            section.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            section.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             var d = DecimalesApu.de(snapshot.parametros().redondeo(), display.precision());
             Function<Integer, CellStyle> importe = decimales -> numeric(d.formatoExcel(decimales));
             fila = importe.apply(d.fila());
@@ -241,18 +256,21 @@ public final class ApuXlsxRenderer {
             costoIndirecto = importe.apply(d.costoIndirecto());
             costoTotal = importe.apply(d.costoTotal());
             precioUnitario = importe.apply(d.precioUnitario());
-            operand = numeric(NumeroImpreso.formatoExcel(display.precision()));
+            String formato = NumeroImpreso.formatoExcel(display.precision());
+            operand = numeric(formato);
+            hiddenZero = numeric(formato + ";-" + formato + ";\"\"");
             effective = numeric("0.##############################");
         }
 
         CellStyle percent(BigDecimal value) {
-            return value == null ? text : numeric(NumeroImpreso.formatoPorcentaje(value, precisionPorcentaje));
+            return value == null ? cell : numeric(NumeroImpreso.formatoPorcentaje(value, precisionPorcentaje));
         }
 
         private CellStyle numeric(String format) {
             return porFormato.computeIfAbsent(format, ignored -> {
                 var style = wb.createCellStyle();
-                style.cloneStyleFrom(text);
+                style.cloneStyleFrom(cell);
+                style.setAlignment(HorizontalAlignment.RIGHT);
                 style.setDataFormat(wb.createDataFormat().getFormat(format));
                 return style;
             });
@@ -264,7 +282,10 @@ public final class ApuXlsxRenderer {
     private static final class Row {
         final Map<Integer, Cell> cells = new TreeMap<>();
         float height = 18;
-        boolean merged;
+        /** Primera y última columna de cada celda combinada. */
+        final List<int[]> merges = new ArrayList<>();
+
+        boolean table;
     }
 
     private static final class Cursor {
@@ -283,13 +304,19 @@ public final class ApuXlsxRenderer {
             this.styles = styles;
             identity = List.of(
                     "APU código: " + preview(apu.etiquetaCodigo()), "APU descripción: " + preview(apu.descripcion()));
-            pageHeader();
         }
 
         Row next() {
             flush();
             pending = new Row();
             return pending;
+        }
+
+        /** Fila con bordes en las seis columnas. */
+        Row nextInTable() {
+            var row = next();
+            row.table = true;
+            return row;
         }
 
         void flush() {
@@ -312,15 +339,27 @@ public final class ApuXlsxRenderer {
             return sum;
         }
 
-        void section(String label, List<String> columns) {
+        void section(String label, SeccionTipo tipo) {
             flush();
             var title = new Row();
-            title.merged = true;
-            text(title, 0, label, true);
-            var schema = new Row();
-            for (int i = 0; i < columns.size(); i++) text(schema, i, columns.get(i), true);
-            headings = List.of(title, schema);
+            title.table = true;
+            text(title, 0, 5, label, styles.section);
+            headings = List.of(
+                    title, heading(tipo, FormularioApu.columnas(tipo)), heading(tipo, FormularioApu.letras(tipo)));
             first = true;
+        }
+
+        private Row heading(SeccionTipo tipo, List<String> values) {
+            var row = new Row();
+            row.table = true;
+            // Sin costo hora sobra una columna: la descripción ocupa las dos primeras.
+            int extra = ANCHOS.length - values.size();
+            for (int i = 0; i < values.size(); i++) {
+                var style = i < FormularioApu.primeraNumerica(tipo) ? styles.header : styles.headerNumber;
+                text(row, i == 0 ? 0 : i + extra, i + extra, values.get(i), style);
+            }
+            row.height = ALTO_RENGLON; // Son rótulos de un renglón.
+            return row;
         }
 
         void endSection() {
@@ -337,11 +376,11 @@ public final class ApuXlsxRenderer {
             first = false;
         }
 
+        /** Solo en las hojas que continúan un APU; la primera ya lleva el encabezado del formulario. */
         void pageHeader() {
             for (String value : identity) {
                 var row = new Row();
-                row.merged = true;
-                text(row, 0, value, true);
+                text(row, 0, 5, value, styles.title);
                 write(row);
             }
         }
@@ -362,15 +401,26 @@ public final class ApuXlsxRenderer {
                 if (value.number() == null) cell.setCellValue(value.text());
                 else HojaExcel.numero(cell, value.number());
             }
-            if (source.merged)
-                sheet.addMergedRegionUnsafe(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 0, 5));
+            if (source.table)
+                for (int i = 0; i < ANCHOS.length; i++)
+                    if (row.getCell(i) == null) row.createCell(i).setCellStyle(styles.cell);
+            for (var merge : source.merges)
+                sheet.addMergedRegionUnsafe(new CellRangeAddress(row.getRowNum(), row.getRowNum(), merge[0], merge[1]));
             pageHeight += source.height;
         }
 
-        void text(Row row, int col, String value, boolean bold) {
-            row.cells.put(col, new Cell(value, null, bold ? styles.title : styles.text));
-            float height = HojaExcel.alto(value, row.merged ? ANCHO_TOTAL : ANCHOS[col]);
-            row.height = Math.max(row.height, Math.min(240, height));
+        void text(Row row, int from, int to, String value, CellStyle style) {
+            row.cells.put(from, new Cell(value, null, style));
+            if (to > from) row.merges.add(new int[] {from, to});
+            int ancho = ancho(from, to);
+            if (style == styles.title) ancho = ancho * 92 / 100; // La negrita ocupa más.
+            row.height = Math.max(row.height, Math.min(240, HojaExcel.alto(value, ancho)));
+        }
+
+        private static int ancho(int from, int to) {
+            int sum = 0;
+            for (int i = from; i <= to; i++) sum += ANCHOS[i];
+            return sum;
         }
 
         void number(Row row, int col, BigDecimal value, CellStyle style) {
@@ -378,18 +428,34 @@ public final class ApuXlsxRenderer {
         }
 
         void line(String value, boolean bold) {
-            if (value == null || value.isBlank()) return;
-            for (String chunk : chunks(value)) {
-                var row = next();
-                row.merged = true;
-                text(row, 0, chunk, bold);
-            }
+            line(value, bold ? styles.title : styles.text);
         }
 
-        void amount(String label, BigDecimal value, CellStyle style) {
+        void line(String value, CellStyle style) {
+            if (value == null || value.isBlank()) return;
+            for (String chunk : chunks(value)) text(next(), 0, 5, chunk, style);
+        }
+
+        /** Dos datos del encabezado en la misma fila, como en el formulario, o uno por fila si no caben. */
+        void pair(String left, String right) {
+            if (chunks(left).size() > 1 || right.contains("\n") || right.length() >= ancho(4, 5)) {
+                line(left, true);
+                line(right, true);
+                return;
+            }
             var row = next();
-            text(row, 0, label, true);
+            text(row, 0, 3, safe(left), styles.title);
+            text(row, 4, 5, safe(right), styles.title);
+        }
+
+        void amount(String label, CellStyle labelStyle, BigDecimal value, CellStyle style) {
+            var row = nextInTable();
+            text(row, 0, 4, label, labelStyle);
             number(row, 5, value, style);
+        }
+
+        void total(String label, BigDecimal value, CellStyle style) {
+            amount(label, styles.headerNumber, value, style);
         }
     }
 }

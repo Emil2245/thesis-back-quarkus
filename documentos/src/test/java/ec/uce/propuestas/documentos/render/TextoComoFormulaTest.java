@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
+import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.ApuBlock;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Capitulo;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.Snapshot;
 import java.io.ByteArrayInputStream;
@@ -29,14 +30,20 @@ class TextoComoFormulaTest {
     void enLosApu() throws Exception {
         var base = load("apus-hostil-pestanas");
         var apu = base.snapshot().apuRender().getFirst();
-        for (String texto : TEXTOS)
+        var bloque = apu.bloques().getFirst();
+        for (String texto : TEXTOS) {
+            // La descripción del APU sale detrás de «Rubro:»; la de una fila, sola.
+            var fila = ApuFixtures.row(bloque.filas().getFirst().detalle(), texto);
+            var bloques = List.of(new ApuBlock(
+                    bloque.tipo(), bloque.etiqueta(), bloque.ordenCapturado(), List.of(fila), bloque.subtotal(), true));
             for (String layout : List.of("pestanas", "apilado"))
                 comprobar(
                         ApuXlsxRenderer.renderizar(xlsx(
                                 ApuFixtures.apus(
-                                        base, List.of(ApuFixtures.copy(apu, "A-1", texto, apu.bloques(), apu.pie()))),
+                                        base, List.of(ApuFixtures.copy(apu, "A-1", texto, bloques, apu.pie()))),
                                 layout)),
                         texto);
+        }
     }
 
     @Test

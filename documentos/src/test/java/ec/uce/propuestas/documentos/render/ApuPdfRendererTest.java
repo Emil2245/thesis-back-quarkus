@@ -18,7 +18,7 @@ class ApuPdfRendererTest {
         var id = UUID.fromString("00000000-0000-0000-0000-000000000001");
         var footer = new ApuFooter(
                 List.of(), BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE, null);
-        var apu = new ApuView(id, "A-1", "A-1", "segmento ".repeat(650), "m³", null, List.of(), footer);
+        var apu = new ApuView(id, "A-1", "A-1", "segmento ".repeat(1200), "m³", null, List.of(), footer);
         var project = new Proyecto(id, "Proyecto", "P", null, (short) 2025, null, null, null, null, null, null);
         var parameters =
                 new Parametros(null, null, false, null, null, false, false, true, false, false, false, null, null);
@@ -42,12 +42,13 @@ class ApuPdfRendererTest {
             var extractor = new PdfTextExtractor(pdf);
             for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
                 var text = extractor.getTextFromPage(page);
-                assertTrue(text.contains("Código: A-1"), text);
+                // La primera página abre con el encabezado del formulario; las demás repiten arriba el código.
+                assertTrue(text.contains(page == 1 ? "Rubro: segmento" : "Código: A-1"), text);
                 assertFalse(text.contains(id.toString()), text);
                 assertTrue(text.contains("segmento"), text);
                 assertTrue(text.contains("Página " + page + " de " + pdf.getNumberOfPages()), text);
             }
-            assertTrue(extractor.getTextFromPage(pdf.getNumberOfPages()).contains("Valor ofertado"));
+            assertTrue(extractor.getTextFromPage(pdf.getNumberOfPages()).contains("VALOR OFERTADO"));
         } finally {
             pdf.close();
         }

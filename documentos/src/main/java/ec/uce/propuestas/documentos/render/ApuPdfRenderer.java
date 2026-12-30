@@ -2,6 +2,7 @@ package ec.uce.propuestas.documentos.render;
 
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.*;
+import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -26,6 +27,7 @@ import org.openpdf.text.pdf.PdfWriter;
 
 /** A4 serialization of Core's ordered and reconciled APU presentation, without recalculation. */
 public final class ApuPdfRenderer {
+    private static final Color GRIS = new Color(220, 220, 220);
     private static volatile BaseFont font;
 
     private ApuPdfRenderer() {}
@@ -44,13 +46,16 @@ public final class ApuPdfRenderer {
             var doc = new Document(new Rectangle(595, 842), 24, 24, 62, 40);
             var writer = PdfWriter.getInstance(doc, body);
             var header = new Identifier(format.normal);
-            header.apu = snapshot.apuRender().getFirst();
             writer.setPageEvent(header);
             doc.open();
             boolean first = true;
             for (var apu : snapshot.apuRender()) {
                 header.apu = apu;
-                if (!first) doc.newPage();
+                // La primera página del documento ya se abrió con doc.open().
+                if (!first) {
+                    header.continuation = false;
+                    doc.newPage();
+                }
                 first = false;
                 block(doc, snapshot, apu, format);
             }
@@ -79,27 +84,31 @@ public final class ApuPdfRenderer {
     }
 
     private static void block(Document doc, Snapshot snapshot, ApuView apu, Format f) throws Exception {
-        line(doc, "ANÁLISIS DE PRECIOS UNITARIOS", f.bold);
+        line(doc, FormularioApu.TITULO, f.bold);
         line(doc, snapshot.proyecto().direccionInstitucional(), f.normal);
         line(doc, snapshot.proyecto().subdireccionInstitucional(), f.normal);
         line(doc, "PROYECTO: " + snapshot.proyecto().nombre(), f.bold);
         line(doc, "Año: " + snapshot.proyecto().anio(), f.normal);
         if (apu.nombreProyectoHeader() != null) line(doc, "Proyecto: " + apu.nombreProyectoHeader(), f.normal);
-        line(doc, "Código: " + apu.etiquetaCodigo(), f.bold);
-        line(doc, apu.descripcion(), f.normal);
-        line(doc, "Unidad: " + apu.unidad(), f.normal);
+        pair(doc, FormularioApu.RUBRO + apu.descripcion(), FormularioApu.UNIDAD + apu.unidad(), f);
+        pair(doc, FormularioApu.DETALLE, FormularioApu.CODIGO + apu.etiquetaCodigo(), f);
         for (var section : apu.bloques()) {
-            boolean hourly = section.tipo() == SeccionTipo.EQUIPO || section.tipo() == SeccionTipo.MANO_OBRA;
+            boolean hourly = FormularioApu.porHora(section.tipo());
             var table = table(
-                    hourly ? new float[] {3.4f, 1, 1.3f, 1.2f, 1.3f, 1.2f} : new float[] {4, 1, 1.3f, 1.7f, 1.4f});
+                    hourly
+                            ? new float[] {3.4f, 1, 1.3f, 1.2f, 1.3f, 1.2f}
+                            : new float[] {4.4f, 1.3f, 1.2f, 1.3f, 1.2f});
             var title = cell(section.etiqueta(), f.bold, false);
             title.setColspan(table.getNumberOfColumns());
+            title.setBackgroundColor(GRIS);
             table.addCell(title);
-            for (String label : headers(section.tipo())) table.addCell(cell(label, f.bold, false));
-            table.setHeaderRows(2);
+            int firstNumber = FormularioApu.primeraNumerica(section.tipo());
+            for (var labels : List.of(FormularioApu.columnas(section.tipo()), FormularioApu.letras(section.tipo())))
+                for (int i = 0; i < labels.size(); i++) table.addCell(cell(labels.get(i), f.bold, i >= firstNumber));
+            table.setHeaderRows(3);
             for (var row : section.filas()) {
                 var detail = row.detalle();
-                var descriptions = chunks(description(row, f.percent));
+                var descriptions = chunks(FormularioApu.descripcion(row, f.percent));
                 var units = hourly ? List.of("") : chunks(detail.unidad());
                 for (int i = 0; i < Math.max(descriptions.size(), units.size()); i++) {
                     table.addCell(cell(i < descriptions.size() ? descriptions.get(i) : "", f.normal, false));
@@ -108,8 +117,12 @@ public final class ApuPdfRenderer {
                     table.addCell(cell(
                             i == 0 ? NumeroImpreso.completo(detail.precioEfectivo(), f.money) : "", f.normal, true));
                     if (hourly) {
-                        table.addCell(
-                                cell(i == 0 ? NumeroImpreso.completo(row.costoHora(), f.money) : "", f.normal, true));
+                        table.addCell(cell(
+                                i == 0 && !FormularioApu.sinCostoHora(row)
+                                        ? NumeroImpreso.completo(row.costoHora(), f.money)
+                                        : "",
+                                f.normal,
+                                true));
                         table.addCell(cell(i == 0 ? effective(detail.rendimiento()) : "", f.normal, true));
                     }
                     table.addCell(cell(i == 0 ? f.d.texto(row.costo(), f.d.fila()) : "", f.normal, true));
@@ -118,62 +131,28 @@ public final class ApuPdfRenderer {
             if (section.filas().isEmpty()) {
                 for (int i = 0; i < table.getNumberOfColumns(); i++) table.addCell(cell("", f.normal, false));
             }
-            if (section.mostrarSubtotal())
-                subtotal(table, "Subtotal " + section.etiqueta(), f.d.texto(section.subtotal(), f.d.subtotal()), f);
+            if (section.mostrarSubtotal()) {
+                var label = cell(FormularioApu.subtotal(section.tipo()), f.bold, false);
+                label.setColspan(table.getNumberOfColumns() - 1);
+                table.addCell(label);
+                table.addCell(cell(f.d.texto(section.subtotal(), f.d.subtotal()), f.bold, true));
+            }
             doc.add(table);
         }
         var footer = apu.pie();
-        for (var subtotal : footer.subtotales()) {
-            amount(
-                    doc,
-                    "Subtotal "
-                            + sectionTitle(
-                                    subtotal.tipo(), snapshot.parametros().sufijosSeccionActivos()),
-                    f.d.texto(subtotal.valor(), f.d.subtotal()),
-                    f);
-        }
-        amount(doc, "Costo directo", f.d.texto(footer.costoDirecto(), f.d.costoDirecto()), f);
-        amount(
+        for (var subtotal : footer.subtotales())
+            total(doc, f, FormularioApu.subtotal(subtotal.tipo()), f.d.texto(subtotal.valor(), f.d.subtotal()));
+        total(doc, f, FormularioApu.COSTO_DIRECTO, f.d.texto(footer.costoDirecto(), f.d.costoDirecto()));
+        total(
                 doc,
-                "Costo indirecto " + NumeroImpreso.porcentaje(footer.porcentajeIndirecto(), f.percent),
-                f.d.texto(footer.costoIndirecto(), f.d.costoIndirecto()),
-                f);
-        amount(doc, "Costo total", f.d.texto(footer.costoTotal(), f.d.costoTotal()), f);
-        amount(doc, "Valor ofertado", f.d.texto(footer.valorOfertado(), f.d.precioUnitario()), f);
-        line(doc, footer.mensaje(), f.normal);
+                f,
+                FormularioApu.INDIRECTOS,
+                NumeroImpreso.porcentaje(footer.porcentajeIndirecto(), f.percent),
+                f.d.texto(footer.costoIndirecto(), f.d.costoIndirecto()));
+        total(doc, f, FormularioApu.COSTO_TOTAL, f.d.texto(footer.costoTotal(), f.d.costoTotal()));
+        total(doc, f, FormularioApu.VALOR_OFERTADO, f.d.texto(footer.valorOfertado(), f.d.precioUnitario()));
+        for (String linea : NotaIva.conNota(footer.mensaje())) line(doc, linea, f.normal);
         signatures(doc, snapshot.firmantes(), f);
-    }
-
-    private static List<String> headers(SeccionTipo type) {
-        return switch (type) {
-            case EQUIPO -> List.of("Descripción", "Cantidad", "Tarifa", "Costo hora", "Rendimiento", "Costo");
-            case MANO_OBRA -> List.of("Descripción", "Cantidad", "Jornal/hr", "Costo hora", "Rendimiento", "Costo");
-            case MATERIAL -> List.of("Descripción", "Unidad", "Cantidad", "Precio unitario", "Costo");
-            case TRANSPORTE -> List.of("Descripción", "Unidad", "Cantidad", "Tarifa", "Costo");
-        };
-    }
-
-    /** La herramienta menor lleva su porcentaje en la descripción. */
-    static String description(ApuRow row, int precision) {
-        return row.porcentajeHerramientaMenor() == null
-                ? row.descripcion()
-                : "Herramienta Menor " + NumeroImpreso.porcentaje(row.porcentajeHerramientaMenor(), precision) + " MO";
-    }
-
-    static String sectionTitle(SeccionTipo type, boolean suffix) {
-        String name = switch (type) {
-            case EQUIPO -> "EQUIPOS";
-            case MANO_OBRA -> "MANO DE OBRA";
-            case MATERIAL -> "MATERIALES";
-            case TRANSPORTE -> "TRANSPORTE";
-        };
-        String letter = switch (type) {
-            case EQUIPO -> "M";
-            case MANO_OBRA -> "N";
-            case MATERIAL -> "O";
-            case TRANSPORTE -> "P";
-        };
-        return suffix ? name + " (" + letter + ")" : name;
     }
 
     private static void signatures(Document doc, List<Firmante> signers, Format f) throws Exception {
@@ -195,23 +174,31 @@ public final class ApuPdfRenderer {
         }
     }
 
-    private static void subtotal(PdfPTable table, String label, String value, Format f) {
-        var cell = cell(label, f.bold, false);
-        cell.setColspan(table.getNumberOfColumns() - 1);
-        table.addCell(cell);
-        table.addCell(cell(value, f.bold, true));
+    /** Fila del pie: el rótulo y sus valores, alineados con las últimas columnas de las tablas. */
+    private static void total(Document doc, Format f, String... values) throws Exception {
+        var table = table(values.length == 2 ? new float[] {8.2f, 1.2f} : new float[] {6.9f, 1.3f, 1.2f});
+        for (String value : values) table.addCell(cell(value, f.bold, true));
+        doc.add(table);
     }
 
-    private static void amount(Document doc, String label, String value, Format f) throws Exception {
-        var table = table(new float[] {4, 1});
-        subtotal(table, label, value, f);
+    /** Dos datos del encabezado en la misma fila, como en el formulario, o uno por fila si no caben. */
+    private static void pair(Document doc, String left, String right, Format f) throws Exception {
+        if (left.length() > 400 || left.contains("\n") || right.contains("\n") || right.length() > 40) {
+            line(doc, left, f.bold);
+            line(doc, right, f.bold);
+            return;
+        }
+        var table = table(new float[] {6.7f, 2.7f});
+        table.addCell(cell(safe(left), f.bold, false));
+        table.addCell(cell(safe(right), f.bold, false));
         doc.add(table);
     }
 
     private static void line(Document doc, String value, Font font) throws Exception {
         if (value == null || value.isBlank()) return;
         var table = table(new float[] {1});
-        for (String chunk : chunks(value)) table.addCell(cell(chunk, font, false));
+        // A todo el ancho caben más de 80 caracteres por renglón; el trozo solo limita el alto de la celda.
+        for (String chunk : chunks(value, 400)) table.addCell(cell(chunk, font, false));
         doc.add(table);
     }
 
@@ -227,6 +214,7 @@ public final class ApuPdfRenderer {
     private static PdfPCell cell(String text, Font font, boolean numeric) {
         var cell = new PdfPCell(new Phrase(text, font));
         cell.setPadding(3);
+        cell.setPaddingTop(1); // El interlineado ya deja aire arriba.
         cell.setLeading(10, 0);
         cell.setHorizontalAlignment(numeric ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
         cell.setVerticalAlignment(Element.ALIGN_TOP);
@@ -239,12 +227,16 @@ public final class ApuPdfRenderer {
 
     // Limit both width and explicit line breaks so a physical table row always fits a page.
     private static List<String> chunks(String value) {
+        return chunks(value, 80);
+    }
+
+    private static List<String> chunks(String value, int max) {
         String text = safe(value);
         var result = new ArrayList<String>();
         int start = 0;
         while (start < text.length()) {
             int end = start, count = 0, lines = 0, boundary = start;
-            while (end < text.length() && count < 80 && lines < 10) {
+            while (end < text.length() && count < max && lines < 10) {
                 int cp = text.codePointAt(end);
                 end += Character.charCount(cp);
                 count++;
@@ -280,6 +272,7 @@ public final class ApuPdfRenderer {
     private static final class Identifier extends PdfPageEventHelper {
         final Font font;
         ApuView apu;
+        boolean continuation;
 
         Identifier(Font font) {
             this.font = font;
@@ -287,6 +280,11 @@ public final class ApuPdfRenderer {
 
         @Override
         public void onStartPage(PdfWriter writer, Document doc) {
+            // La primera página de cada APU ya lleva su código en el encabezado.
+            if (!continuation) {
+                continuation = true;
+                return;
+            }
             String code = safe(apu.codigo());
             String label = code.codePointCount(0, code.length()) <= 40 && !code.contains("\n")
                     ? "Código: " + code
