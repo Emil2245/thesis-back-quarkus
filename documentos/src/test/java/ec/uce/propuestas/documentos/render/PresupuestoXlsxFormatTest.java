@@ -246,7 +246,9 @@ class PresupuestoXlsxFormatTest {
                             assertEquals(CellType.NUMERIC, cell.getCellType());
                             assertEquals(expected.toPlainString(), cell.getRawValue());
                             assertEquals(
-                                    precision == 0 ? "0.######" : "0.00####",
+                                    precision == 2
+                                            ? "0.00####"
+                                            : expected.stripTrailingZeros().scale() <= 0 ? "0" : "0.######",
                                     cell.getCellStyle().getDataFormatString());
                         }
                     }

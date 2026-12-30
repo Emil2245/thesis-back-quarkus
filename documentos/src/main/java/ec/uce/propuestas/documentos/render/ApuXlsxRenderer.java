@@ -64,6 +64,7 @@ public final class ApuXlsxRenderer {
                 configure(wb, sheet, cursor.index);
                 offset = cursor.index;
             }
+            HojaExcel.quitarPuntoSuelto(wb);
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {

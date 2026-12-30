@@ -82,8 +82,7 @@ class FormularioOficialTest {
     private static List<String> textos(Row fila) {
         var formato = new DataFormatter(Locale.US);
         return IntStream.range(0, 6)
-                // El formato de las cantidades deja un punto suelto en los enteros.
-                .mapToObj(c -> formato.formatCellValue(fila.getCell(c)).replaceFirst("(\\d)\\.$", "$1"))
+                .mapToObj(c -> formato.formatCellValue(fila.getCell(c)))
                 .toList();
     }
 

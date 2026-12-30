@@ -1,9 +1,12 @@
 package ec.uce.propuestas.documentos.render;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 
 /** Lo que comparten los Excel de APU, presupuesto y cronograma. */
@@ -82,5 +85,31 @@ final class HojaExcel {
     static void numero(XSSFCell celda, BigDecimal valor) {
         celda.getCTCell().setT(STCellType.N);
         celda.getCTCell().setV(valor.toPlainString());
+    }
+
+    /**
+     * Con un formato de decimales opcionales ({@code 0.###}), Excel escribe «1.» en un entero. Esas celdas pasan
+     * a un formato sin punto; hay como mucho un estilo más por cada estilo de ese tipo, no uno por celda.
+     */
+    static void quitarPuntoSuelto(XSSFWorkbook libro) {
+        var enteros = new HashMap<Short, CellStyle>();
+        for (var hoja : libro)
+            for (var fila : hoja)
+                for (var celda : fila) {
+                    if (celda.getCellType() != CellType.NUMERIC) continue;
+                    var estilo = celda.getCellStyle();
+                    String formato = estilo.getDataFormatString();
+                    if (!formato.contains("0.#") || !esEntero(((XSSFCell) celda).getRawValue())) continue;
+                    celda.setCellStyle(enteros.computeIfAbsent(estilo.getIndex(), indice -> {
+                        var entero = libro.createCellStyle();
+                        entero.cloneStyleFrom(estilo);
+                        entero.setDataFormat(libro.createDataFormat().getFormat(formato.replaceAll("0\\.#+", "0")));
+                        return entero;
+                    }));
+                }
+    }
+
+    private static boolean esEntero(String valor) {
+        return new BigDecimal(valor).stripTrailingZeros().scale() <= 0;
     }
 }

@@ -165,6 +165,7 @@ public final class CronogramaXlsxRenderer {
             summary(sh, index++, PieCronograma.INVERSION_ACUMULADA, totals.accumulatedAmount(), summary, summaryMoney);
             summary(sh, index, PieCronograma.AVANCE_ACUMULADO, totals.accumulatedPercentage(), summary, summaryPct);
             configurar(sh, widths, split);
+            HojaExcel.quitarPuntoSuelto(wb);
             wb.write(output);
             return output.toByteArray();
         } catch (IOException e) {

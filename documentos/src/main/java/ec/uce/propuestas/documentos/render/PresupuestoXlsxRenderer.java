@@ -114,6 +114,7 @@ public final class PresupuestoXlsxRenderer {
             sh.getPrintSetup().setFitHeight((short) 0);
             sh.setFitToPage(true);
             wb.setPrintArea(0, 0, 6, 0, rowIndex - 1);
+            HojaExcel.quitarPuntoSuelto(wb);
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {
