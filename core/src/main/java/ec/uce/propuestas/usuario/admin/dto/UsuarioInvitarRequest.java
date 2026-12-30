@@ -13,11 +13,11 @@ import jakarta.validation.constraints.Size;
  * <ul>
  *   <li>{@code nombre}: 1..200 chars (no se permite contraseña temporal —
  *       la contraseña la fija el invitado al aceptar la invitación).</li>
- *   <li>{@code email}: 1..320 chars, formato RFC-5322.</li>
+ *   <li>{@code email}: 1..254 chars, formato RFC-5322.</li>
  *   <li>{@code rol}: USUARIO o SUPER_ADMIN (únicos roles canónicos).</li>
  * </ul>
  */
 public record UsuarioInvitarRequest(
         @NotBlank @Size(max = 200) String nombre,
-        @NotBlank @Email @Size(max = 320) String email,
+        @NotBlank @Email @Size(max = 254) String email,
         @NotNull Rol rol) {}
