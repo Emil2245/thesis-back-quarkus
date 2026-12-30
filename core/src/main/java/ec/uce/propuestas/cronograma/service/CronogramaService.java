@@ -342,12 +342,14 @@ public class CronogramaService {
             hayDatos = hayDatos || !mapa.isEmpty();
             for (Map.Entry<String, String> entrada : mapa.entrySet()) {
                 int periodo = Integer.parseInt(entrada.getKey());
-                if (periodo > nuevoNumero || cambiaUnidad) {
+                if (periodo > nuevoNumero) {
                     perdidas.add(new PerdidaAvanceResponse(par.actividad().publicId, periodo, entrada.getValue()));
                 }
             }
         }
 
+        // Cambiar la unidad no convierte ni borra nada: cada avance conserva su número de período. Se confirma igual,
+        // porque el mes 1 pasa a ser la semana 1.
         boolean requiereConfirmacion = !perdidas.isEmpty() || (cambiaUnidad && hayDatos);
         if (requiereConfirmacion && !request.confirmarPerdida()) {
             // Ninguna mutación ocurrió todavía: la validación precede al cambio.

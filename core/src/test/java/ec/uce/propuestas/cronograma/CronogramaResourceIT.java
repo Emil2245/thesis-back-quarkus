@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -948,10 +949,7 @@ class CronogramaResourceIT {
                 .then()
                 .statusCode(409)
                 .body("codigo", equalTo("configuracion-cronograma-requiere-confirmacion"))
-                .body("perdidas", hasSize(1))
-                .body("perdidas[0].actividadId", equalTo(actividadId))
-                .body("perdidas[0].periodo", equalTo(2))
-                .body("perdidas[0].valor", equalTo("7.00000000"));
+                .body("perdidas", hasSize(0));
 
         assertEquals("SEMANA", unidadPersistida(cronogramaId));
 
@@ -969,7 +967,7 @@ class CronogramaResourceIT {
     }
 
     @Test
-    void cambio_de_unidad_y_reduccion_enumera_union_determinista_sin_duplicados() throws Exception {
+    void cambio_de_unidad_y_reduccion_enumera_solo_lo_que_se_borra() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "p28-union@ex.com");
         String proyectoId = crearProyecto(token, "P28 union", "P-2026-C7");
         String presupuestoId = vigenteDeProyecto(proyectoId);
@@ -985,9 +983,20 @@ class CronogramaResourceIT {
                 .put("/api/v1/cronogramas/" + cronogramaId + "/configuracion")
                 .then()
                 .statusCode(409)
-                .body("perdidas", hasSize(3))
-                .body("perdidas.periodo", contains(1, 4, 9))
-                .body("perdidas.valor", contains("0.00000000", "2.00000000", "3.00000000"));
+                .body("perdidas", hasSize(1))
+                .body("perdidas.periodo", contains(9))
+                .body("perdidas.valor", contains("3.00000000"));
+
+        given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("unidadTiempo", "MES", "numeroPeriodos", 4, "confirmarPerdida", true))
+                .when()
+                .put("/api/v1/cronogramas/" + cronogramaId + "/configuracion")
+                .then()
+                .statusCode(200)
+                .body("actividades[0].avancePorPeriodo.1", equalTo("0.00000000"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("2.00000000"))
+                .body("actividades[0].avancePorPeriodo.9", nullValue());
     }
 
     @Test
@@ -1029,8 +1038,7 @@ class CronogramaResourceIT {
                     .then()
                     .statusCode(409)
                     .body("codigo", equalTo("configuracion-cronograma-requiere-confirmacion"))
-                    .body("perdidas", hasSize(1))
-                    .body("perdidas[0].periodo", equalTo(2));
+                    .body("perdidas", hasSize(0));
         } finally {
             pool.shutdownNow();
         }
