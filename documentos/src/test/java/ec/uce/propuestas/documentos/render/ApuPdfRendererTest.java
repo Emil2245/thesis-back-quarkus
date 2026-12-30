@@ -42,7 +42,8 @@ class ApuPdfRendererTest {
             var extractor = new PdfTextExtractor(pdf);
             for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
                 var text = extractor.getTextFromPage(page);
-                assertTrue(text.contains("APU " + id), text);
+                assertTrue(text.contains("Código: A-1"), text);
+                assertFalse(text.contains(id.toString()), text);
                 assertTrue(text.contains("segmento"), text);
                 assertTrue(text.contains("Página " + page + " de " + pdf.getNumberOfPages()), text);
             }
@@ -125,10 +126,9 @@ class ApuPdfRendererTest {
                 assertEquals(842, size.getHeight(), 0.1);
                 assertEquals(0, pdf.getPageRotation(page));
                 String contents = extractor.getTextFromPage(page);
-                String ownId = (page == 1 ? firstId : secondId).toString();
-                String otherId = (page == 1 ? secondId : firstId).toString();
-                assertTrue(contents.contains("APU " + ownId), contents);
-                assertFalse(contents.contains(otherId), contents);
+                assertFalse(contents.contains(firstId.toString()), contents);
+                assertFalse(contents.contains(secondId.toString()), contents);
+                assertFalse(contents.contains("Código: A-" + (3 - page)), contents);
                 assertTrue(contents.contains("Código: A-" + page), contents);
                 assertTrue(contents.contains("ANÁLISIS DE PRECIOS UNITARIOS"), contents);
                 assertTrue(contents.contains("Excavadora"), contents);

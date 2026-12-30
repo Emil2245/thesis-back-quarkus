@@ -111,7 +111,6 @@ class PresupuestoXlsxFormatTest {
                     "Proyecto histórico ñ",
                     "2025",
                     "Versión: 7",
-                    id(30).toString(),
                     HOSTIL,
                     "Nota: los precios no incluyen IVA",
                     "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
@@ -121,6 +120,7 @@ class PresupuestoXlsxFormatTest {
                     precision == 2 ? "4321.99" : "4321.9877"
                 }) assertTrue(all.contains(expected), expected);
                 assertTrue(all.indexOf("Legal ñ") < all.indexOf("Técnico ñ"));
+                assertFalse(all.contains(id(30).toString()), "el identificador interno no se imprime");
                 assertFalse(all.contains("999999"));
                 assertNotNull(sh.getRepeatingRows());
                 assertTrue(wb.getPrintArea(0).endsWith("$G$" + (sh.getLastRowNum() + 1)));

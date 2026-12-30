@@ -119,13 +119,12 @@ class ApuPdfFormatTest {
             assertEquals(2, pdf.getNumberOfPages());
             for (int i = 0; i < 2; i++) {
                 String text = page(pdf, i + 1);
-                assertTrue(text.contains(apus.get(i).id().toString()));
                 assertTrue(text.contains("Código: " + (i + 1) + " COD" + i));
                 assertTrue(text.contains("ANÁLISIS DE PRECIOS UNITARIOS"));
                 assertTrue(text.contains("ñ m² m³ á é í ó ú ü ¿ ¡ Ω"));
                 assertTrue(text.contains("=<script> @SUM(A1) https://example.org"));
                 assertTrue(text.contains("Página " + (i + 1) + " de 2"));
-                assertFalse(text.contains(apus.get(1 - i).id().toString()));
+                for (var apu : apus) assertFalse(text.contains(apu.id().toString()));
             }
             geometryAndSafety(pdf);
         }
@@ -260,7 +259,7 @@ class ApuPdfFormatTest {
             int last = pdf.getNumberOfPages();
             for (int p = 1; p < last; p++) {
                 String text = page(pdf, p);
-                assertTrue(text.contains(a.id().toString()));
+                assertTrue(text.contains("Código: " + a.codigo()));
                 assertFalse(text.contains("COD1"));
                 if (text.contains("descripción") || text.contains("FILA")) {
                     for (String header :
@@ -431,21 +430,25 @@ class ApuPdfFormatTest {
         }
     }
 
-    // ---- L4 (ApuDocumentoEvidenceIT): "APU " + id on every page in order; labeled footer at display HALF_UP ----
+    // ---- L4 (ApuDocumentoEvidenceIT): code on every page in order; labeled footer at display HALF_UP ----
 
     private static void identityAndFooterParity(DocumentProjectionV1 projection) throws Exception {
         var apus = projection.snapshot().apuRender();
         int precision = projection.snapshot().display().precision();
         try (var pdf = Loader.loadPDF(render(projection))) {
             var textById = new LinkedHashMap<UUID, StringBuilder>();
+            int actual = -1;
             for (int i = 1; i <= pdf.getNumberOfPages(); i++) {
                 String text = page(pdf, i);
-                var id = apus.stream()
-                        .map(ApuView::id)
-                        .filter(uuid -> text.contains("APU " + uuid))
-                        .findFirst()
-                        .orElseThrow(() -> new AssertionError("page without APU identity"));
-                textById.computeIfAbsent(id, ignored -> new StringBuilder()).append(text);
+                // Cada APU abre página con el título; todas llevan arriba su código y ninguna su identificador.
+                if (text.contains("ANÁLISIS DE PRECIOS UNITARIOS")) actual++;
+                var apu = apus.get(actual);
+                assertTrue(
+                        text.contains("Código: " + apu.codigo()) || text.contains("Código extenso (ver encabezado)"),
+                        text);
+                assertFalse(text.contains(apu.id().toString()), text);
+                textById.computeIfAbsent(apu.id(), ignored -> new StringBuilder())
+                        .append(text);
                 assertTrue(pdf.getPage(i - 1).getMediaBox().getWidth() > 0);
             }
             assertEquals(apus.stream().map(ApuView::id).toList(), new ArrayList<>(textById.keySet()));

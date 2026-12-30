@@ -157,9 +157,7 @@ class ApuXlsxFormatTest {
                 for (var row : sheet)
                     if (row.getCell(0) != null && row.getCell(0).getCellType() == CellType.STRING)
                         col.add(row.getCell(0).getStringCellValue());
-                col.removeIf(x -> x.startsWith("APU UUID: ")
-                        || x.startsWith("APU código: ")
-                        || x.startsWith("APU descripción: "));
+                col.removeIf(x -> x.startsWith("APU código: ") || x.startsWith("APU descripción: "));
                 assertTrue(col.contains("PROYECTO: " + proyecto.nombre()), col.toString());
                 assertTrue(col.contains("Año: " + proyecto.anio()));
                 assertTrue(col.contains(proyecto.direccionInstitucional()));
@@ -212,17 +210,11 @@ class ApuXlsxFormatTest {
         var result = new ArrayList<XSSFRow>();
         for (var sheet : wb) {
             var sections = new HashSet<String>();
-            String identity = "";
             int skipSchema = -1;
             for (var row : sheet) {
                 var x = (XSSFRow) row;
-                if (printedIdentity(x)) {
-                    if (label(x).startsWith("APU UUID: ") && !identity.equals(label(x))) {
-                        identity = label(x);
-                        sections.clear();
-                    }
-                    continue;
-                }
+                if (printedIdentity(x)) continue;
+                if (label(x).equals("ANÁLISIS DE PRECIOS UNITARIOS")) sections.clear();
                 if (x.getRowNum() == skipSchema) continue;
                 var next = (XSSFRow) sheet.getRow(x.getRowNum() + 1);
                 boolean heading = next != null
@@ -243,12 +235,10 @@ class ApuXlsxFormatTest {
 
     private static boolean printedIdentity(XSSFRow row) {
         String text = label(row);
-        int offset = text.startsWith("APU UUID: ")
-                ? 0
-                : text.startsWith("APU código: ") ? 1 : text.startsWith("APU descripción: ") ? 2 : -1;
+        int offset = text.startsWith("APU código: ") ? 0 : text.startsWith("APU descripción: ") ? 1 : -1;
         if (offset < 0 || row.getRowNum() < offset) return false;
         var start = row.getSheet().getRow(row.getRowNum() - offset);
-        return start != null && label(start).matches("APU UUID: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+        return start != null && label(start).startsWith("APU código: ");
     }
 
     private static String label(XSSFRow row) {
@@ -330,19 +320,15 @@ class ApuXlsxFormatTest {
                             labels.stream().filter(l -> l.equals("@mensaje")).count(),
                             ctx);
                     int blockCount = empty ? 4 : 2;
-                    assertEquals(
-                            section ? blockCount * 2 : 0,
-                            labels.stream()
-                                    .filter(l -> l.startsWith("Subtotal ")
-                                            && !l.matches("Subtotal (EQUIPO|MANO_OBRA|MATERIAL|TRANSPORTE)"))
-                                    .count(),
-                            ctx);
-                    assertEquals(
-                            footerTotals ? 8 : 0,
-                            labels.stream()
-                                    .filter(l -> l.matches("Subtotal (EQUIPO|MANO_OBRA|MATERIAL|TRANSPORTE)"))
-                                    .count(),
-                            ctx);
+                    // Los del pie se llaman como los de cada sección.
+                    String titulo = suffix
+                            ? "Subtotal (EQUIPOS \\(M\\)|MANO DE OBRA \\(N\\)|MATERIALES \\(O\\)|TRANSPORTE \\(P\\))"
+                            : "Subtotal (EQUIPOS|MANO DE OBRA|MATERIALES|TRANSPORTE)";
+                    var subtotales = labels.stream()
+                            .filter(l -> l.startsWith("Subtotal "))
+                            .toList();
+                    assertEquals((section ? blockCount * 2 : 0) + (footerTotals ? 8 : 0), subtotales.size(), ctx);
+                    assertTrue(subtotales.stream().allMatch(l -> l.matches(titulo)), ctx + subtotales);
                     for (int i = 0; i < apus.size(); i++) {
                         assertTrue(
                                 labels.contains("Código: " + (enumerate ? (i + 1) + " " : "")

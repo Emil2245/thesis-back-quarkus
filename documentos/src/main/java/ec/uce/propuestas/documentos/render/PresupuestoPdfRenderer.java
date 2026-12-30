@@ -155,7 +155,6 @@ public final class PresupuestoPdfRenderer {
                 + seguro(s.proyecto().codigo()));
         result.add("TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS");
         result.add("Año: " + s.proyecto().anio() + " · Versión: " + s.version());
-        result.add("Presupuesto: " + s.presupuestoId());
         return result;
     }
 

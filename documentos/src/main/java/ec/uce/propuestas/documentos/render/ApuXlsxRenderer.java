@@ -101,7 +101,9 @@ public final class ApuXlsxRenderer {
         }
         var footer = apu.pie();
         for (var subtotal : footer.subtotales()) {
-            c.amount("Subtotal " + subtotal.tipo(), subtotal.valor(), c.styles.subtotal);
+            String titulo = ApuPdfRenderer.sectionTitle(
+                    subtotal.tipo(), snapshot.parametros().sufijosSeccionActivos());
+            c.amount("Subtotal " + titulo, subtotal.valor(), c.styles.subtotal);
         }
         c.amount("Costo directo", footer.costoDirecto(), c.styles.costoDirecto);
         var indirect = c.next();
@@ -267,9 +269,7 @@ public final class ApuXlsxRenderer {
             this.index = index;
             this.styles = styles;
             identity = List.of(
-                    "APU UUID: " + apu.id(),
-                    "APU código: " + preview(apu.etiquetaCodigo()),
-                    "APU descripción: " + preview(apu.descripcion()));
+                    "APU código: " + preview(apu.etiquetaCodigo()), "APU descripción: " + preview(apu.descripcion()));
             pageHeader();
         }
 

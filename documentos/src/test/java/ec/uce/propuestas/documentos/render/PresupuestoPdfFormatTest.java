@@ -39,7 +39,7 @@ class PresupuestoPdfFormatTest {
         }
     }
 
-    /** L4: budget UUID, all codes and signers, display precision, order, embedded fonts, no annotations. */
+    /** L4: all codes and signers, display precision, order, embedded fonts, no annotations. */
     @Test
     void orientationsFontsValuesAndOrder() throws Exception {
         for (boolean horizontal : new boolean[] {false, true}) {
@@ -50,10 +50,6 @@ class PresupuestoPdfFormatTest {
                     assertEquals(horizontal ? 842 : 595, box.getWidth(), 1);
                     assertEquals(horizontal ? 595 : 842, box.getHeight(), 1);
                     assertEquals(0, pdf.getPage(0).getRotation());
-                    var stripper = new PDFTextStripper();
-                    stripper.setStartPage(1);
-                    stripper.setEndPage(1);
-                    assertTrue(stripper.getText(pdf).contains(id(30).toString()), "budget identity on first page");
                     String text = new PDFTextStripper().getText(pdf);
                     for (String expected : new String[] {
                         "Dirección institucional",
@@ -61,7 +57,6 @@ class PresupuestoPdfFormatTest {
                         "Proyecto histórico ñ",
                         "2025",
                         "Versión: 7",
-                        id(30).toString(),
                         "ñ m² m³",
                         "=SUM(A1:A2)",
                         "+SEGUNDO",
@@ -84,6 +79,7 @@ class PresupuestoPdfFormatTest {
                     assertTrue(text.indexOf("@PRIMERO") < text.indexOf("+SEGUNDO"));
                     assertTrue(text.indexOf("+SEGUNDO") < text.indexOf("DÉCIMO"));
                     assertTrue(text.indexOf("Legal ñ") < text.indexOf("Técnico ñ"));
+                    assertFalse(text.contains(id(30).toString()), "el identificador interno no se imprime");
                     assertFalse(text.contains("999999"));
                     for (var page : pdf.getPages()) {
                         assertTrue(page.getAnnotations().isEmpty());

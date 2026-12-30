@@ -50,7 +50,6 @@ class PresupuestoPdfRendererTest {
                             "Proyecto histórico ñ",
                             "2025",
                             "Versión: 7",
-                            projection.snapshot().presupuestoId().toString(),
                             "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                             "ñ m² m³",
                             "=COD",

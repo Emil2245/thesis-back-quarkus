@@ -127,17 +127,11 @@ class ApuXlsxLayoutFormatTest {
         var result = new ArrayList<XSSFRow>();
         for (var sheet : wb) {
             var sections = new HashSet<String>();
-            String identity = "";
             int skipSchema = -1;
             for (var raw : sheet) {
                 var x = (XSSFRow) raw;
-                if (printedIdentity(x)) {
-                    if (label(x).startsWith("APU UUID: ") && !identity.equals(label(x))) {
-                        identity = label(x);
-                        sections.clear();
-                    }
-                    continue;
-                }
+                if (printedIdentity(x)) continue;
+                if (label(x).equals("ANÁLISIS DE PRECIOS UNITARIOS")) sections.clear();
                 if (x.getRowNum() == skipSchema) continue;
                 var next = (XSSFRow) sheet.getRow(x.getRowNum() + 1);
                 boolean heading = next != null
@@ -158,12 +152,10 @@ class ApuXlsxLayoutFormatTest {
 
     private static boolean printedIdentity(XSSFRow row) {
         String text = label(row);
-        int offset = text.startsWith("APU UUID: ")
-                ? 0
-                : text.startsWith("APU código: ") ? 1 : text.startsWith("APU descripción: ") ? 2 : -1;
+        int offset = text.startsWith("APU código: ") ? 0 : text.startsWith("APU descripción: ") ? 1 : -1;
         if (offset < 0 || row.getRowNum() < offset) return false;
         var start = row.getSheet().getRow(row.getRowNum() - offset);
-        return start != null && label(start).matches("APU UUID: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+        return start != null && label(start).startsWith("APU código: ");
     }
 
     private static String label(XSSFRow row) {
@@ -520,7 +512,7 @@ class ApuXlsxLayoutFormatTest {
     void everyManualPageKeepsBoundedIdentityAndPhysicalBudget() throws Exception {
         var d = documento(List.of("primero", "segundo", "tercero"), "descripción\n".repeat(4000));
         var identities = d.snapshot().apuRender().stream()
-                .map(a -> "APU UUID: " + a.id())
+                .map(a -> "APU código: " + a.codigo())
                 .toList();
         for (String layout : LAYOUTS)
             try (var wb = new XSSFWorkbook(new ByteArrayInputStream(render(d, layout)))) {
@@ -534,16 +526,13 @@ class ApuXlsxLayoutFormatTest {
                         var row = (XSSFRow) raw;
                         String text = label(row);
                         if (height == 0) {
-                            assertTrue(text.startsWith("APU UUID: "), text);
                             identity = text;
                             assertTrue(identities.contains(text));
                             assertTrue(label((XSSFRow) sheet.getRow(row.getRowNum() + 1))
-                                    .startsWith("APU código: "));
-                            assertTrue(label((XSSFRow) sheet.getRow(row.getRowNum() + 2))
                                     .startsWith("APU descripción: "));
                         }
                         if (printedIdentity(row)) {
-                            if (text.startsWith("APU UUID: ")) assertEquals(identity, text);
+                            if (text.startsWith("APU código: ")) assertEquals(identity, text);
                             assertTrue(text.length() <= 110);
                             for (int column = 1; column <= 5; column++) assertNull(row.getCell(column));
                             assertTrue(row.getCell(0).getCellStyle().getWrapText());
@@ -586,7 +575,7 @@ class ApuXlsxLayoutFormatTest {
                 for (var raw : sheet) {
                     var row = (XSSFRow) raw;
                     String text = label(row);
-                    if (text.startsWith("APU UUID: ")) schema = null;
+                    if (text.startsWith("APU código: ")) schema = null;
                     var block = blocks.stream()
                             .filter(b -> b.etiqueta().equals(text))
                             .findFirst();

@@ -157,7 +157,7 @@ public final class ApuPdfRenderer {
         };
     }
 
-    private static String sectionTitle(SeccionTipo type, boolean suffix) {
+    static String sectionTitle(SeccionTipo type, boolean suffix) {
         String name = switch (type) {
             case EQUIPO -> "EQUIPOS";
             case MANO_OBRA -> "MANO DE OBRA";
@@ -292,8 +292,6 @@ public final class ApuPdfRenderer {
 
         @Override
         public void onStartPage(PdfWriter writer, Document doc) {
-            ColumnText.showTextAligned(
-                    writer.getDirectContent(), Element.ALIGN_LEFT, new Phrase("APU " + apu.id(), font), 24, 818, 0);
             String code = safe(apu.codigo());
             String label = code.codePointCount(0, code.length()) <= 40 && !code.contains("\n")
                     ? "Código: " + code
