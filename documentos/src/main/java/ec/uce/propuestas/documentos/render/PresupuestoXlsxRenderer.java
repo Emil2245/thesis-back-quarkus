@@ -167,7 +167,8 @@ public final class PresupuestoXlsxRenderer {
 
     private static List<String> cierre(Snapshot s) {
         var result = new ArrayList<String>();
-        result.add("Nota: los precios no incluyen IVA");
+        String mensaje = s.parametros().mensajeFooter();
+        if (NotaIva.hayQuePonerla(mensaje)) result.add(NotaIva.TEXTO);
         if (s.notas() != null && !s.notas().isBlank()) result.add(seguro(s.notas()));
         var porRol = new LinkedHashMap<String, List<Firmante>>();
         for (var rol : List.of("CONSOLIDADO", "APROBADO")) porRol.put(rol, new ArrayList<>());
@@ -184,9 +185,7 @@ public final class PresupuestoXlsxRenderer {
                 result.add("FIRMA:");
             }
         });
-        if (s.parametros().mensajeFooter() != null
-                && !s.parametros().mensajeFooter().isBlank())
-            result.add(seguro(s.parametros().mensajeFooter()));
+        if (mensaje != null && !mensaje.isBlank() && !NotaIva.esSoloLaNota(mensaje)) result.add(seguro(mensaje));
         return List.copyOf(result);
     }
 
