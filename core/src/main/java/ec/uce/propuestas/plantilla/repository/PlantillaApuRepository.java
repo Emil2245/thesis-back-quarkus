@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.Session;
 
 @ApplicationScoped
 public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaApu, Long> {
@@ -48,6 +49,36 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                         PlantillaApu.Tipo.PERSONAL,
                         callerUsuarioId)
                 .list();
+    }
+
+    /** Una línea de plantilla que puede ser de un insumo. Sin el identificador, lo nombra solo por su texto. */
+    public record LineaDeInsumo(Long plantillaId, boolean nombraAlCentral, String descripcion, String unidad) {}
+
+    /**
+     * Las líneas de una sección que nombran este insumo por su identificador o, si no traen ninguno, por su código o
+     * uno derivado ({@code CodigoDerivado}). En este caso falta comparar el texto.
+     *
+     * @param usuarioId dueño de las plantillas; nulo para mirar todas
+     */
+    public List<LineaDeInsumo> lineasQueNombran(UUID insumoPublicId, String seccion, String raiz, Long usuarioId) {
+        return getEntityManager()
+                .unwrap(Session.class)
+                .createNativeQuery(
+                        "select p.id, l->>'insumoCentralId' is not null, l->>'insumoDescripcion', l->>'insumoUnidad' "
+                                + "from plantilla_apu p cross join lateral jsonb_path_query(p.snapshot_secciones, "
+                                + "'$.secciones[*] ? (@.tipo == $tipo).lineas[*]', jsonb_build_object('tipo', cast(:tipo as text))) l "
+                                + "where (l->>'insumoCentralId' = :insumo or l->>'insumoCentralId' is null "
+                                + "and regexp_replace(l->>'insumoCodigo', ' \\([0-9]+\\)$', '') = :raiz) "
+                                + "and (cast(:usuario as bigint) is null or p.usuario_id = cast(:usuario as bigint))",
+                        Object[].class)
+                .setParameter("tipo", seccion)
+                .setParameter("insumo", insumoPublicId.toString())
+                .setParameter("raiz", raiz)
+                .setParameter("usuario", usuarioId, Long.class)
+                .getResultList()
+                .stream()
+                .map(f -> new LineaDeInsumo(((Number) f[0]).longValue(), (Boolean) f[1], (String) f[2], (String) f[3]))
+                .toList();
     }
 
     /** Plan 036 — lookup administrativo restringido a plantillas SISTEMA. */

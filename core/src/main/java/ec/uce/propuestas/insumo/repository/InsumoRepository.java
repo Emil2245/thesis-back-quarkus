@@ -179,6 +179,17 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
                 .getSingleResult();
     }
 
+    /** En cuántos APU está, contando los de todas las versiones. */
+    public long contarApuQueUsan(Long insumoId) {
+        return getEntityManager()
+                .createQuery(
+                        "select count(distinct s.apuId) from ApuDetalle d, ApuSeccion s "
+                                + "where d.insumoId = :insumoId and s.id = d.seccionId",
+                        Long.class)
+                .setParameter("insumoId", insumoId)
+                .getSingleResult();
+    }
+
     /**
      * Plan 032 (P-18) — una fila de APU que referencia el insumo, con el APU al
      * que pertenece y el tipo de su sección. El {@link ApuDetalle} viaja entero

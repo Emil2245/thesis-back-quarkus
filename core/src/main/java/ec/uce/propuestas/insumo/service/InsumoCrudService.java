@@ -13,6 +13,7 @@ import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import ec.uce.propuestas.insumo.mapper.InsumoMapper;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
+import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import ec.uce.propuestas.recalculo.Alcance;
@@ -30,7 +31,8 @@ import java.util.UUID;
 /**
  * CRUD de insumo con reglas D-06 (unidad fija 'h' para MO/Equipo y restricciones
  * de edición de unidad), D-08 (no eliminar si está referenciado) y unicidad de
- * (base, codigo). Fallos -> {@link ProblemaException}.
+ * (base, codigo). El código se puede cambiar siempre; el tipo, solo si nada usa el
+ * insumo (plan 066). Fallos -> {@link ProblemaException}.
  *
  * <p>Plan 07 — el {@code insumoId} de los métodos públicos es el {@code publicId}
  * UUIDv7 (identidad externa inmutable). El seam resuelve UUID → BIGINT interno
@@ -48,6 +50,9 @@ public class InsumoCrudService {
 
     @Inject
     ApuRepository apuRepository;
+
+    @Inject
+    PlantillaApuRepository plantillaApuRepository;
 
     @Inject
     BaseInsumosRepository baseInsumosRepository;
@@ -68,9 +73,7 @@ public class InsumoCrudService {
     }
 
     private InsumoResponse crear(Long baseId, InsumoCrearRequest req, boolean emitirAuditoria) {
-        if (insumoRepository.findByBaseYcodigo(baseId, req.codigo()).isPresent()) {
-            throw ProblemaException.validacion("Código duplicado en esta base");
-        }
+        exigirCodigoLibre(baseId, req.codigo());
         Insumo e = new Insumo();
         e.baseId = baseId;
         e.codigo = req.codigo();
@@ -107,9 +110,13 @@ public class InsumoCrudService {
     }
 
     private void guardarCambios(Insumo e, InsumoEditarRequest req) {
+        if (req.codigo() != null && !req.codigo().equals(e.codigo)) exigirCodigoLibre(e.baseId, req.codigo());
+        if (req.tipo() != null && req.tipo() != e.tipo) exigirSinUso(e);
         IdentidadInsumo antes = IdentidadInsumo.de(e);
         String descripcionAnterior = e.descripcion;
         String unidadAnterior = e.unidad;
+        if (req.codigo() != null) e.codigo = req.codigo();
+        if (req.tipo() != null) e.tipo = req.tipo();
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());
         if (!antes.esDe(e)) e.insumoCentralId = null; // El usuario lo convirtió en otro (plan 060).
@@ -121,6 +128,56 @@ public class InsumoCrudService {
         if (!e.descripcion.equals(descripcionAnterior)) insumoRepository.copiarDescripcionAFilas(e);
         if (!e.unidad.equals(unidadAnterior)) insumoRepository.copiarUnidadAFilas(e);
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_EDITADO, Map.of());
+    }
+
+    private void exigirCodigoLibre(Long baseId, String codigo) {
+        if (insumoRepository.findByBaseYcodigo(baseId, codigo).isPresent()) {
+            throw ProblemaException.validacion("Código duplicado en esta base");
+        }
+    }
+
+    /**
+     * El tipo decide la fórmula de la fila, su bloque y la base de la herramienta menor. Con el proyecto bloqueado
+     * ({@link #bloquearYLeer}), ninguna otra petición puede agregarlo a un APU entre esta comprobación y el guardado.
+     */
+    private void exigirSinUso(Insumo e) {
+        long apus = insumoRepository.contarApuQueUsan(e.id);
+        if (apus > 0) {
+            throw ProblemaException.conflicto(
+                    "insumo-en-uso",
+                    "No se puede cambiar el tipo: el insumo se usa en " + apus
+                            + " APU, contando todas las versiones. Crea otro insumo con el tipo correcto y"
+                            + " reemplázalo en esos APU");
+        }
+        long plantillas = contarPlantillasQueUsan(e);
+        if (plantillas > 0) {
+            throw ProblemaException.conflicto(
+                    "insumo-en-uso",
+                    "No se puede cambiar el tipo: el insumo se usa en " + plantillas
+                            + (plantillas == 1 ? " plantilla" : " plantillas")
+                            + " de APU. Crea otro insumo con el tipo correcto");
+        }
+    }
+
+    /**
+     * Las plantillas que toman su insumo de esta base: de una central, cualquiera; de una personal, las de su dueño.
+     * Con otro tipo no lo reconocerían y su fila quedaría pendiente. Las de un insumo de un proyecto no cuentan: nunca
+     * lo nombran a él, sino al central del que vino o su texto.
+     */
+    private long contarPlantillasQueUsan(Insumo e) {
+        BaseInsumos base = baseInsumosRepository.findById(e.baseId);
+        if (base == null || base.tipo == TipoBase.PROYECTO) return 0;
+        IdentidadInsumo identidad = IdentidadInsumo.de(e);
+        return plantillaApuRepository
+                .lineasQueNombran(e.publicId, e.tipo.name(), CodigoDerivado.raiz(e.codigo), base.usuarioId)
+                .stream()
+                .filter(l -> l.nombraAlCentral()
+                        || l.descripcion() == null
+                        || l.unidad() == null
+                        || identidad.equals(new IdentidadInsumo(e.tipo, l.descripcion(), l.unidad())))
+                .map(l -> l.plantillaId())
+                .distinct()
+                .count();
     }
 
     /** D-08: no permite borrar si el insumo está vinculado a un APU. */
