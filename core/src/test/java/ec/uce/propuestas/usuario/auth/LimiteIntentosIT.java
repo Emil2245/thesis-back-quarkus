@@ -46,6 +46,29 @@ class LimiteIntentosIT {
                 .body("mensaje", containsString("Demasiados intentos fallidos"));
     }
 
+    /** H-16 — un correo más largo de lo que admite el estándar es un 400 en todas las rutas públicas, no un 500. */
+    @Test
+    void un_correo_de_mas_de_254_caracteres_es_un_400() {
+        String dominio = ("b".repeat(50) + ".").repeat(4) + "com";
+        String justo = "a".repeat(254 - 1 - dominio.length()) + "@" + dominio;
+        login(justo, MALA).statusCode(401);
+
+        String largo = "a" + justo;
+        login(largo, MALA).statusCode(400).body("codigo", equalTo("validacion"));
+        for (var ruta : java.util.Map.of(
+                        "recuperar", new RecuperarPasswordRequest(largo),
+                        "reenviar-verificacion", new ReenviarVerificacionRequest(largo),
+                        "registro", new RegistroRequest("Largo", largo, CLAVE, CLAVE, true))
+                .entrySet()) {
+            given().contentType(JSON)
+                    .body(ruta.getValue())
+                    .post("/api/v1/auth/" + ruta.getKey())
+                    .then()
+                    .statusCode(400)
+                    .body("codigo", equalTo("validacion"));
+        }
+    }
+
     @Test
     void cuatro_fallos_no_bloquean() {
         registrarYVerificar("max@ex.com");

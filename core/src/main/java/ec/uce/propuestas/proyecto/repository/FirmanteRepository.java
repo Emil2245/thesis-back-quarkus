@@ -33,8 +33,9 @@ public class FirmanteRepository implements PanacheRepositoryBase<Firmante, Long>
                 .firstResultOptional();
     }
 
-    public boolean existeRolOrden(Long proyectoId, RolFirmante rol, Short orden) {
-        return count("proyectoId = ?1 and rol = ?2 and orden = ?3", proyectoId, rol, orden) > 0;
+    public Optional<Firmante> findByRolYOrden(Long proyectoId, RolFirmante rol, Short orden) {
+        return find("proyectoId = ?1 and rol = ?2 and orden = ?3", proyectoId, rol, orden)
+                .firstResultOptional();
     }
 
     /**

@@ -162,15 +162,13 @@ public class TokenService {
     @Transactional
     public TokenUsuario consumeOneTimeToken(String rawToken, Set<TipoToken> expectedTipos) {
         String hash = sha256Hex(rawToken);
-        TokenUsuario tu = TokenUsuario.find("tokenHash", hash).firstResult();
-        if (tu == null
-                || !expectedTipos.contains(tu.tipo)
-                || tu.expiraEn.isBefore(Instant.now())
-                || tu.usadoEn != null) {
-            return null;
-        }
-        tu.usadoEn = Instant.now();
-        return tu;
+        // Como en rotateRefreshToken: de varias peticiones a la vez, la base deja gastarlo a una sola.
+        int gastados = TokenUsuario.update(
+                "usadoEn = ?1 WHERE tokenHash = ?2 AND tipo IN ?3 AND usadoEn IS NULL AND expiraEn > ?1",
+                Instant.now(),
+                hash,
+                expectedTipos);
+        return gastados == 0 ? null : TokenUsuario.find("tokenHash", hash).firstResult();
     }
 
     /** Gasta los tokens pendientes de ese tipo: solo debe valer el último que se emita. */

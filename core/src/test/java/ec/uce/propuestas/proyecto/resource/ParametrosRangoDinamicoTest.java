@@ -5,12 +5,15 @@ import static io.restassured.http.ContentType.JSON;
 import static org.hamcrest.Matchers.equalTo;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -299,5 +302,80 @@ class ParametrosRangoDinamicoTest {
                 .then()
                 .statusCode(200)
                 .body("porcentajeHerramientaMenor", equalTo(0.0500f));
+    }
+
+    /** H-20 — el % de indirectos propio de un APU tiene el mismo rango que el del proyecto. */
+    @Test
+    void el_porcentaje_de_indirectos_de_un_apu_respeta_el_rango_del_sistema() throws Exception {
+        ObraApi obra = ObraApi.conToken(registrar("h20@ex.com"));
+        String apu = obra.apu("IND");
+        String capitulo = obra.capitulo("Capítulo");
+        obra.rubro(capitulo, apu, "1");
+        String material = obra.insumo("MAT", "MATERIAL", "1.00");
+        ciDelProyecto(obra, "0.2000").statusCode(200);
+        ciDelApu(obra, apu, "0.8000").statusCode(200);
+
+        rangoCi("0.1000", "0.3000");
+        try {
+            for (String fuera : new String[] {"0.5000", "0.0500"}) {
+                String mensaje =
+                        ciDelProyecto(obra, fuera).statusCode(400).extract().path("mensaje");
+                ciDelApu(obra, apu, fuera).statusCode(400).body("mensaje", equalTo(mensaje));
+                obra.req()
+                        .body(Map.of(
+                                "descripcion",
+                                "Manual",
+                                "unidad",
+                                "u",
+                                "porcentajeIndirecto",
+                                fuera,
+                                "detalles",
+                                List.of(Map.of("seccionTipo", "MATERIAL", "insumoId", material, "cantidad", "1"))))
+                        .post("/api/v1/presupuestos/" + obra.presupuestoId + "/apus/completo")
+                        .then()
+                        .statusCode(400)
+                        .body("mensaje", equalTo(mensaje));
+            }
+
+            // Lo que ya estaba fuera del rango se copia tal cual.
+            obra.req()
+                    .body(Map.of())
+                    .post("/api/v1/apus/" + apu + "/duplicar")
+                    .then()
+                    .statusCode(201);
+            obra.duplicarVersion();
+            obra.req()
+                    .body(Map.of("nombre", "Copia"))
+                    .post("/api/v1/proyectos/" + obra.proyectoId + "/copias")
+                    .then()
+                    .statusCode(201);
+
+            ciDelApu(obra, apu, "0.3000").statusCode(200);
+            ciDelApu(obra, apu, "null").statusCode(200);
+        } finally {
+            rangoCi("0.0000", "1.0000");
+        }
+    }
+
+    private static ValidatableResponse ciDelProyecto(ObraApi obra, String valor) {
+        return obra.req()
+                .body(Map.of(
+                        "porcentajeIndirecto", valor, "ciIndividualHabilitado", true, "politicaOverrides", "PRESERVAR"))
+                .put("/api/v1/proyectos/" + obra.proyectoId + "/ci")
+                .then();
+    }
+
+    private static ValidatableResponse ciDelApu(ObraApi obra, String apu, String valor) {
+        return obra.req()
+                .body(valor)
+                .patch("/api/v1/apus/" + apu + "/porcentaje-indirecto")
+                .then();
+    }
+
+    private void rangoCi(String min, String max) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate("UPDATE parametros_sistema SET rango_ci_min = " + min + ", rango_ci_max = " + max);
+        }
     }
 }

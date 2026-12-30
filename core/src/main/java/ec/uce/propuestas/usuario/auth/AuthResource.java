@@ -24,7 +24,7 @@ public class AuthResource {
     AuthService svc;
 
     @ConfigProperty(name = "app.auth.reenvio-cooldown")
-    Duration reenvioTtl;
+    Duration esperaEntreCorreos;
 
     // POST /auth/registro
     @POST
@@ -51,8 +51,8 @@ public class AuthResource {
     @Path("/reenviar-verificacion")
     @PermitAll
     public Response reenviarVerificacion(@Valid ReenviarVerificacionRequest r) {
-        svc.reenviarVerificacion(r.email(), reenvioTtl);
-        return Response.accepted().build();
+        svc.reenviarVerificacion(r.email(), esperaEntreCorreos);
+        return Response.accepted().build(); // siempre 202, también si aún no toca reenviar
     }
 
     // POST /auth/login
@@ -90,7 +90,7 @@ public class AuthResource {
     @Path("/recuperar")
     @PermitAll
     public Response recuperar(@Valid RecuperarPasswordRequest r) {
-        svc.iniciarRecuperacion(r.email());
+        svc.iniciarRecuperacion(r.email(), esperaEntreCorreos);
         return Response.accepted().build(); // always 202 — anti-enumeration
     }
 

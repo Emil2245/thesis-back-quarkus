@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -490,38 +491,118 @@ class AdminBaseCentralResourceIT {
                 .body("errores", hasSize(0));
     }
 
+    /** H-12 — la validación informa lo mismo que la importación y no guarda nada. */
     @Test
-    void TC_ABC_REST_15_admin_solo_validar_csv_devuelve_200_sin_crear() {
-        String adminToken = registrarSuperAdmin("admin-csv-val@ex.com");
+    void TC_ABC_REST_15_solo_validar_da_los_errores_y_los_conteos_sin_guardar() throws Exception {
+        String admin = registrarSuperAdmin("admin-csv-val@ex.com");
+        String base = crearBaseCentral(admin, "Base solo validar");
+        crearInsumoCentral(admin, base, "MAT-IGUAL");
+        crearInsumoCentral(admin, base, "MAT-CAMBIA");
+        String antes = insumosDe(base);
+        String csv = "codigo,tipo,descripcion,unidad,precio\n"
+                + "MAT-NUEVO,MATERIAL,Material nuevo,kg,1.25\n"
+                + "MAT-IGUAL,MATERIAL,Referencia defensiva,kg,1.0\n"
+                + "MAT-CAMBIA,MATERIAL,Referencia defensiva,kg,2.0\n"
+                + "MAL-PRECIO,MATERIAL,Malo,kg,-5.00\n"
+                + "MAL-TIPO,INVALIDO,Otro,kg,1.00\n"
+                + "MAT-IGUAL,TRANSPORTE,Con otro tipo,kg,1.0\n";
 
-        String idBase = given().contentType(JSON)
-                .header("Authorization", "Bearer " + adminToken)
-                .body(Map.of("nombre", "Base solo validar"))
-                .when()
-                .post("/api/v1/admin/bases-centrales")
+        Response previsto = importar(admin, base, csv, "?soloValidar=true");
+        previsto.then()
+                .statusCode(200)
+                .body("creados", equalTo(1))
+                .body("actualizados", equalTo(1))
+                .body("sinCambios", equalTo(1))
+                .body("errores.fila", equalTo(java.util.List.of(5, 6, 7)));
+        org.junit.jupiter.api.Assertions.assertEquals(antes, insumosDe(base));
+
+        Response real = importar(admin, base, csv, "");
+        org.junit.jupiter.api.Assertions.assertEquals(previsto.asString(), real.asString());
+        org.junit.jupiter.api.Assertions.assertNotEquals(antes, insumosDe(base));
+    }
+
+    private static Response importar(String token, String base, String csv, String consulta) {
+        return given().header("Authorization", "Bearer " + token)
+                .multiPart("archivo", "insumos.csv", csv.getBytes(), "text/csv")
+                .post("/api/v1/admin/bases-centrales/" + base + "/insumos/import" + consulta);
+    }
+
+    private String insumosDe(String base) throws Exception {
+        try (Connection con = ds.getConnection();
+                PreparedStatement ps = con.prepareStatement("SELECT coalesce(string_agg(to_jsonb(i)::text, chr(10) "
+                        + "ORDER BY i.id), '') FROM insumo i WHERE base_id = ?")) {
+            ps.setLong(1, lookupBaseInterna(base));
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        }
+    }
+
+    // ========================================================================
+    // H-05 — una base archivada es un 404 para los usuarios aunque sepan su identificador
+    // ========================================================================
+
+    @Test
+    void una_base_archivada_no_se_lee_ni_se_copia_ni_se_usa_pero_el_administrador_la_mantiene() {
+        String admin = registrarSuperAdmin("admin-archivo@ex.com");
+        String base = crearBaseCentral(admin, "Se archivará");
+        String copiado = crearInsumoCentral(admin, base, "MAT-1");
+        String sinCopiar = crearInsumoCentral(admin, base, "MAT-2");
+        ObraApi obra = ObraApi.nueva(mailbox, "user-archivo@ex.com");
+        String apu = obra.apu("ANTES");
+        obra.rubro(obra.capitulo("Capítulo"), apu, "1");
+        obra.fila(apu, "MATERIAL", copiado, "1", null);
+
+        ObraApi.req(admin)
+                .post("/api/v1/admin/bases-centrales/" + base + "/archivar")
+                .then()
+                .statusCode(200);
+
+        String insumos = "/api/v1/bases-centrales/" + base + "/insumos";
+        obra.req().get(insumos).then().statusCode(404).body("codigo", equalTo("no-encontrado"));
+        obra.req()
+                .body(Map.of("fuenteTipo", "CENTRAL", "baseId", base))
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/insumos/copiar")
+                .then()
+                .statusCode(404);
+        for (String insumo : new String[] {copiado, sinCopiar}) {
+            obra.req()
+                    .body(Map.of("seccionTipo", "MATERIAL", "insumoId", insumo, "cantidad", "1"))
+                    .post("/api/v1/apus/" + apu + "/detalles")
+                    .then()
+                    .statusCode(404);
+        }
+
+        // Lo copiado sigue en el proyecto, se puede volver a usar y se duplica con él.
+        String enProyecto = obra.leer("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                .getString("items.find { it.codigo == 'MAT-1' }.id");
+        obra.fila(apu, "MATERIAL", enProyecto, "1", null);
+        String copia = obra.req()
+                .body(Map.of())
+                .post("/api/v1/proyectos/" + obra.proyectoId + "/copias")
                 .then()
                 .statusCode(201)
                 .extract()
-                .path("id");
-
-        String csv = "codigo,descripcion,unidad,precio\n" + "MAT-V-1,Material 1,kg,1.25\n";
-
-        given().header("Authorization", "Bearer " + adminToken)
-                .multiPart("archivo", "insumos.csv", csv.getBytes(), "text/csv")
-                .when()
-                .post("/api/v1/admin/bases-centrales/" + idBase + "/insumos/import?soloValidar=true")
+                .path("proyecto.id");
+        obra.req()
+                .get("/api/v1/proyectos/" + copia + "/insumos")
                 .then()
                 .statusCode(200)
-                .body("creados", equalTo(0))
-                .body("actualizados", equalTo(0));
+                .body("items.codigo", equalTo(java.util.List.of("MAT-1")));
 
-        // Sin upsert real, el total sigue en 0.
-        given().header("Authorization", "Bearer " + adminToken)
-                .when()
-                .get("/api/v1/admin/bases-centrales")
+        // El administrador la sigue viendo, editando y borrando.
+        ObraApi.req(admin).get(insumos).then().statusCode(200).body("items", hasSize(2));
+        ObraApi.req(admin)
+                .body(Map.of("nombre", "Archivada y renombrada"))
+                .put("/api/v1/admin/bases-centrales/" + base)
                 .then()
-                .statusCode(200)
-                .body("items[0].totalInsumos", equalTo(0));
+                .statusCode(200);
+        crearInsumoCentral(admin, base, "MAT-3");
+        ObraApi.req(admin)
+                .delete("/api/v1/admin/bases-centrales/" + base)
+                .then()
+                .statusCode(204);
     }
 
     // ========================================================================

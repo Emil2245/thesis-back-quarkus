@@ -6,4 +6,4 @@ import jakarta.validation.constraints.Size;
 
 public record PerfilActualizarRequest(
         @NotBlank @Size(max = 200) String nombre,
-        @NotBlank @Email @Size(max = 320) String email) {}
+        @NotBlank @Email @Size(max = 254) String email) {}

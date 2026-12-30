@@ -54,7 +54,10 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
         }
 
         // Interbloqueo: PostgreSQL canceló esta operación para que la otra terminara. No se guardó nada.
-        if (esInterbloqueo(t)) {
+        // Unicidad: los servicios la comprueban antes de guardar, así que otra operación se adelantó.
+        boolean duplicado = tieneSqlState(t, "23505");
+        if (duplicado) LOG.warnf("Valor único ya guardado por otra operación: %s", restriccion(t));
+        if (duplicado || esInterbloqueo(t)) {
             return Response.status(409)
                     .entity(new ErrorPayload(
                             "operacion-simultanea",
@@ -76,6 +79,14 @@ public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
 
     public static boolean esImporteQueNoCabe(Throwable t) {
         return tieneSqlState(t, "22003");
+    }
+
+    /** Solo el nombre: el mensaje de PostgreSQL incluye el valor repetido, que puede ser un correo. */
+    private static String restriccion(Throwable t) {
+        for (Throwable causa = t; causa != null; causa = causa.getCause()) {
+            if (causa instanceof org.hibernate.exception.ConstraintViolationException c) return c.getConstraintName();
+        }
+        return "desconocida";
     }
 
     private static boolean tieneSqlState(Throwable t, String estado) {

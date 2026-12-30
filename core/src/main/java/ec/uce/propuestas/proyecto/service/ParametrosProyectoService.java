@@ -54,13 +54,9 @@ public class ParametrosProyectoService {
         Proyecto proyecto = proyectoService.validarPropietario(usuarioId, proyectoPublicId);
         ParametrosSistema sistema = leerSistema();
         PorcentajeConverter.validarDecimales(req.porcentajeHerramientaMenor(), "porcentajeHerramientaMenor");
-        PorcentajeConverter.validarDecimales(req.porcentajeIndirecto(), "porcentajeIndirecto");
         validarRangoDinamico(
                 req.porcentajeHerramientaMenor(), sistema.rangoHmMin, sistema.rangoHmMax, "porcentajeHerramientaMenor");
-        if (req.porcentajeIndirecto() != null) {
-            validarRangoDinamico(
-                    req.porcentajeIndirecto(), sistema.rangoCiMin, sistema.rangoCiMax, "porcentajeIndirecto");
-        }
+        validarRangoIndirecto(req.porcentajeIndirecto());
         validarRangoDinamico(req.iva(), sistema.rangoIvaMin, sistema.rangoIvaMax, "iva");
 
         ParametrosProyecto p = obtenerOCrear(proyecto.id);
@@ -238,6 +234,13 @@ public class ParametrosProyectoService {
         PorcentajeConverter.validarDecimales(valor, "porcentajeHerramientaMenor");
         ParametrosSistema sistema = leerSistema();
         validarRangoDinamico(valor, sistema.rangoHmMin, sistema.rangoHmMax, "porcentajeHerramientaMenor");
+    }
+
+    /** Mismo rango para el % del proyecto y para el propio de un APU. {@code null} hereda y siempre vale. */
+    public void validarRangoIndirecto(BigDecimal valor) {
+        PorcentajeConverter.validarDecimales(valor, "porcentajeIndirecto");
+        ParametrosSistema sistema = leerSistema();
+        validarRangoDinamico(valor, sistema.rangoCiMin, sistema.rangoCiMax, "porcentajeIndirecto");
     }
 
     private static void validarRangoDinamico(BigDecimal valor, BigDecimal min, BigDecimal max, String campo) {

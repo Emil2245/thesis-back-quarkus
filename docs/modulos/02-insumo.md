@@ -144,6 +144,7 @@ ec/uce/propuestas/insumo/
   proyecto. Campos copiados: `codigo, tipo, descripcion, unidad,
   precioUnitario`; `baseId` se setea a la base destino; la BD genera un
   `publicId` UUIDv7 fresco. Ediciones posteriores del CENTRAL NO se propagan.
+  Si la base está archivada → `404 no-encontrado`.
 - **PERSONAL del dueño del proyecto** → igual que CENTRAL (copia).
 - **PERSONAL de otro dueño** → `404 no-encontrado`.
 - **Sin duplicar ni sustituir (D-07, [`plans/053`](../../plans/053-edicion-simultanea-e-insumos-de-plantilla.md)):**
@@ -180,7 +181,7 @@ Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 
 **BaseInsumosResource** `@Path("/bases-central")` (usuario)
 - `GET ""` → `BaseInsumosResponse[]` (no archivadas)
-- `GET "/{baseId}/insumos?tipo&q&page"` → `Page<InsumoResponse>`
+- `GET "/{baseId}/insumos?tipo&q&page"` → `Page<InsumoResponse>` (archivada → 404, salvo para `SUPER_ADMIN`)
 
 **BasesPersonalesResource** `@Path("/bases-personales")` `@RolesAllowed({USUARIO,SUPER_ADMIN})`
 (WU-05, N04 §A9). Dueño, tipo y ausencia de proyecto padre se fijan siempre

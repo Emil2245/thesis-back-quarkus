@@ -141,7 +141,7 @@ class Plan038LogActividadIT {
         authService.cambiarPassword("audit@ex.com", new PasswordCambiarRequest("Pass1234", "NewPass99", "NewPass99"));
 
         mailbox.clear();
-        authService.iniciarRecuperacion("audit@ex.com");
+        authService.iniciarRecuperacion("audit@ex.com", java.time.Duration.ofSeconds(60));
         authService.restablecerPassword(
                 new RestablecerPasswordRequest(tokenCorreo("reset", "audit@ex.com"), "ResetPass9", "ResetPass9"));
 

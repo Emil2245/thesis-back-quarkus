@@ -305,12 +305,13 @@ public class InsumoRepository implements PanacheRepositoryBase<Insumo, Long> {
                 .findFirst();
     }
 
-    /** Resuelve por UUID público únicamente cuando el insumo pertenece a una base CENTRAL. */
-    public Optional<Insumo> findCentralByPublicId(UUID publicId) {
+    /** Resuelve por UUID público únicamente cuando el insumo pertenece a una base CENTRAL sin archivar. */
+    public Optional<Insumo> findCentralActivoByPublicId(UUID publicId) {
         return getEntityManager()
                 .createQuery(
                         "select i from Insumo i, BaseInsumos b "
-                                + "where i.publicId = :publicId and i.baseId = b.id and b.tipo = :tipoCentral",
+                                + "where i.publicId = :publicId and i.baseId = b.id and b.tipo = :tipoCentral "
+                                + "and b.archivada = false",
                         Insumo.class)
                 .setParameter("publicId", publicId)
                 .setParameter("tipoCentral", TipoBase.CENTRAL)

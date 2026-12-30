@@ -34,9 +34,16 @@ public class UsuarioRepository implements PanacheRepositoryBase<Usuario, Long> {
         return count("lower(email) = ?1", normalizarEmail(email)) > 0;
     }
 
-    /** Si la cuenta de ese correo está activa y es SUPER_ADMIN en este momento. */
-    public boolean esAdministradorActivo(String email) {
-        return count("email = ?1 and activo and rol = ?2", email, Rol.SUPER_ADMIN) > 0;
+    /** Lo que decide si una cuenta puede seguir operando con un token ya emitido. */
+    public record Acceso(boolean activo, Rol rol) {}
+
+    /** Estado actual de la cuenta con ese correo, tal como va en el token. No carga la entidad. */
+    public Optional<Acceso> buscarAcceso(String email) {
+        return getEntityManager()
+                .createQuery("select activo, rol from Usuario where email = ?1", Acceso.class)
+                .setParameter(1, email)
+                .getResultStream()
+                .findFirst();
     }
 
     /**

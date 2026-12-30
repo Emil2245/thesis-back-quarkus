@@ -2,6 +2,7 @@ package ec.uce.propuestas.cronograma.service;
 
 import ec.uce.propuestas.common.ProblemaException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -63,7 +64,7 @@ public final class AvancePatchCalculos {
         if (peso.signum() < 0) {
             throw ProblemaException.validacion("peso negativo al distribuir uniforme");
         }
-        long[] unidades = distribuirUnidades(aUnidades(peso), ordenados.size());
+        BigInteger[] unidades = distribuirUnidades(aUnidades(peso), ordenados.size());
         Map<String, String> resultado = new LinkedHashMap<>();
         for (int i = 0; i < ordenados.size(); i++) {
             resultado.put(ordenados.get(i).toString(), deUnidades(unidades[i]));
@@ -159,9 +160,9 @@ public final class AvancePatchCalculos {
             throw ProblemaException.validacion("El rango fuente no es un segmento máximo actual");
         }
         // Suma del segmento fuente
-        long sumaSegmento = 0L;
+        BigInteger sumaSegmento = BigInteger.ZERO;
         for (int p = inicio; p <= fin; p++) {
-            sumaSegmento += aUnidades(new BigDecimal(mapaActual.get(Integer.toString(p))));
+            sumaSegmento = sumaSegmento.add(aUnidades(new BigDecimal(mapaActual.get(Integer.toString(p)))));
         }
         // Tamaño destino y posibles colisiones fuera del rango fuente:
         // el destino del segmento puede colisionar con claves externas a ambos
@@ -173,7 +174,7 @@ public final class AvancePatchCalculos {
             }
         }
         int n = nuevoFin - nuevoInicio + 1;
-        long[] unidades = distribuirUnidades(sumaSegmento, n);
+        BigInteger[] unidades = distribuirUnidades(sumaSegmento, n);
         // Construir el mapa destino: conservar claves fuera de [inicio,fin] y
         // fuera de [nuevoInicio,nuevoFin], sustituir el rango destino por la
         // distribución uniforme.
@@ -225,36 +226,36 @@ public final class AvancePatchCalculos {
             int max = periodos.get(periodos.size() - 1);
             return new LinkedHashMap<>(distribucionUniforme(objetivo, periodos, Math.max(max, 1)));
         }
-        Map<Integer, Long> nuevos = new java.util.TreeMap<>();
+        Map<Integer, BigInteger> nuevos = new java.util.TreeMap<>();
         BigDecimal sumaAntigua = ordenado.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         // Suma destino proporcional: un mapa parcial sigue parcial (no se inventa programación).
-        long sumaDestino =
+        BigInteger sumaDestino =
                 aUnidades(sumaAntigua.multiply(objetivo).divide(w, EscalaAvance.DECIMALES, RoundingMode.HALF_UP));
         if (ordenado.values().stream().anyMatch(v -> v.signum() < 0)) {
-            long[] iguales = distribuirUnidades(sumaDestino, ordenado.size());
+            BigInteger[] iguales = distribuirUnidades(sumaDestino, ordenado.size());
             int i = 0;
             for (Integer periodo : ordenado.keySet()) {
                 nuevos.put(periodo, iguales[i++]);
             }
         } else {
-            long resto = sumaDestino;
+            BigInteger resto = sumaDestino;
             List<Integer> noCero = new ArrayList<>();
             for (Map.Entry<Integer, BigDecimal> e : ordenado.entrySet()) {
-                long u =
+                BigInteger u =
                         aUnidades(e.getValue().multiply(objetivo).divide(w, EscalaAvance.DECIMALES, RoundingMode.DOWN));
                 nuevos.put(e.getKey(), u);
-                resto -= u;
+                resto = resto.subtract(u);
                 if (e.getValue().signum() != 0) {
                     noCero.add(e.getKey());
                 }
             }
             // Cada parte truncada pierde menos de una unidad: el resto nunca supera el número de períodos no cero.
-            for (int i = noCero.size() - 1; resto > 0; i--, resto--) {
-                nuevos.merge(noCero.get(i), 1L, Long::sum);
+            for (int i = noCero.size() - 1; resto.signum() > 0; i--, resto = resto.subtract(BigInteger.ONE)) {
+                nuevos.merge(noCero.get(i), BigInteger.ONE, BigInteger::add);
             }
         }
         Map<String, String> resultado = new LinkedHashMap<>();
-        for (Map.Entry<Integer, Long> e : nuevos.entrySet()) {
+        for (Map.Entry<Integer, BigInteger> e : nuevos.entrySet()) {
             resultado.put(e.getKey().toString(), deUnidades(e.getValue()));
         }
         return resultado;
@@ -297,23 +298,27 @@ public final class AvancePatchCalculos {
      * Divide el total en partes iguales truncadas y reparte el resto de una en una entre los
      * últimos períodos: las partes difieren como máximo en una unidad y ninguna es negativa.
      */
-    private static long[] distribuirUnidades(long unidadesTotales, int cantidad) {
-        long[] unidades = new long[cantidad];
-        java.util.Arrays.fill(unidades, unidadesTotales / cantidad);
-        for (int i = 1; i <= unidadesTotales % cantidad; i++) {
-            unidades[cantidad - i]++;
+    private static BigInteger[] distribuirUnidades(BigInteger unidadesTotales, int cantidad) {
+        BigInteger[] cocienteYResto = unidadesTotales.divideAndRemainder(BigInteger.valueOf(cantidad));
+        BigInteger[] unidades = new BigInteger[cantidad];
+        java.util.Arrays.fill(unidades, cocienteYResto[0]);
+        for (int i = 1; i <= cocienteYResto[1].intValue(); i++) {
+            unidades[cantidad - i] = unidades[cantidad - i].add(BigInteger.ONE);
         }
         return unidades;
     }
 
-    /** Convierte un decimal de escala ≤ 8 a unidades enteras de {@code 0.00000001}. */
-    static long aUnidades(BigDecimal valor) {
-        return EscalaAvance.ajustar(valor).unscaledValue().longValueExact();
+    /**
+     * Convierte un decimal de escala ≤ 8 a unidades enteras de {@code 0.00000001}. Sin tope: un avance desmedido de un
+     * rubro que casi no pesa se multiplica por miles de millones si su peso sube, y no cabe en un {@code long} (H-04).
+     */
+    static BigInteger aUnidades(BigDecimal valor) {
+        return EscalaAvance.ajustar(valor).unscaledValue();
     }
 
     /** Inverso de {@link #aUnidades}: devuelve string decimal a escala 8 HALF_UP. */
-    static String deUnidades(long unidades) {
-        return BigDecimal.valueOf(unidades, EscalaAvance.DECIMALES).toPlainString();
+    static String deUnidades(BigInteger unidades) {
+        return new BigDecimal(unidades, EscalaAvance.DECIMALES).toPlainString();
     }
 
     /** Resultado de un cálculo que produce un mapa completo. */

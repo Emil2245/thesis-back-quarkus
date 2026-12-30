@@ -61,6 +61,12 @@ public class BaseInsumosRepository implements PanacheRepositoryBase<BaseInsumos,
         return find("publicId = ?1 and tipo = ?2", publicId, TipoBase.CENTRAL).firstResultOptional();
     }
 
+    /** La base central que un usuario puede leer o copiar: una archivada es como si no existiera (D-12). */
+    public Optional<BaseInsumos> findCentralActivaByPublicId(UUID publicId) {
+        return find("publicId = ?1 and tipo = ?2 and archivada = false", publicId, TipoBase.CENTRAL)
+                .firstResultOptional();
+    }
+
     /**
      * Plan 05 — Unicidad lógica del nombre dentro del segmento CENTRAL. Las
      * bases CENTRALES comparten el namespace global (no hay dueño), por lo que
