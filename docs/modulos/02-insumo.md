@@ -117,6 +117,8 @@ ec/uce/propuestas/insumo/
 `importacion/CsvInsumoParser` (PQIRE, sin I/O):
 - `parse(byte[] csv, TipoInsumo tipo)` → `List<FilaInsumo>` (o lanza `csv-invalido`
   si columnas/ilegible). Uso `apache commons-csv`.
+- Separador coma o punto y coma, según la cabecera. Solo con punto y coma el precio puede llevar coma
+  decimal (`12,50`); un precio que podría llevar miles (`1.234`, `1.234,50`) es un error de esa fila.
 
 `ImportacionInsumoService`:
 - `validar(byte[] csv, tipo)` → `ImportResultadoResponse` (soloValidar=true; crea
