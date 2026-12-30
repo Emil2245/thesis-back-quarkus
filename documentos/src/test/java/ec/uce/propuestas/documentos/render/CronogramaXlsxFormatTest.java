@@ -499,4 +499,52 @@ class CronogramaXlsxFormatTest {
             }
         }
     }
+
+    private static Sheet conPeriodos(String nombre, String descripcion, int periodos) {
+        var porcentajes = new ArrayList<String>(Collections.nCopies(periodos, null));
+        porcentajes.set(0, "100.0000");
+        var fila = row("1.1", "R1", descripcion, "u", "2", "3", "6", "100", porcentajes, Map.of(1, "6.000000"));
+        return sheet("COD", nombre, periodos, List.of(fila));
+    }
+
+    /** El encabezado queda a la vista siempre; las columnas, solo si los títulos combinados no se cortan. */
+    @Test
+    void elEncabezadoQuedaFijoConPocosYConMuchosPeriodos() throws Exception {
+        for (int periodos : new int[] {1, 12, 14, 52}) {
+            try (var wb = render(conPeriodos("Proyecto", "Rubro", periodos))) {
+                var sh = wb.getSheetAt(0);
+                var panel = sh.getPaneInformation();
+                assertNotNull(panel, periodos + " períodos");
+                assertEquals(4, panel.getHorizontalSplitPosition(), periodos + " períodos");
+                assertTrue(panel.isFreezePane());
+                int columnas = panel.getVerticalSplitPosition();
+                for (var region : sh.getMergedRegions())
+                    assertTrue(
+                            columnas == 0 || region.getLastColumn() < columnas,
+                            periodos + " períodos: el panel corta " + region.formatAsString());
+            }
+        }
+    }
+
+    /** Las filas fijas dejan sitio a la tabla aunque el nombre no tenga fin; uno de 150 caracteres sale entero. */
+    @Test
+    void unNombreLarguisimoNoLlenaLaPantallaConFilasFijas() throws Exception {
+        String real = "Construcción de la estancia académica ".repeat(4).strip();
+        assertTrue(real.length() >= 150);
+        for (int periodos : new int[] {1, 52}) {
+            try (var wb = render(conPeriodos(real, "Rubro", periodos))) {
+                String texto = wb.getSheetAt(0).getRow(1).getCell(0).getStringCellValue();
+                assertTrue(texto.contains("Proyecto: " + real + "  ·"), texto);
+            }
+            for (String enorme : List.of("Construcción ".repeat(300), "Línea\n".repeat(300)))
+                try (var wb = render(conPeriodos(enorme, "Rubro", periodos))) {
+                    var sh = wb.getSheetAt(0);
+                    float fijas = 0;
+                    for (int r = 0; r < 4; r++) fijas += sh.getRow(r).getHeightInPoints();
+                    assertTrue(fijas <= 200, "alto de las filas fijas " + fijas);
+                    String texto = sh.getRow(1).getCell(0).getStringCellValue();
+                    assertTrue(texto.contains("…  ·  Código: COD  ·  Año: 2026"), texto);
+                }
+        }
+    }
 }

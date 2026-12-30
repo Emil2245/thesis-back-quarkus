@@ -49,6 +49,8 @@ public final class CronogramaXlsxRenderer {
     private static final short ESCALA_REPARTIDA = 55;
 
     private static final int CARACTERES_POR_HOJA = 250;
+    /** Caracteres de cada nombre del encabezado; los reales rondan los 150. */
+    private static final int LARGO_IDENTIDAD = 200;
 
     private CronogramaXlsxRenderer() {}
 
@@ -110,7 +112,7 @@ public final class CronogramaXlsxRenderer {
             sh.getRow(0).setHeightInPoints(24);
             identity(
                     sh.createRow(1),
-                    "Proyecto: " + safe(p.projectName()) + "  ·  Código: " + safe(p.projectCode())
+                    "Proyecto: " + corto(p.projectName()) + "  ·  Código: " + corto(p.projectCode())
                             + "  ·  Año: " + p.year() + "  ·  Unidad: " + p.timeUnit() + "  ·  Períodos: "
                             + p.periodCount()
                             + (p.startDate() == null ? "" : "  ·  Inicio: " + p.startDate()),
@@ -118,12 +120,13 @@ public final class CronogramaXlsxRenderer {
                     identity);
             String institution = Stream.of(p.institution(), p.subdirection())
                     .filter(s -> s != null && !s.isBlank())
+                    .map(CronogramaXlsxRenderer::corto)
                     .collect(Collectors.joining(" · "));
             identity(
                     sh.createRow(2),
                     institution.isEmpty()
                             ? "Sistema APU — Cronograma Valorado de Trabajos"
-                            : "Institución: " + safe(institution),
+                            : "Institución: " + institution,
                     titleWidth,
                     identity);
             for (int i = 0; i < 3; i++) sh.addMergedRegion(new CellRangeAddress(i, i, 0, titleColumns - 1));
@@ -197,6 +200,8 @@ public final class CronogramaXlsxRenderer {
         sh.setMargin(PageMargin.BOTTOM, 0.6);
         sh.getFooter().setCenter("Página &P de &N");
         sh.setRepeatingRows(new CellRangeAddress(3, 3, -1, -1));
+        // Con títulos combinados a todo lo ancho, fijar columnas los cortaría: solo se fijan si van en las de texto.
+        sh.createFreezePane(split ? COLUMNAS_TEXTO : 0, 4);
         if (!split) {
             sh.setFitToPage(true);
             print.setFitWidth((short) 1);
@@ -205,7 +210,6 @@ public final class CronogramaXlsxRenderer {
         }
         print.setScale(ESCALA_REPARTIDA);
         sh.setRepeatingColumns(new CellRangeAddress(-1, -1, 0, COLUMNAS_TEXTO - 1));
-        sh.createFreezePane(COLUMNAS_TEXTO, 4);
         int repeated = IntStream.of(widths).limit(COLUMNAS_TEXTO).sum();
         int used = IntStream.of(widths).limit(FIJAS.length).sum();
         for (int i = FIJAS.length; i < widths.length; i++) {
@@ -254,6 +258,12 @@ public final class CronogramaXlsxRenderer {
 
     private static String periodo(Sheet p, int index) {
         return ("SEMANA".equalsIgnoreCase(p.timeUnit()) ? "Semana " : "Mes ") + (index + 1);
+    }
+
+    /** Un nombre larguísimo se recorta: su fila queda fija y taparía la pantalla. */
+    private static String corto(String value) {
+        String single = safe(value).replaceAll("\\s+", " ").strip();
+        return single.length() <= LARGO_IDENTIDAD ? single : HojaExcel.cortar(single, LARGO_IDENTIDAD) + "…";
     }
 
     private static void identity(Row row, String value, int width, CellStyle style) {
