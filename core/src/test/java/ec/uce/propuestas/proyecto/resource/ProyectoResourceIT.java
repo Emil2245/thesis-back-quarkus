@@ -7,9 +7,12 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import ec.uce.propuestas.proyecto.entity.Proyecto;
+import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import ec.uce.propuestas.support.AuthSupport;
 import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -19,6 +22,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +44,9 @@ class ProyectoResourceIT {
 
     /** UUIDv4 (no v7) bien formado — usado para verificar la frontera de validación 400. */
     private static final String UUID_NO_V7 = "550e8400-e29b-41d4-a716-446655440000";
+
+    @Inject
+    ProyectoRepository proyectoRepository;
 
     @Inject
     RecordingEnviadorCorreo mailbox;
@@ -513,6 +520,21 @@ class ProyectoResourceIT {
             respuestas.forEach(r -> r.then().statusCode(200).body("estado", equalTo("FINALIZADO")));
             respuestas.getLast().then().body("plazoEjecucion", equalTo(9));
         }
+    }
+
+    /** Aunque la transacción ya lo hubiera leído, al bloquearlo se ve lo que otra guardó después. */
+    @Test
+    void bloquear_relee_el_proyecto_que_la_sesion_ya_tenia() {
+        String token = AuthSupport.registrarConToken(mailbox, "releer@ex.com");
+        UUID id = UUID.fromString(crearProyecto(token, "Puente"));
+        QuarkusTransaction.requiringNew().run(() -> {
+            Proyecto leido = proyectoRepository.find("publicId", id).firstResult();
+            editar(token, id.toString(), ", \"plazoEjecucion\": 9").then().statusCode(200);
+            Proyecto bloqueado = proyectoRepository
+                    .bloquearDePropietario(id, leido.usuarioId)
+                    .orElseThrow();
+            assertEquals("9", String.valueOf(bloqueado.plazoEjecucion));
+        });
     }
 
     @Test

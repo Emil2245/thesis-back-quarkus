@@ -10,6 +10,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.Session;
 
 /**
  * Acceso a {@code proyecto}. Las consultas de negocio (listado por propietario,
@@ -89,13 +90,18 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
      * y copias. Vacío si no es del usuario o lo acaban de borrar.
      */
     public Optional<Proyecto> bloquearDePropietario(UUID publicId, Long usuarioId) {
-        return getEntityManager()
-                .createNativeQuery(
+        Session sesion = getEntityManager().unwrap(Session.class);
+        // De un proyecto que la sesión ya tenía, la consulta devuelve la copia anterior: se relee. Con la sesión
+        // vacía, como llegan editar y eliminar, sobra.
+        boolean conDatos = sesion.getStatistics().getEntityCount() > 0;
+        Optional<Proyecto> proyecto = sesion.createNativeQuery(
                         "select * from proyecto where public_id = ?1 and usuario_id = ?2 for update", Proyecto.class)
                 .setParameter(1, publicId)
                 .setParameter(2, usuarioId)
                 .getResultStream()
                 .findFirst();
+        if (conDatos) proyecto.ifPresent(sesion::refresh);
+        return proyecto;
     }
 
     /**
