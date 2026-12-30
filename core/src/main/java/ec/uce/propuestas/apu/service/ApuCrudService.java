@@ -10,7 +10,6 @@ import ec.uce.propuestas.apu.mapper.ApuResumenMapper;
 import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
-import ec.uce.propuestas.common.PorcentajeConverter;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.ReglaPrecio;
 import ec.uce.propuestas.common.UuidV7;
@@ -98,7 +97,7 @@ public class ApuCrudService {
                         .isPresent()) {
             throw ProblemaException.codigoDuplicado("Código duplicado en esta versión del presupuesto");
         }
-        validarPorcentaje(porcentajeIndirecto, BigDecimal.ONE, "porcentajeIndirecto");
+        parametrosService.validarRangoIndirecto(porcentajeIndirecto);
         validarOverrideIndividualHabilitado(presupuestoId, porcentajeIndirecto);
 
         Apu apu = new Apu();
@@ -283,7 +282,7 @@ public class ApuCrudService {
         bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         validarOverrideIndividualHabilitado(apu.presupuestoId, valor);
-        validarPorcentaje(valor, BigDecimal.ONE, "porcentajeIndirecto");
+        parametrosService.validarRangoIndirecto(valor);
         apu.porcentajeIndirecto = valor;
         apuRepository.persist(apu);
         recalculoService.recalcular(new Alcance.Apu(apu.id));
@@ -343,13 +342,6 @@ public class ApuCrudService {
         if (porcentajeIndirecto != null && !parametrosService.obtenerOCrear(proyectoId).ciIndividualHabilitado) {
             throw ProblemaException.conflicto(
                     "ci-individual-deshabilitado", "El CI individual está deshabilitado para este proyecto");
-        }
-    }
-
-    private static void validarPorcentaje(BigDecimal valor, BigDecimal maximo, String campo) {
-        PorcentajeConverter.validarDecimales(valor, campo);
-        if (valor != null && (valor.signum() < 0 || valor.compareTo(maximo) > 0)) {
-            throw ProblemaException.validacion(campo + " fuera del rango permitido");
         }
     }
 
