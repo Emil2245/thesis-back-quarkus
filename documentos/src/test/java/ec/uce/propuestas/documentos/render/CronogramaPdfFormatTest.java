@@ -356,4 +356,20 @@ class CronogramaPdfFormatTest {
         }
         return text.toString();
     }
+
+    @Test
+    void laColumnaUnidadNoPartePalabraYCadaPaginaDiceSuNumero() throws Exception {
+        try (var doc = render(sheet("APU05-CRONO", "Evidencia 52 semanas", 52, fiftyTwoWeekRows()), "a4")) {
+            int pages = doc.getNumberOfPages();
+            assertTrue(pages > 1);
+            for (int page = 1; page <= pages; page++) {
+                var stripper = new PDFTextStripper();
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                String text = stripper.getText(doc);
+                assertTrue(text.contains("Descripción Unidad Cant."), text);
+                assertTrue(text.contains("Página " + page + " de " + pages), text);
+            }
+        }
+    }
 }

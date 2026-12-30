@@ -64,7 +64,7 @@ public final class CronogramaPdfRenderer {
             if (!institution.isEmpty()) centered(doc, "Institución: " + safe(institution), normal);
             doc.add(new Paragraph(" ", header));
             float available = page.getWidth() - 36;
-            float[] fixed = {32, 45, 140, 32, 55, 65, 65, 50};
+            float[] fixed = {32, 45, 136, 36, 55, 65, 65, 50};
             String periodLabel = "SEMANA".equalsIgnoreCase(p.timeUnit()) ? "Semana" : "Mes";
             float periodWidth = Math.max(52, base.getWidthPoint(periodLabel + " " + p.periodCount(), 9) + 6);
             var totals = List.of(
@@ -194,9 +194,30 @@ public final class CronogramaPdfRenderer {
                 doc.add(body);
             }
             doc.close();
-            return out.toByteArray();
+            return numbered(out.toByteArray(), new Font(base, 8));
         } catch (Exception e) {
             throw new RuntimeException("No se pudo generar el PDF del cronograma", e);
+        }
+    }
+
+    /** El total de páginas solo se conoce al cerrar el documento. */
+    private static byte[] numbered(byte[] body, Font font) throws Exception {
+        PdfReader reader = new PdfReader(body);
+        try (var output = new ByteArrayOutputStream()) {
+            PdfStamper stamper = new PdfStamper(reader, output);
+            int pages = reader.getNumberOfPages();
+            for (int page = 1; page <= pages; page++)
+                ColumnText.showTextAligned(
+                        stamper.getOverContent(page),
+                        Element.ALIGN_RIGHT,
+                        new Phrase("Página " + page + " de " + pages, font),
+                        reader.getPageSize(page).getWidth() - 18,
+                        12,
+                        0);
+            stamper.close();
+            return output.toByteArray();
+        } finally {
+            reader.close();
         }
     }
 
