@@ -33,9 +33,7 @@ public class FirmanteService {
     @Transactional
     public FirmanteResponse crear(Long usuarioId, UUID proyectoPublicId, FirmanteCrearRequest req) {
         Proyecto proyecto = proyectoService.validarPropietario(usuarioId, proyectoPublicId);
-        if (firmanteRepository.existeRolOrden(proyecto.id, req.rol(), req.orden())) {
-            throw ProblemaException.validacion("Ya existe un firmante con ese rol y orden");
-        }
+        exigirRolYOrdenLibres(proyecto.id, req, null);
         Firmante f = new Firmante();
         f.proyectoId = proyecto.id;
         f.nombre = req.nombre();
@@ -58,6 +56,7 @@ public class FirmanteService {
         Firmante f = firmanteRepository
                 .findByPublicIdAndProyecto(firmantePublicId, proyecto.id)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Firmante no encontrado"));
+        exigirRolYOrdenLibres(proyecto.id, req, f.id);
         f.nombre = req.nombre();
         f.cargo = req.cargo();
         f.rol = req.rol();
@@ -73,5 +72,15 @@ public class FirmanteService {
                 .findByPublicIdAndProyecto(firmantePublicId, proyecto.id)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Firmante no encontrado"));
         firmanteRepository.delete(f);
+    }
+
+    /** @param propio el firmante que se edita, que puede quedarse como está; nulo al crear */
+    private void exigirRolYOrdenLibres(Long proyectoId, FirmanteCrearRequest req, Long propio) {
+        firmanteRepository
+                .findByRolYOrden(proyectoId, req.rol(), req.orden())
+                .filter(otro -> !otro.id.equals(propio))
+                .ifPresent(otro -> {
+                    throw ProblemaException.validacion("Ya existe un firmante con ese rol y orden");
+                });
     }
 }

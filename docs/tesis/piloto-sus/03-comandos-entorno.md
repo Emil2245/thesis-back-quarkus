@@ -11,9 +11,9 @@ cd thesis-back-quarkus
 ./gradlew --console=plain :documentos:quarkusDev
 ```
 
-Credenciales seed (V004 directo, sin bootstrap manual): `admin@uce.edu.ec` / `admin` (SUPER_ADMIN), `john@uce.edu.ec` / `User123123`, `ana@gmail.com` / `User123123`. El `dev.bru` ya trae `adminEmail`/`adminPassword` por defecto; para override: `bru run ... --env dev --env-var adminEmail=admin@uce.edu.ec --env-var adminPassword=admin`.
+Cuentas de prueba (una base nueva no las trae; créelas con `scripts/cuentas-de-prueba.sh`): `admin@uce.edu.ec` / `admin` (SUPER_ADMIN), `john@uce.edu.ec` / `User123123`, `ana@gmail.com` / `User123123`. El `dev.bru` ya trae `adminEmail`/`adminPassword` por defecto; para override: `bru run ... --env dev --env-var adminEmail=admin@uce.edu.ec --env-var adminPassword=admin`.
 
-El panel `12-admin` usa el SUPER_ADMIN sembrado por V004. No se añade otro seed de producción: para una cuenta temporal distinta, promover una cuenta con `UPDATE usuario SET rol='SUPER_ADMIN' WHERE email='john@uce.edu.ec';`. La request `TC-12-00a` debe fallar con 401 si esas variables siguen vacías.
+El panel `12-admin` usa ese SUPER_ADMIN. Para una cuenta temporal distinta, promover una cuenta con `UPDATE usuario SET rol='SUPER_ADMIN' WHERE email='john@uce.edu.ec';`. La request `TC-12-00a` debe fallar con 401 si esas variables siguen vacías.
 
 Frontend:
 

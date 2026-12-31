@@ -35,7 +35,7 @@ public sealed interface ActividadProgramarRequest
             @JsonProperty("avancePorPeriodo") java.util.Map<String, String> avancePorPeriodo)
             implements ActividadProgramarRequest {}
 
-    /** Distribuci\u00f3n uniforme del peso entre los per\u00edodos listados (escala 4, residual determinista). */
+    /** Distribuci\u00f3n uniforme del peso entre los per\u00edodos listados (escala 8, residual determinista). */
     record Distribuir(
             @JsonProperty("operacion") String operacion,
             @JsonProperty("periodos") java.util.List<Integer> periodos) implements ActividadProgramarRequest {}

@@ -1,0 +1,729 @@
+{
+ "esquema": "comparacion-redondeo-esperado/1",
+ "nota": "Valores esperados de medir.py. En el total, los APU excluidos entran con su precio publicado. total_calculado suma los renglones sin recortar; total_con_renglon_a_6 los pasa antes a 6 decimales HALF_UP, como guarda el motor.",
+ "perfiles": {
+  "CADA_COSTO_A_2": {
+   "costoHora": null,
+   "costoFila": 2,
+   "subtotales": null,
+   "costoDirecto": null,
+   "costoIndirecto": 2,
+   "precioUnitario": 2,
+   "renglon": null
+  },
+  "COSTO_HORA_Y_CADA_COSTO_A_2": {
+   "costoHora": 2,
+   "costoFila": 2,
+   "subtotales": null,
+   "costoDirecto": null,
+   "costoIndirecto": 2,
+   "precioUnitario": 2,
+   "renglon": 2
+  },
+  "FILAS_A_4": {
+   "costoHora": null,
+   "costoFila": 4,
+   "subtotales": null,
+   "costoDirecto": 2,
+   "costoIndirecto": 2,
+   "precioUnitario": 2,
+   "renglon": null
+  },
+  "SOLO_PRECIO_FINAL": {
+   "costoHora": null,
+   "costoFila": null,
+   "subtotales": null,
+   "costoDirecto": null,
+   "costoIndirecto": null,
+   "precioUnitario": 2,
+   "renglon": null
+  },
+  "ESCALONADO_4_3_2": {
+   "costoHora": null,
+   "costoFila": null,
+   "subtotales": 4,
+   "costoDirecto": 3,
+   "costoIndirecto": 3,
+   "precioUnitario": 2,
+   "renglon": null
+  },
+  "PRECIO_A_5": {
+   "costoHora": null,
+   "costoFila": 2,
+   "subtotales": null,
+   "costoDirecto": null,
+   "costoIndirecto": null,
+   "precioUnitario": 5,
+   "renglon": null
+  }
+ },
+ "casos": {
+  "daule-2025-01": {
+   "perfil": "ESCALONADO_4_3_2",
+   "modo": "HALF_UP",
+   "apus": 522,
+   "aciertos": 522,
+   "fallan": [],
+   "total_publicado": "8825554.8605137",
+   "total_calculado": "8825554.8605137",
+   "total_con_renglon_a_6": "8825554.860514",
+   "diferencia_total": "0",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 179,
+     "diferencia_total": "923.2997607"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 222,
+     "diferencia_total": "-507.8304786"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 179,
+     "diferencia_total": "923.2994863"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 222,
+     "diferencia_total": "-507.8305137"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 376,
+     "diferencia_total": "328.2100607"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 374,
+     "diferencia_total": "328.0100607"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 491,
+     "diferencia_total": "-108.52"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 491,
+     "diferencia_total": "-108.52"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 522,
+     "diferencia_total": "0"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 499,
+     "diferencia_total": "-88.57"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 9,
+     "diferencia_total": "1353.950553276"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 5,
+     "diferencia_total": "-49.74571474"
+    }
+   }
+  },
+  "daule-2025-02": {
+   "perfil": "ESCALONADO_4_3_2",
+   "modo": "HALF_UP",
+   "apus": 955,
+   "aciertos": 955,
+   "fallan": [],
+   "total_publicado": "24492074.450999968",
+   "total_calculado": "24492074.451",
+   "total_con_renglon_a_6": "24492074.451",
+   "diferencia_total": "0.000000032",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 372,
+     "diferencia_total": "2359.801000032"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 384,
+     "diferencia_total": "-1395.157799968"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 372,
+     "diferencia_total": "2359.799000032"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 384,
+     "diferencia_total": "-1395.140999968"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 674,
+     "diferencia_total": "1118.544100032"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 646,
+     "diferencia_total": "292.178100032"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 895,
+     "diferencia_total": "-1541.970899968"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 893,
+     "diferencia_total": "-1542.020899968"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 955,
+     "diferencia_total": "0.000000032"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 867,
+     "diferencia_total": "-1171.518399968"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 16,
+     "diferencia_total": "-54.795139968"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 18,
+     "diferencia_total": "-3540.557954968"
+    }
+   }
+  },
+  "daule-2025-03": {
+   "perfil": "SOLO_PRECIO_FINAL",
+   "modo": "HALF_UP",
+   "apus": 1053,
+   "aciertos": 1053,
+   "fallan": [],
+   "total_publicado": "13318245.437140025",
+   "total_calculado": "13318245.4371398",
+   "total_con_renglon_a_6": "13318245.43714",
+   "diferencia_total": "-0.000000225",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 467,
+     "diferencia_total": "131.140899775"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 508,
+     "diferencia_total": "-220.437600225"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 445,
+     "diferencia_total": "138.162859975"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 466,
+     "diferencia_total": "-377.037140025"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 792,
+     "diferencia_total": "99.908499775"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 789,
+     "diferencia_total": "98.408499775"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 1053,
+     "diferencia_total": "-0.000000225"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 1053,
+     "diferencia_total": "-0.000000225"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 1006,
+     "diferencia_total": "101.761099775"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 1013,
+     "diferencia_total": "44.957499775"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 72,
+     "diferencia_total": "434.686057015"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 86,
+     "diferencia_total": "52.183417015"
+    }
+   }
+  },
+  "quero": {
+   "perfil": "COSTO_HORA_Y_CADA_COSTO_A_2",
+   "modo": "HALF_UP",
+   "apus": 439,
+   "aciertos": 439,
+   "fallan": [],
+   "total_publicado": "3278142.66",
+   "total_calculado": "3278142.66",
+   "total_con_renglon_a_6": "3278142.66",
+   "diferencia_total": "0",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 378,
+     "diferencia_total": "-45.3385"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 260,
+     "diferencia_total": "-1042.5206"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 439,
+     "diferencia_total": "0"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 323,
+     "diferencia_total": "-964.7"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 216,
+     "diferencia_total": "-1621.5401"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 216,
+     "diferencia_total": "-1651.1201"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 118,
+     "diferencia_total": "-3814.9066"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 118,
+     "diferencia_total": "-3817.9266"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 157,
+     "diferencia_total": "-2123.3857"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 136,
+     "diferencia_total": "-2238.3154"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 54,
+     "diferencia_total": "-878.28288"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 40,
+     "diferencia_total": "-1859.14872"
+    }
+   }
+  },
+  "quininde-referencial": {
+   "perfil": "SOLO_PRECIO_FINAL",
+   "modo": "HALF_UP",
+   "apus": 632,
+   "aciertos": 632,
+   "fallan": [],
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 272
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 266
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 256
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 278
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 448
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 445
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 632
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 632
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 604
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 602
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 77
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 75
+    }
+   }
+  },
+  "quininde-oferta": {
+   "perfil": "CADA_COSTO_A_2",
+   "modo": "HALF_EVEN",
+   "apus": 563,
+   "aciertos": 551,
+   "fallan": [
+    {
+     "codigo": "3",
+     "publicado": "21.05",
+     "calculado": "21.04"
+    },
+    {
+     "codigo": "95",
+     "publicado": "17.65",
+     "calculado": "17.64"
+    },
+    {
+     "codigo": "108",
+     "publicado": "36.49",
+     "calculado": "36.48"
+    },
+    {
+     "codigo": "109",
+     "publicado": "36.49",
+     "calculado": "36.48"
+    },
+    {
+     "codigo": "129",
+     "publicado": "21.05",
+     "calculado": "21.04"
+    },
+    {
+     "codigo": "197",
+     "publicado": "182.98",
+     "calculado": "182.96"
+    },
+    {
+     "codigo": "198",
+     "publicado": "146.98",
+     "calculado": "146.96"
+    },
+    {
+     "codigo": "262",
+     "publicado": "21.05",
+     "calculado": "21.04"
+    },
+    {
+     "codigo": "328",
+     "publicado": "21.05",
+     "calculado": "21.04"
+    },
+    {
+     "codigo": "397",
+     "publicado": "182.98",
+     "calculado": "182.96"
+    },
+    {
+     "codigo": "398",
+     "publicado": "146.98",
+     "calculado": "146.96"
+    },
+    {
+     "codigo": "491",
+     "publicado": "21.05",
+     "calculado": "21.04"
+    }
+   ],
+   "total_publicado": "4695131.6959",
+   "total_calculado": "4695114.1604",
+   "total_con_renglon_a_6": "4695114.1604",
+   "diferencia_total": "-17.5355",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 486,
+     "diferencia_total": "500.2495"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 551,
+     "diferencia_total": "-17.5355"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 461,
+     "diferencia_total": "516.3841"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 519,
+     "diferencia_total": "-1.4959"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 354,
+     "diferencia_total": "-866.4489"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 354,
+     "diferencia_total": "-866.4489"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 278,
+     "diferencia_total": "-15773.365"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 278,
+     "diferencia_total": "-15773.365"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 276,
+     "diferencia_total": "-15762.2477"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 277,
+     "diferencia_total": "-15763.512"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 102,
+     "diferencia_total": "-5574.93944"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 121,
+     "diferencia_total": "-6182.72144"
+    }
+   }
+  },
+  "epmmop-atucucho": {
+   "perfil": "FILAS_A_4",
+   "modo": "HALF_UP",
+   "apus": 27,
+   "aciertos": 27,
+   "fallan": [],
+   "total_publicado": "1111217.21",
+   "total_calculado": "1111217.21",
+   "total_con_renglon_a_6": "1111217.21",
+   "diferencia_total": "0",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 17,
+     "diferencia_total": "384.75"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 18,
+     "diferencia_total": "384.65"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 17,
+     "diferencia_total": "384.75"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 18,
+     "diferencia_total": "384.65"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 27,
+     "diferencia_total": "0"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 27,
+     "diferencia_total": "0"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 19,
+     "diferencia_total": "-254.65"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 19,
+     "diferencia_total": "-254.65"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 20,
+     "diferencia_total": "-229.84"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 20,
+     "diferencia_total": "-229.84"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 5,
+     "diferencia_total": "-2290.67"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 5,
+     "diferencia_total": "-2290.79"
+    }
+   }
+  },
+  "upec-pequeno-referencia": {
+   "perfil": "PRECIO_A_5",
+   "modo": "HALF_UP",
+   "apus": 11,
+   "aciertos": 10,
+   "fallan": [
+    {
+     "codigo": "1",
+     "publicado": "5.208",
+     "calculado": "5.22"
+    }
+   ],
+   "total_publicado": "603589.29",
+   "total_calculado": "603591.8865636",
+   "total_con_renglon_a_6": "603591.886564",
+   "diferencia_total": "2.5965636",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 1,
+     "diferencia_total": "137.060673"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 1,
+     "diferencia_total": "137.060673"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 1,
+     "diferencia_total": "364.24"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 1,
+     "diferencia_total": "251.49"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 1,
+     "diferencia_total": "312.95428"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 1,
+     "diferencia_total": "312.95428"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 1,
+     "diferencia_total": "65.155563"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 1,
+     "diferencia_total": "65.155563"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 1,
+     "diferencia_total": "177.90894"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 1,
+     "diferencia_total": "177.90894"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 10,
+     "diferencia_total": "2.5965636"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 10,
+     "diferencia_total": "2.5965636"
+    }
+   }
+  },
+  "upec-pequeno-oferta": {
+   "perfil": "PRECIO_A_5",
+   "modo": "HALF_UP",
+   "apus": 11,
+   "aciertos": 10,
+   "fallan": [
+    {
+     "codigo": "1",
+     "publicado": "4.89552",
+     "calculado": "4.9068"
+    }
+   ],
+   "total_publicado": "567373.90918",
+   "total_calculado": "567376.32067698952",
+   "total_con_renglon_a_6": "567376.320677",
+   "diferencia_total": "2.41149698952",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 0,
+     "diferencia_total": "72.57891991"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 0,
+     "diferencia_total": "72.57891991"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 0,
+     "diferencia_total": "299.75082"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 0,
+     "diferencia_total": "187.00082"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 0,
+     "diferencia_total": "248.47251214"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 0,
+     "diferencia_total": "248.47251214"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 0,
+     "diferencia_total": "113.42717214"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 0,
+     "diferencia_total": "113.42717214"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 0,
+     "diferencia_total": "113.42717214"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 0,
+     "diferencia_total": "113.42717214"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 10,
+     "diferencia_total": "2.41149698952"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 10,
+     "diferencia_total": "2.41149698952"
+    }
+   }
+  },
+  "upec-grande": {
+   "perfil": "FILAS_A_4",
+   "modo": "HALF_EVEN",
+   "apus": 814,
+   "aciertos": 814,
+   "fallan": [],
+   "total_publicado": "3299999.90561",
+   "total_calculado": "3299999.9056136",
+   "total_con_renglon_a_6": "3299999.905614",
+   "diferencia_total": "0.0000036",
+   "matriz": {
+    "CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 497,
+     "diferencia_total": "279.19152"
+    },
+    "CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 514,
+     "diferencia_total": "94.16521"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_UP": {
+     "aciertos": 444,
+     "diferencia_total": "502.78439"
+    },
+    "COSTO_HORA_Y_CADA_COSTO_A_2/HALF_EVEN": {
+     "aciertos": 460,
+     "diferencia_total": "293.36439"
+    },
+    "FILAS_A_4/HALF_UP": {
+     "aciertos": 807,
+     "diferencia_total": "24.9908036"
+    },
+    "FILAS_A_4/HALF_EVEN": {
+     "aciertos": 814,
+     "diferencia_total": "0.0000036"
+    },
+    "SOLO_PRECIO_FINAL/HALF_UP": {
+     "aciertos": 611,
+     "diferencia_total": "623.6487172"
+    },
+    "SOLO_PRECIO_FINAL/HALF_EVEN": {
+     "aciertos": 611,
+     "diferencia_total": "623.6487172"
+    },
+    "ESCALONADO_4_3_2/HALF_UP": {
+     "aciertos": 606,
+     "diferencia_total": "708.8812172"
+    },
+    "ESCALONADO_4_3_2/HALF_EVEN": {
+     "aciertos": 642,
+     "diferencia_total": "545.4708572"
+    },
+    "PRECIO_A_5/HALF_UP": {
+     "aciertos": 108,
+     "diferencia_total": "161.86958072"
+    },
+    "PRECIO_A_5/HALF_EVEN": {
+     "aciertos": 107,
+     "diferencia_total": "-35.68811128"
+    }
+   }
+  }
+ }
+}

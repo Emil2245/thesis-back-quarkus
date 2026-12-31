@@ -386,7 +386,7 @@ class ResumenComponentesResourceIT {
         // Cantidad = 5.
         // ComponenteM = 0.4 × 5 = 2.0; ComponenteN = 8 × 5 = 40; ComponenteO = 4.5 × 5 = 22.5; ComponenteP = 2 × 5 = 10
         // Total componentes = 74.5
-        // PU_2dp_DOWN(CT=14.9) = 14.90; PT = 5 × 14.90 = 74.50 → totalGeneral = 74.50
+        // PU=CT = 14.90; PT = 5 × 14.90 = 74.50 → totalGeneral = 74.50
         Map<String, String> comp = given().header("Authorization", "Bearer " + token)
                 .when()
                 .get("/api/v1/presupuestos/" + presupuestoId + "/resumen")
@@ -608,10 +608,8 @@ class ResumenComponentesResourceIT {
     }
 
     /**
-     * Regresion: con %CI = 0 un componente NO puede superar el total. CD =
-     * 3 x 1.505 = 4.515 -> PU_2dp_DOWN = 4.51; cantidad 1000 -> total 4510.00
-     * pero el componente directo previo daba 4515.00 (> total). Ahora
-     * componentes + costoIndirecto == totalGeneral exactamente.
+     * Con %CI = 0 ningún componente supera el total: 3 × 1.505 = 4.515 → 4.52,
+     * cantidad 1000 → 4520.00, y componentes + costoIndirecto == totalGeneral.
      */
     @Test
     void TC_P30_11_componentes_mas_ci_reconcilian_con_total_general() throws Exception {
@@ -650,7 +648,7 @@ class ResumenComponentesResourceIT {
             suma = suma.add(c);
         }
         assertEquals(0, total.compareTo(suma), "componentes + CI debe igualar totalGeneral");
-        assertEquals("4510.000000", json.getString("totalGeneral"));
+        assertEquals("4520.000000", json.getString("totalGeneral"));
     }
 
     /**
@@ -852,7 +850,7 @@ class ResumenComponentesResourceIT {
                 .then()
                 .statusCode(201);
 
-        // totalGeneral = 14.90 (PU_2dp_DOWN(CT=14.9)=14.90, PT=1×14.90=14.90)
+        // totalGeneral = 14.90 (PU=CT=14.90, PT=1×14.90=14.90)
         // ivaReferencial = 14.90 × 0.1234 = 1.83866
         // totalConIva = 14.90 + 1.83866 = 16.73866
         given().header("Authorization", "Bearer " + token)

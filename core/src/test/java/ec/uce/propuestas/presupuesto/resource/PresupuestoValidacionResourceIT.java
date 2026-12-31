@@ -64,7 +64,7 @@ import org.junit.jupiter.api.Test;
  *       (B): "No crear entidades JPA {@code Actividad}/{@code Cronograma}"; la
  *       implementación del recurso usará el mismo enfoque (mirroring Plan 024).</li>
  *   <li>APU/rubro con valores directos: {@code cantidad=0} y
- *       {@code precio_unitario=0} son estados legales a nivel BD (V007 / V001)
+ *       {@code precio_unitario=0} son estados legales a nivel BD (V001)
  *       aunque REST P-29 prohíba el primero en creación; se siembran por SQL
  *       directamente. La consulta de validación P-32 debe reflejarlos como
  *       alerta.</li>
@@ -253,7 +253,7 @@ class PresupuestoValidacionResourceIT {
 
     /**
      * Inserta un rubro por SQL con los valores crudos deseados. Cantidad=0 y
-     * precio_unitario=0 son estados permitidos a nivel BD (V007 / V001) aunque
+     * precio_unitario=0 son estados permitidos a nivel BD (V001) aunque
      * la API REST P-29 los prohíba en creación — la consulta de validación
      * P-32 debe reflejarlos como alerta, así que sembramos directamente.
      * Asume que el presupuesto tiene al menos un capítulo creado.
@@ -431,7 +431,7 @@ class PresupuestoValidacionResourceIT {
                 new BigDecimal("5.000000"),
                 BigDecimal.ZERO);
 
-        // rubro cantidad=0 (PU 10, con actividad). V007 lo permite a nivel BD;
+        // rubro cantidad=0 (PU 10, con actividad). V001 lo permite a nivel BD;
         // REST P-29 lo prohíbe en creación, por eso se inserta por SQL directo.
         String rubroCantCeroId = insertarRubro(
                 presupuestoId,

@@ -2,6 +2,7 @@ package ec.uce.propuestas.cronograma.service;
 
 import ec.uce.propuestas.common.ProblemaException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,16 +16,16 @@ import java.util.Set;
  * Plan 029 (P-34) — algoritmos deterministas para distribuir, mover y
  * redimensionar el mapa de avance de una actividad. Esta clase no toca la base;
  * opera exclusivamente sobre {@link Map} {@code String → String} y devuelve el
- * mapa canónico persistente (escala 4 HALF_UP).
+ * mapa canónico persistente (escala 8 HALF_UP).
  *
  * <p>Las invariantes que esta clase sostiene:
  * <ul>
  *   <li>La suma de los valores del mapa destino es EXACTAMENTE la suma de los
  *       valores que se le pide distribuir/conservar — cada parte se trunca a
- *       escala 4 y las unidades de {@code 0.0001} que faltan se reparten de una
+ *       escala 8 y las unidades de {@code 0.00000001} que faltan se reparten de una
  *       en una entre los últimos períodos.</li>
  *   <li>Ningún período queda negativo.</li>
- *   <li>Las claves presentes con valor {@code "0.0000"} cuentan como activas;
+ *   <li>Las claves presentes con valor {@code "0.00000000"} cuentan como activas;
  *       un segmento formado por una sola clave cero es válido y participa en
  *       mover/redimensionar (D-10 + N05).</li>
  *   <li>No se introducen claves fuera del rango vigente {@code 1..n}; no se
@@ -35,14 +36,12 @@ import java.util.Set;
  */
 public final class AvancePatchCalculos {
 
-    private static final BigDecimal CERO = BigDecimal.ZERO.setScale(4);
-
     private AvancePatchCalculos() {}
 
     /**
      * {@link ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Distribuir} canónica entre los períodos listados. El
-     * {@code peso} se reparte en N tramos iguales truncados a escala 4; el resto
-     * se reparte de a {@code 0.0001} entre los últimos períodos.
+     * {@code peso} se reparte en N tramos iguales truncados a escala 8; el resto
+     * se reparte de a {@code 0.00000001} entre los últimos períodos.
      *
      * <p>{@code periodos} debe estar libre de duplicados y ordenado
      * ascendentemente por construcción (ver {@link AvancePatchParser}).</p>
@@ -65,7 +64,7 @@ public final class AvancePatchCalculos {
         if (peso.signum() < 0) {
             throw ProblemaException.validacion("peso negativo al distribuir uniforme");
         }
-        long[] unidades = distribuirUnidades(aUnidades(peso), ordenados.size());
+        BigInteger[] unidades = distribuirUnidades(aUnidades(peso), ordenados.size());
         Map<String, String> resultado = new LinkedHashMap<>();
         for (int i = 0; i < ordenados.size(); i++) {
             resultado.put(ordenados.get(i).toString(), deUnidades(unidades[i]));
@@ -78,7 +77,7 @@ public final class AvancePatchCalculos {
      * {@code delta} a cada clave; las claves no presentes en el segmento se
      * conservan. El segmento debe corresponder exactamente a uno de los
      * segmentos máximos derivados del mapa (inclusión de claves con valor
-     * {@code 0.0000}). Si el destino colisiona con claves externas,
+     * {@code 0}). Si el destino colisiona con claves externas,
      * se devuelve {@code 409 segmento-solapado}.
      *
      * @return mapa completo post-traslado, listo para persistir.
@@ -137,7 +136,7 @@ public final class AvancePatchCalculos {
      * {@link ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Redimensionar}: redimensiona el segmento {@code [inicio, fin]} a
      * {@code [nuevoInicio, nuevoFin]} redistribuyendo únicamente la SUMA DEL
      * SEGMENTO FUENTE (no el peso total de la actividad). La distribución es
-     * uniforme a escala 4 con el resto repartido entre los últimos períodos.
+     * uniforme a escala 8 con el resto repartido entre los últimos períodos.
      * Otros segmentos del mapa permanecen intactos.
      */
     public static ResultadoMap redimensionar(
@@ -161,9 +160,9 @@ public final class AvancePatchCalculos {
             throw ProblemaException.validacion("El rango fuente no es un segmento máximo actual");
         }
         // Suma del segmento fuente
-        long sumaSegmento = 0L;
+        BigInteger sumaSegmento = BigInteger.ZERO;
         for (int p = inicio; p <= fin; p++) {
-            sumaSegmento += aUnidades(new BigDecimal(mapaActual.get(Integer.toString(p))));
+            sumaSegmento = sumaSegmento.add(aUnidades(new BigDecimal(mapaActual.get(Integer.toString(p)))));
         }
         // Tamaño destino y posibles colisiones fuera del rango fuente:
         // el destino del segmento puede colisionar con claves externas a ambos
@@ -175,7 +174,7 @@ public final class AvancePatchCalculos {
             }
         }
         int n = nuevoFin - nuevoInicio + 1;
-        long[] unidades = distribuirUnidades(sumaSegmento, n);
+        BigInteger[] unidades = distribuirUnidades(sumaSegmento, n);
         // Construir el mapa destino: conservar claves fuera de [inicio,fin] y
         // fuera de [nuevoInicio,nuevoFin], sustituir el rango destino por la
         // distribución uniforme.
@@ -205,8 +204,8 @@ public final class AvancePatchCalculos {
     /**
      * Plan 021 — re-escala proporcionalmente el mapa cuando el peso de la
      * actividad cambia de {@code w} a {@code wNuevo}: {@code v' = v · w'/w} a
-     * escala 4 truncada; la suma destino es {@code round4(Σv · w'/w)} (un mapa
-     * parcial sigue siendo parcial) y el resto se reparte de a {@code 0.0001}
+     * escala 8 truncada; la suma destino es {@code redondeo(Σv · w'/w)} (un mapa
+     * parcial sigue siendo parcial) y el resto se reparte de a {@code 0.00000001}
      * entre los últimos períodos con valor no cero. Un mapa guardado con algún
      * período negativo se reparte de nuevo por igual. Si {@code w == 0} (o todos los valores son 0) y el mapa no está
      * vacío, redistribuye uniforme entre las claves existentes. Mapa vacío →
@@ -216,7 +215,7 @@ public final class AvancePatchCalculos {
         if (mapa == null || mapa.isEmpty()) {
             return new LinkedHashMap<>();
         }
-        BigDecimal objetivo = (wNuevo == null ? BigDecimal.ZERO : wNuevo).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal objetivo = EscalaAvance.ajustar(wNuevo);
         java.util.TreeMap<Integer, BigDecimal> ordenado = new java.util.TreeMap<>();
         for (Map.Entry<String, String> kv : mapa.entrySet()) {
             ordenado.put(Integer.parseInt(kv.getKey()), new BigDecimal(kv.getValue()));
@@ -227,34 +226,36 @@ public final class AvancePatchCalculos {
             int max = periodos.get(periodos.size() - 1);
             return new LinkedHashMap<>(distribucionUniforme(objetivo, periodos, Math.max(max, 1)));
         }
-        Map<Integer, Long> nuevos = new java.util.TreeMap<>();
+        Map<Integer, BigInteger> nuevos = new java.util.TreeMap<>();
         BigDecimal sumaAntigua = ordenado.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         // Suma destino proporcional: un mapa parcial sigue parcial (no se inventa programación).
-        long sumaDestino = aUnidades(sumaAntigua.multiply(objetivo).divide(w, 4, RoundingMode.HALF_UP));
+        BigInteger sumaDestino =
+                aUnidades(sumaAntigua.multiply(objetivo).divide(w, EscalaAvance.DECIMALES, RoundingMode.HALF_UP));
         if (ordenado.values().stream().anyMatch(v -> v.signum() < 0)) {
-            long[] iguales = distribuirUnidades(sumaDestino, ordenado.size());
+            BigInteger[] iguales = distribuirUnidades(sumaDestino, ordenado.size());
             int i = 0;
             for (Integer periodo : ordenado.keySet()) {
                 nuevos.put(periodo, iguales[i++]);
             }
         } else {
-            long resto = sumaDestino;
+            BigInteger resto = sumaDestino;
             List<Integer> noCero = new ArrayList<>();
             for (Map.Entry<Integer, BigDecimal> e : ordenado.entrySet()) {
-                long u = aUnidades(e.getValue().multiply(objetivo).divide(w, 4, RoundingMode.DOWN));
+                BigInteger u =
+                        aUnidades(e.getValue().multiply(objetivo).divide(w, EscalaAvance.DECIMALES, RoundingMode.DOWN));
                 nuevos.put(e.getKey(), u);
-                resto -= u;
+                resto = resto.subtract(u);
                 if (e.getValue().signum() != 0) {
                     noCero.add(e.getKey());
                 }
             }
             // Cada parte truncada pierde menos de una unidad: el resto nunca supera el número de períodos no cero.
-            for (int i = noCero.size() - 1; resto > 0; i--, resto--) {
-                nuevos.merge(noCero.get(i), 1L, Long::sum);
+            for (int i = noCero.size() - 1; resto.signum() > 0; i--, resto = resto.subtract(BigInteger.ONE)) {
+                nuevos.merge(noCero.get(i), BigInteger.ONE, BigInteger::add);
             }
         }
         Map<String, String> resultado = new LinkedHashMap<>();
-        for (Map.Entry<Integer, Long> e : nuevos.entrySet()) {
+        for (Map.Entry<Integer, BigInteger> e : nuevos.entrySet()) {
             resultado.put(e.getKey().toString(), deUnidades(e.getValue()));
         }
         return resultado;
@@ -288,7 +289,7 @@ public final class AvancePatchCalculos {
     private static Map<String, String> mapaCeroEnPeriodos(List<Integer> periodos) {
         Map<String, String> resultado = new LinkedHashMap<>();
         for (int p : periodos) {
-            resultado.put(Integer.toString(p), CERO.toPlainString());
+            resultado.put(Integer.toString(p), EscalaAvance.CERO.toPlainString());
         }
         return Map.copyOf(resultado);
     }
@@ -297,24 +298,27 @@ public final class AvancePatchCalculos {
      * Divide el total en partes iguales truncadas y reparte el resto de una en una entre los
      * últimos períodos: las partes difieren como máximo en una unidad y ninguna es negativa.
      */
-    private static long[] distribuirUnidades(long unidadesTotales, int cantidad) {
-        long[] unidades = new long[cantidad];
-        java.util.Arrays.fill(unidades, unidadesTotales / cantidad);
-        for (int i = 1; i <= unidadesTotales % cantidad; i++) {
-            unidades[cantidad - i]++;
+    private static BigInteger[] distribuirUnidades(BigInteger unidadesTotales, int cantidad) {
+        BigInteger[] cocienteYResto = unidadesTotales.divideAndRemainder(BigInteger.valueOf(cantidad));
+        BigInteger[] unidades = new BigInteger[cantidad];
+        java.util.Arrays.fill(unidades, cocienteYResto[0]);
+        for (int i = 1; i <= cocienteYResto[1].intValue(); i++) {
+            unidades[cantidad - i] = unidades[cantidad - i].add(BigInteger.ONE);
         }
         return unidades;
     }
 
-    /** Convierte un decimal de escala ≤ 4 a unidades enteras de {@code 0.0001}. */
-    static long aUnidades(BigDecimal valor) {
-        BigDecimal cuantizado = valor.setScale(4, RoundingMode.HALF_UP);
-        return cuantizado.movePointRight(4).longValueExact();
+    /**
+     * Convierte un decimal de escala ≤ 8 a unidades enteras de {@code 0.00000001}. Sin tope: un avance desmedido de un
+     * rubro que casi no pesa se multiplica por miles de millones si su peso sube, y no cabe en un {@code long} (H-04).
+     */
+    static BigInteger aUnidades(BigDecimal valor) {
+        return EscalaAvance.ajustar(valor).unscaledValue();
     }
 
-    /** Inverso de {@link #aUnidades}: devuelve string decimal a escala 4 HALF_UP. */
-    static String deUnidades(long unidades) {
-        return BigDecimal.valueOf(unidades, 4).toPlainString();
+    /** Inverso de {@link #aUnidades}: devuelve string decimal a escala 8 HALF_UP. */
+    static String deUnidades(BigInteger unidades) {
+        return new BigDecimal(unidades, EscalaAvance.DECIMALES).toPlainString();
     }
 
     /** Resultado de un cálculo que produce un mapa completo. */

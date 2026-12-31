@@ -20,7 +20,8 @@ final class ApuManualCompletoRequestDeserializer extends StdDeserializer<ApuManu
     private static final long serialVersionUID = 1L;
     private static final Set<String> REQUEST_FIELDS =
             Set.of("codigo", "descripcion", "unidad", "porcentajeIndirecto", "capituloId", "detalles");
-    private static final Set<String> DETAIL_FIELDS = Set.of("seccionTipo", "insumoId", "cantidad", "rendimiento");
+    private static final Set<String> DETAIL_FIELDS =
+            Set.of("seccionTipo", "insumoId", "cantidad", "rendimiento", "usarPrecio");
 
     ApuManualCompletoRequestDeserializer() {
         super(ApuManualCompletoRequest.class);

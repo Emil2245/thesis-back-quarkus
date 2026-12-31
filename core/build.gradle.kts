@@ -66,13 +66,10 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // Legacy integration fixtures live at repository-root api/bruno and plans/.
     workingDir = rootProject.projectDir
+    // Sin esto, cambiar solo una semilla o su script no volvería a ejecutar las pruebas.
+    inputs.dir(rootProject.file("semillas"))
+    inputs.dir(rootProject.file("scripts"))
     maxHeapSize = "3g"
-    if (project.hasProperty("excludeKnownResiduals")) {
-        filter {
-            excludeTestsMatching("ec.uce.propuestas.motor.MotorConsolidacionTest.GM_19_total_general_tulcan")
-            excludeTestsMatching("ec.uce.propuestas.motor.MotorConsolidacionTest.GM_20_totales_capitulos_raiz_tulcan")
-        }
-    }
     include("**/*Test.class")
     include("**/*IT.class")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")

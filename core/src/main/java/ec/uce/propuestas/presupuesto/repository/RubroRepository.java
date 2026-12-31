@@ -78,10 +78,8 @@ public class RubroRepository implements PanacheRepositoryBase<Rubro, Long> {
      * los rubros de un solo capítulo (51 filas en el peor caso IESS), no una
      * tabla entera.</p>
      *
-     * <p>Importa más de lo que parece: sus dos llamadores de escritura
-     * ({@code RubroService.compactarRubrosDelCapitulo} y
-     * {@code CapituloService.normalizarItemsDeRubros}) reasignan y PERSISTEN
-     * {@code item} según la posición en esta lista.</p>
+     * <p>Importa más de lo que parece: {@code NumeracionRubros} reasigna y
+     * PERSISTE {@code item} según la posición en esta lista.</p>
      *
      * <p>El resultado se copia a un {@link ArrayList} antes de ordenar:
      * {@code find(...).list()} puede devolver una lista inmutable.</p>
@@ -140,5 +138,17 @@ public class RubroRepository implements PanacheRepositoryBase<Rubro, Long> {
                 .setMaxResults(1)
                 .getResultList()
                 .isEmpty();
+    }
+
+    /** Versiones que tienen un rubro con alguno de estos APU, en una sola consulta (plan 054). */
+    public List<Long> versionesQueUsan(Collection<Long> apuIds) {
+        if (apuIds.isEmpty()) return List.of();
+        return getEntityManager()
+                .createQuery(
+                        "select distinct c.presupuestoId from Rubro r, Capitulo c "
+                                + "where r.capituloId = c.id and r.apuId in :ids",
+                        Long.class)
+                .setParameter("ids", apuIds)
+                .getResultList();
     }
 }

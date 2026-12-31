@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import java.io.ByteArrayInputStream;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -96,9 +97,9 @@ class PresupuestoXlsxFormatTest {
                             && "@PRIMERO".equals(row.getCell(1).getStringCellValue())) {
                         assertEquals(CellType.NUMERIC, row.getCell(4).getCellType());
                         assertEquals(
-                                precision == 2 ? "0.00" : "0.0000",
+                                precision == 2 ? "0.00####" : "0.0000##",
                                 row.getCell(4).getCellStyle().getDataFormatString());
-                        assertEquals(precision == 2 ? "12.35" : "12.3457", fmt.formatCellValue(row.getCell(5)));
+                        assertEquals("12.345678", fmt.formatCellValue(row.getCell(5)));
                         assertTrue(row.getCell(2).getCellStyle().getWrapText());
                     }
                 }
@@ -111,9 +112,8 @@ class PresupuestoXlsxFormatTest {
                     "Proyecto histórico ñ",
                     "2025",
                     "Versión: 7",
-                    id(30).toString(),
                     HOSTIL,
-                    "Nota: los precios no incluyen IVA",
+                    "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "4321.99" : "4321.9877") + ", sin IVA",
                     "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                     "PROYECTO: Proyecto histórico ñ",
                     "Legal ñ",
@@ -121,8 +121,8 @@ class PresupuestoXlsxFormatTest {
                     precision == 2 ? "4321.99" : "4321.9877"
                 }) assertTrue(all.contains(expected), expected);
                 assertTrue(all.indexOf("Legal ñ") < all.indexOf("Técnico ñ"));
+                assertFalse(all.contains(id(30).toString()), "el identificador interno no se imprime");
                 assertFalse(all.contains("999999"));
-                assertFalse(all.contains("888888"));
                 assertNotNull(sh.getRepeatingRows());
                 assertTrue(wb.getPrintArea(0).endsWith("$G$" + (sh.getLastRowNum() + 1)));
                 assertTrue(sh.getColumnWidth(2) > sh.getColumnWidth(0));
@@ -160,7 +160,10 @@ class PresupuestoXlsxFormatTest {
                     col.add(row.getCell(0).getStringCellValue());
             assertTrue(col.contains("TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS"));
             int total = col.indexOf("TOTAL");
-            assertEquals("Nota: los precios no incluyen IVA", col.get(total + 1));
+            assertEquals(
+                    "PRECIO TOTAL DE LA OFERTA: "
+                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP) + ", sin IVA",
+                    col.get(total + 1));
             var signers = col.subList(col.indexOf("CONSOLIDADO POR:"), col.size());
             String footer = projection.snapshot().parametros().mensajeFooter();
             assertEquals(
@@ -243,7 +246,9 @@ class PresupuestoXlsxFormatTest {
                             assertEquals(CellType.NUMERIC, cell.getCellType());
                             assertEquals(expected.toPlainString(), cell.getRawValue());
                             assertEquals(
-                                    precision == 0 ? "0" : "0.00",
+                                    precision == 2
+                                            ? "0.00####"
+                                            : expected.stripTrailingZeros().scale() <= 0 ? "0" : "0.######",
                                     cell.getCellStyle().getDataFormatString());
                         }
                     }

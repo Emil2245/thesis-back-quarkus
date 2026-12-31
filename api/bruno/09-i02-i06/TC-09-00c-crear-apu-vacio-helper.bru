@@ -1,7 +1,7 @@
 meta {
   name: TC-09-00c — Crear APU helper desde plantilla SISTEMA (helper)
   type: http
-  seq: 3
+  seq: 5
 }
 
 post {
@@ -56,7 +56,7 @@ tests {
 
   test("MANO_OBRA con dos filas (MO-001, MO-002) resueltas", function() {
     // SISTEMA "Retiro de pisos..." persiste MO-001 + MO-002 en el snapshot;
-    // ambas existen en la base PROYECTO de Rehabilitación (seed V004).
+    // ambas están en la base PROYECTO porque TC-09-00b1 copió la CENTRAL.
     var seccionMo = res.body.secciones[1];
     expect(seccionMo.detalles.length).to.equal(2);
   });
@@ -71,7 +71,7 @@ tests {
 
 docs {
   Helper de Plan 08 — crea un APU **desde la plantilla SISTEMA**
-  `0192f6c4-7c8a-7abc-8000-000000002001` ("Retiro de pisos de
+  `0192f6c4-7c8a-7abc-8201-126bdbfbc6af` ("Retiro de pisos de
   porcelanato/cerámica") para garantizar que la sección MANO_OBRA tiene
   exactamente **dos filas** (MO-001 + MO-002) y exponer al menos un
   `filaMoId` (UUIDv7) reordenable. El APU se consume en TC-09-05

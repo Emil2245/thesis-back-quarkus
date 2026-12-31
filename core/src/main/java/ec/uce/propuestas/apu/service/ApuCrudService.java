@@ -10,6 +10,7 @@ import ec.uce.propuestas.apu.mapper.ApuResumenMapper;
 import ec.uce.propuestas.apu.repository.ApuDetalleRepository;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.repository.ApuSeccionRepository;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.ReglaPrecio;
 import ec.uce.propuestas.common.UuidV7;
@@ -38,8 +39,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** CRUD del agregado {@code apu} + filas (P-19…P-22). Recibe usuarioId/proyectoId validados por el resource. */
@@ -83,41 +86,6 @@ public class ApuCrudService {
     LogActividadService logActividadService;
 
     /**
-     * Plan 04 (P-26) — Crea un APU. Variante principal: si
-     * {@code req.plantillaId()} viene, delega la materialización a
-     * {@link PlantillaApuService#aplicarPlantilla} y devuelve el par
-     * (response + advertencias) para que el resource decida el código HTTP
-     * final. Sin plantillaId, el comportamiento es el de la versión previa.
-     *
-     * <p>Si viene {@code plantillaId} pero el caller no la ve (404), este
-     * método propaga el 404 vía el seam {@link PlantillaApuService#cargarPorOwner}.
-     */
-    @Transactional
-    public ResultadoCrear crearSinRecalculo(Long presupuestoId, ApuCrearRequest req, Long callerUsuarioId) {
-        validarOverrideIndividualHabilitado(presupuestoId, null);
-        if (req.codigo() != null
-                && !req.codigo().isBlank()
-                && apuRepository
-                        .findByPresupuestoYCodigo(presupuestoId, req.codigo())
-                        .isPresent()) {
-            throw ProblemaException.codigoDuplicado("Código duplicado en esta versión del presupuesto");
-        }
-        Apu apu = new Apu();
-        apu.presupuestoId = presupuestoId;
-        apu.codigo = req.codigo() != null && !req.codigo().isBlank() ? req.codigo() : siguienteCodigo(presupuestoId);
-        apu.descripcion = req.descripcion();
-        apu.unidad = req.unidad();
-        apuRepository.persist(apu);
-        apuRepository.flush();
-        crearSecciones(apu);
-        apuRepository.persist(apu);
-        PlantillaApu plantilla = plantillaApuService.cargarPorOwner(req.plantillaId(), callerUsuarioId);
-        List<AdvertenciaPlantillaResponse> advertencias = plantillaApuService.aplicarPlantilla(apu, plantilla);
-        emitir(apu, EventoLogActividad.APU_CREADO);
-        return new ResultadoCrear(respuestaCompleta(apu), advertencias);
-    }
-
-    /**
      * Creates only the APU aggregate skeleton for an enclosing transaction.
      * Callers must add rows, link the rubro, emit the creation audit event, and
      * perform the single final recalculation themselves.
@@ -130,7 +98,7 @@ public class ApuCrudService {
                         .isPresent()) {
             throw ProblemaException.codigoDuplicado("Código duplicado en esta versión del presupuesto");
         }
-        validarPorcentaje(porcentajeIndirecto, BigDecimal.ONE, "porcentajeIndirecto");
+        parametrosService.validarRangoIndirecto(porcentajeIndirecto);
         validarOverrideIndividualHabilitado(presupuestoId, porcentajeIndirecto);
 
         Apu apu = new Apu();
@@ -165,13 +133,16 @@ public class ApuCrudService {
                 && req.rendimiento() != null) {
             throw ProblemaException.validacion("rendimiento no aplica en MATERIAL/TRANSPORTE");
         }
+        validarDecimales(req);
 
         Apu apu = _validar(apuId);
         Long proyectoId = apuRepository
                 .proyectoDePresupuesto(apu.presupuestoId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
         UUID insumoPublicId = UuidV7.parse(req.insumoId().toString());
-        Insumo insumo = resolverInsumoProyecto.materializarOReusar(insumoPublicId, proyectoId, callerUsuarioId);
+        ResolverInsumoProyectoService.Eleccion eleccion =
+                resolverInsumoProyecto.elegir(insumoPublicId, proyectoId, callerUsuarioId, req.usarPrecio());
+        Insumo insumo = eleccion.insumo();
         validarSeccionParaInsumo(req.seccionTipo(), insumo.tipo);
 
         ApuSeccion seccion = seccionRepository
@@ -185,6 +156,7 @@ public class ApuCrudService {
         d.esHerramientaMenor = false;
         d.cantidad = req.cantidad();
         d.rendimiento = rendimientoSegunSeccion(req.seccionTipo(), req.rendimiento());
+        escribirOverride(d, req.seccionTipo(), eleccion.precioDeFila());
         d.unidad = switch (req.seccionTipo()) {
             case EQUIPO, MANO_OBRA -> "h";
             case MATERIAL, TRANSPORTE -> insumo.unidad;
@@ -193,11 +165,21 @@ public class ApuCrudService {
         return d;
     }
 
+    /** El mismo evento, si quien llama ya sabe de quién es el proyecto. */
+    public void emitirCreacion(Apu apu, Long usuarioId) {
+        logActividadService.emitir(usuarioId, EventoLogActividad.APU_CREADO, "apu", apu.publicId, Map.of());
+    }
+
     /** Emits the canonical APU creation event inside the caller's transaction. */
     public void emitirCreacionManual(Apu apu) {
         emitir(apu, EventoLogActividad.APU_CREADO);
     }
 
+    /**
+     * Plan 04 (P-26) — Crea un APU. Si {@code req.plantillaId()} viene, delega las filas a
+     * {@link PlantillaApuService#aplicarPlantilla} y devuelve también las advertencias, para que el resource
+     * decida el código HTTP. Una plantilla que el caller no ve es 404.
+     */
     @Transactional
     public ResultadoCrear crear(Long presupuestoId, ApuCrearRequest req, Long callerUsuarioId) {
         validarOverrideIndividualHabilitado(presupuestoId, null);
@@ -247,8 +229,11 @@ public class ApuCrudService {
     }
 
     public Page<ApuResumenResponse> listar(Long presupuestoId, String q, int page, int size) {
-        List<ApuResumenResponse> items = apuRepository.listarDePresupuesto(presupuestoId, q, page, size).stream()
-                .map(a -> ApuResumenMapper.toResponse(a, apuRepository.estaVinculado(a.id)))
+        List<Apu> apus = apuRepository.listarDePresupuesto(presupuestoId, q, page, size);
+        Set<Long> vinculados =
+                apuRepository.idsVinculados(apus.stream().map(a -> a.id).toList());
+        List<ApuResumenResponse> items = apus.stream()
+                .map(a -> ApuResumenMapper.toResponse(a, vinculados.contains(a.id)))
                 .toList();
         long total = apuRepository.contarDePresupuesto(presupuestoId, q);
         return Page.of(items, total, page, size);
@@ -256,12 +241,6 @@ public class ApuCrudService {
 
     public ApuResponse obtener(Long apuId) {
         return respuestaCompleta(_validar(apuId));
-    }
-
-    public Apu buscarPorPublicId(UUID publicId) {
-        return apuRepository
-                .findByPublicId(publicId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("APU no encontrado"));
     }
 
     @Transactional
@@ -302,10 +281,24 @@ public class ApuCrudService {
 
     @Transactional
     public ApuResponse actualizarPorcentajeIndirecto(Long apuId, BigDecimal valor) {
+        bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         validarOverrideIndividualHabilitado(apu.presupuestoId, valor);
-        validarPorcentaje(valor, BigDecimal.ONE, "porcentajeIndirecto");
+        parametrosService.validarRangoIndirecto(valor);
         apu.porcentajeIndirecto = valor;
+        apuRepository.persist(apu);
+        recalculoService.recalcular(new Alcance.Apu(apu.id));
+        emitir(apu, EventoLogActividad.APU_EDITADO);
+        return respuestaCompleta(apu);
+    }
+
+    /** Plan 046: % de herramienta menor propio del APU. {@code null} vuelve al del proyecto. */
+    @Transactional
+    public ApuResponse actualizarPorcentajeHerramientaMenor(Long apuId, BigDecimal valor) {
+        bloquearProyectoDeApu(apuId);
+        Apu apu = _validar(apuId);
+        parametrosService.validarRangoHerramientaMenor(valor);
+        apu.porcentajeHerramientaMenor = valor;
         apuRepository.persist(apu);
         recalculoService.recalcular(new Alcance.Apu(apu.id));
         emitir(apu, EventoLogActividad.APU_EDITADO);
@@ -315,6 +308,7 @@ public class ApuCrudService {
     /** P-45 (N04 §ESP). Límite 65 536 bytes UTF-8 (RNF-09). {@code texto} null o "" = limpiar. */
     @Transactional
     public ApuResponse guardarEspecificacionTecnica(Long apuId, String texto) {
+        bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         String normalizado = normalizarEspecificacion(texto);
         apu.especificacionTecnica = normalizado;
@@ -353,12 +347,6 @@ public class ApuCrudService {
         }
     }
 
-    private static void validarPorcentaje(BigDecimal valor, BigDecimal maximo, String campo) {
-        if (valor != null && (valor.signum() < 0 || valor.compareTo(maximo) > 0)) {
-            throw ProblemaException.validacion(campo + " fuera del rango permitido");
-        }
-    }
-
     @Transactional
     public void eliminar(Long apuId) {
         bloquearProyectoDeApu(apuId);
@@ -371,8 +359,14 @@ public class ApuCrudService {
         emitir(apu, EventoLogActividad.APU_ELIMINADO);
     }
 
+    private static void validarDecimales(ApuDetalleCrearRequest req) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
+        LimitesNumericos.validarDecimales(req.rendimiento(), "rendimiento");
+    }
+
     @Transactional
     public ApuResponse agregarDetalle(Long apuId, ApuDetalleCrearRequest req, Long callerUsuarioId) {
+        validarDecimales(req);
         bloquearProyectoDeApu(apuId);
         Apu apu = _validar(apuId);
         Long proyectoId = apuRepository
@@ -389,7 +383,9 @@ public class ApuCrudService {
         // PROYECTO del proyecto del APU. El resolver materializa una copia si la fuente es
         // CENTRAL o PERSONAL (del dueño del proyecto), reusa si ya es PROYECTO del mismo
         // proyecto, o devuelve 404 si la fuente es ajena o PERSONAL de otro dueño.
-        Insumo insumo = resolverInsumoProyecto.materializarOReusar(insumoPublicId, proyectoId, callerUsuarioId);
+        ResolverInsumoProyectoService.Eleccion eleccion =
+                resolverInsumoProyecto.elegir(insumoPublicId, proyectoId, callerUsuarioId, req.usarPrecio());
+        Insumo insumo = eleccion.insumo();
         validarSeccionParaInsumo(req.seccionTipo(), insumo.tipo);
 
         ApuSeccion seccion = seccionRepository
@@ -404,6 +400,7 @@ public class ApuCrudService {
         d.esHerramientaMenor = false;
         d.cantidad = req.cantidad();
         d.rendimiento = rendimientoSegunSeccion(req.seccionTipo(), req.rendimiento());
+        escribirOverride(d, req.seccionTipo(), eleccion.precioDeFila());
         d.unidad = switch (req.seccionTipo()) {
             case EQUIPO, MANO_OBRA -> "h";
             case MATERIAL, TRANSPORTE -> insumo.unidad;
@@ -442,6 +439,7 @@ public class ApuCrudService {
                 && req.cantidad().get() != null) {
             BigDecimal v = req.cantidad().get();
             if (v.signum() <= 0) throw ProblemaException.validacion("cantidad debe ser mayor a 0");
+            LimitesNumericos.validarDecimales(v, "cantidad");
             d.cantidad = v;
         }
         if (req.rendimiento() != null && req.rendimiento().isPresent()) {
@@ -453,6 +451,7 @@ public class ApuCrudService {
             } else {
                 BigDecimal v = req.rendimiento().get();
                 if (v.signum() <= 0) throw ProblemaException.validacion("rendimiento debe ser mayor a 0");
+                LimitesNumericos.validarDecimales(v, "rendimiento");
                 d.rendimiento = v;
             }
         }
@@ -481,50 +480,23 @@ public class ApuCrudService {
     }
 
     /**
-     * MOVE atómico dentro de la sección de la fila {@code d}.
-     *
-     * <p>Semántica (Plan 03, N04 §A3):
-     * <ul>
-     *   <li>{@code new == old}: no-op.</li>
-     *   <li>{@code new < old}: los hermanos con {@code orden} en {@code [new, old)}
-     *       incrementan en 1; la fila movida toma {@code new}.</li>
-     *   <li>{@code new > old}: los hermanos con {@code orden} en {@code (old, new]}
-     *       decrementan en 1; la fila movida toma {@code new}.</li>
-     * </ul>
-     *
-     * <p>El destino se valida contra {@code [1, count]} (count = filas
-     * actuales de la sección); un valor fuera de rango devuelve 400
-     * {@code validacion}. El MOVE es transaccional dentro del mismo
-     * {@code @Transactional editarDetalle}.
+     * MOVE atómico dentro de la sección (Plan 03, N04 §A3): la fila pasa a la posición {@code nuevoOrden}, entre 1 y
+     * el número de filas, y las demás se corren. Trabaja con posiciones y no con el {@code orden} guardado, que puede
+     * tener huecos de filas borradas antes de H-18.
      */
-    private void reordenarEnSeccion(ApuDetalle d, Integer nuevoOrden) {
-        List<ApuDetalle> hermanos = new ArrayList<>(detalleRepository.listarDeSeccion(d.seccionId));
-        int count = hermanos.size();
-        if (nuevoOrden < 1 || nuevoOrden > count) {
-            throw ProblemaException.validacion("orden debe estar entre 1 y " + count);
+    private void reordenarEnSeccion(ApuDetalle d, int nuevoOrden) {
+        List<ApuDetalle> filas = new ArrayList<>(detalleRepository.listarDeSeccion(d.seccionId));
+        if (nuevoOrden < 1 || nuevoOrden > filas.size()) {
+            throw ProblemaException.validacion("orden debe estar entre 1 y " + filas.size());
         }
-        short oldOrden = d.orden;
-        if (nuevoOrden == oldOrden) {
-            return; // no-op
-        }
-        if (nuevoOrden < oldOrden) {
-            for (ApuDetalle h : hermanos) {
-                if (h.id.equals(d.id)) continue;
-                if (h.orden >= nuevoOrden && h.orden < oldOrden) {
-                    h.orden = (short) (h.orden + 1);
-                    detalleRepository.persist(h);
-                }
-            }
-        } else {
-            for (ApuDetalle h : hermanos) {
-                if (h.id.equals(d.id)) continue;
-                if (h.orden > oldOrden && h.orden <= nuevoOrden) {
-                    h.orden = (short) (h.orden - 1);
-                    detalleRepository.persist(h);
-                }
-            }
-        }
-        d.orden = nuevoOrden.shortValue();
+        filas.removeIf(fila -> fila.id.equals(d.id));
+        filas.add(nuevoOrden - 1, d);
+        numerar(filas);
+    }
+
+    /** Orden seguido, 1..n, según la posición en la lista. */
+    private static void numerar(List<ApuDetalle> filas) {
+        for (int i = 0; i < filas.size(); i++) filas.get(i).orden = (short) (i + 1);
     }
 
     @Transactional
@@ -536,6 +508,7 @@ public class ApuCrudService {
             throw ProblemaException.filaProtegida("La fila de Herramienta Menor no se puede eliminar");
         }
         detalleRepository.delete(d);
+        numerar(detalleRepository.listarDeSeccion(d.seccionId));
         recalculoService.recalcular(new Alcance.Apu(apu.id));
         return respuestaCompleta(apu);
     }
@@ -576,21 +549,24 @@ public class ApuCrudService {
         List<ApuSeccionResponse> respSecciones = new ArrayList<>();
 
         for (ApuSeccion s : secciones) {
-            List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(s.id);
-            List<ApuDetalleResponse> respDetalles = detalles.stream()
-                    .map(d -> {
-                        Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-                        return ApuDetalleMapper.toResponse(
-                                d,
-                                insumo,
-                                calculoService.precioEfectivo(d, s.tipo, insumo),
-                                overrideDe(d, s.tipo) == null);
-                    })
-                    .toList();
+            List<ApuDetalleResponse> respDetalles = new ArrayList<>();
+            for (ApuDetalle d : detalleRepository.listarDeSeccion(s.id)) {
+                Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
+                respDetalles.add(ApuDetalleMapper.toResponse(
+                        d,
+                        (short) (respDetalles.size() + 1),
+                        insumo,
+                        calculoService.precioEfectivo(d, s.tipo, insumo),
+                        overrideDe(d, s.tipo) == null));
+            }
             respSecciones.add(new ApuSeccionResponse(s.tipo, s.orden, s.subtotal, respDetalles));
         }
 
-        return ApuMapper.toResponse(apu, ciEfectivo, respSecciones);
+        return ApuMapper.toResponse(
+                apu,
+                ciEfectivo,
+                apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor),
+                respSecciones);
     }
 
     private void crearSecciones(Apu apu) {
@@ -631,13 +607,23 @@ public class ApuCrudService {
 
     /** {@code APU-n} desde la cantidad de APU + 1, saltando los códigos que ya existen (H-2.2). */
     String siguienteCodigo(Long presupuestoId) {
-        long n = apuRepository.contarDePresupuesto(presupuestoId, null) + 1;
-        String codigo = String.format("APU-%03d", n);
-        while (apuRepository.findByPresupuestoYCodigo(presupuestoId, codigo).isPresent()) {
-            n++;
-            codigo = String.format("APU-%03d", n);
+        return siguientesCodigos(presupuestoId, 1).getFirst();
+    }
+
+    /** Códigos libres para varios APU nuevos de la misma versión. */
+    public List<String> siguientesCodigos(Long presupuestoId, int cuantos) {
+        Set<String> usados = new HashSet<>(apuRepository
+                .getEntityManager()
+                .createQuery("select a.codigo from Apu a where a.presupuestoId = ?1", String.class)
+                .setParameter(1, presupuestoId)
+                .getResultList());
+        List<String> nuevos = new ArrayList<>();
+        while (nuevos.size() < cuantos) {
+            int n = usados.size() + 1;
+            while (!usados.add(String.format("APU-%03d", n))) n++;
+            nuevos.add(String.format("APU-%03d", n));
         }
-        return codigo;
+        return nuevos;
     }
 
     static BigDecimal rendimientoSegunSeccion(SeccionTipo tipo, BigDecimal rendimiento) {

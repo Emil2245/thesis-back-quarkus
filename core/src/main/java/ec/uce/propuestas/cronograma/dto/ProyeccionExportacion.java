@@ -1,6 +1,7 @@
 package ec.uce.propuestas.cronograma.dto;
 
 import ec.uce.propuestas.cronograma.export.HojaCronograma;
+import ec.uce.propuestas.cronograma.service.EscalaAvance;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -55,7 +56,7 @@ public record ProyeccionExportacion(
         java.math.BigDecimal[] parcialPct = new java.math.BigDecimal[n];
         java.math.BigDecimal[] parcialMonto = new java.math.BigDecimal[n];
         for (int i = 0; i < n; i++) {
-            parcialPct[i] = java.math.BigDecimal.ZERO.setScale(4);
+            parcialPct[i] = EscalaAvance.CERO;
             parcialMonto[i] = java.math.BigDecimal.ZERO.setScale(6);
         }
         for (HojaCronograma.FilaHoja fh : hoja.filas()) {
@@ -63,7 +64,7 @@ public record ProyeccionExportacion(
                 if (i < fh.porcentajesPorPeriodo().size()
                         && fh.porcentajesPorPeriodo().get(i) != null) {
                     parcialPct[i] =
-                            parcialPct[i].add(fh.porcentajesPorPeriodo().get(i)).setScale(4);
+                            parcialPct[i].add(fh.porcentajesPorPeriodo().get(i)).setScale(EscalaAvance.DECIMALES);
                 }
                 java.math.BigDecimal monto = fh.montoPorPeriodo().get(i + 1);
                 if (monto != null) {
@@ -71,12 +72,14 @@ public record ProyeccionExportacion(
                 }
             }
         }
+        // Los importes impresos por período deben sumar el total impreso.
+        parcialMonto = EscalaAvance.parcialesAlCentavo(List.of(parcialMonto)).toArray(java.math.BigDecimal[]::new);
         java.math.BigDecimal[] acumPct = new java.math.BigDecimal[n];
         java.math.BigDecimal[] acumMonto = new java.math.BigDecimal[n];
-        java.math.BigDecimal corridoPct = java.math.BigDecimal.ZERO.setScale(4);
+        java.math.BigDecimal corridoPct = EscalaAvance.CERO;
         java.math.BigDecimal corridoMonto = java.math.BigDecimal.ZERO.setScale(6);
         for (int i = 0; i < n; i++) {
-            corridoPct = corridoPct.add(parcialPct[i]).setScale(4);
+            corridoPct = corridoPct.add(parcialPct[i]).setScale(EscalaAvance.DECIMALES);
             corridoMonto = corridoMonto.add(parcialMonto[i]).setScale(6);
             acumPct[i] = corridoPct;
             acumMonto[i] = corridoMonto;

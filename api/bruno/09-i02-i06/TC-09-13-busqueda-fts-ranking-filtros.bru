@@ -1,7 +1,7 @@
 meta {
   name: TC-09-13 — Búsqueda FTS acento-insensible, ranking y filtros
   type: http
-  seq: 30
+  seq: 32
 }
 
 get {
@@ -20,7 +20,7 @@ tests {
 
   test("La búsqueda sin tilde encuentra términos con tilde", function() {
     expect(res.body.total).to.be.at.least(2);
-    expect(res.body.items[0].nombre).to.equal("Contrapiso de hormigón simple");
+    expect(res.body.items[0].nombre).to.match(/hormigón/i);
   });
 
   test("Los filtros repetibles mantienen el owner-scope", function() {

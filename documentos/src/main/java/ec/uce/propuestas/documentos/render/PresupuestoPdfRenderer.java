@@ -57,18 +57,28 @@ public final class PresupuestoPdfRenderer {
             table.setHeaderRows(1);
             table.setSplitRows(false);
             table.setSplitLate(false);
-            for (String header : HEADERS) celda(table, header, bold, false);
+            for (int i = 0; i < HEADERS.length; i++) celda(table, HEADERS[i], bold, i >= 4);
             int precision = snapshot.display().precision();
+            var regla = snapshot.parametros().redondeo();
+            // Cantidad, precio unitario y precio total.
+            int[] minimos = {
+                precision,
+                regla == null ? precision : NumeroImpreso.minimo(regla.precioUnitario(), precision),
+                regla == null ? precision : NumeroImpreso.minimo(regla.renglon(), precision)
+            };
             for (Fila row : filasPresentacion(snapshot)) {
                 Font font = row.capitulo() ? bold : normal;
                 for (String text : row.textos()) celda(table, text, font, false);
-                for (BigDecimal value : row.numeros()) celda(table, visible(value, precision), font, true);
+                for (int i = 0; i < row.numeros().size(); i++)
+                    celda(table, NumeroImpreso.completo(row.numeros().get(i), minimos[i]), font, true);
             }
             celda(table, "TOTAL", bold, false);
             for (int i = 1; i < 6; i++) celda(table, "", bold, false);
             celda(table, visible(snapshot.total(), precision), bold, true);
             doc.add(table);
-            for (String line : cierre(snapshot)) doc.add(new Paragraph(line, normal));
+            doc.add(new Paragraph(
+                    "PRECIO TOTAL DE LA OFERTA: " + visible(snapshot.total(), precision) + ", sin IVA", bold));
+            for (var paragraph : cierre(snapshot, normal)) doc.add(paragraph);
             doc.close();
 
             PdfReader reader = new PdfReader(body.toByteArray());
@@ -147,14 +157,13 @@ public final class PresupuestoPdfRenderer {
                 + seguro(s.proyecto().codigo()));
         result.add("TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS");
         result.add("Año: " + s.proyecto().anio() + " · Versión: " + s.version());
-        result.add("Presupuesto: " + s.presupuestoId());
         return result;
     }
 
-    private static List<String> cierre(Snapshot s) {
-        var result = new ArrayList<String>();
-        result.add("Nota: los precios no incluyen IVA");
-        if (s.notas() != null && !s.notas().isBlank()) result.add(seguro(s.notas()));
+    private static List<Paragraph> cierre(Snapshot s, Font font) {
+        var result = new ArrayList<Paragraph>();
+        String mensaje = s.parametros().mensajeFooter();
+        if (s.notas() != null && !s.notas().isBlank()) result.add(new Paragraph(seguro(s.notas()), font));
         var roles = new LinkedHashMap<String, List<Firmante>>();
         for (String role : List.of("CONSOLIDADO", "APROBADO")) roles.put(role, new ArrayList<>());
         s.firmantes().stream()
@@ -164,15 +173,17 @@ public final class PresupuestoPdfRenderer {
         roles.forEach((role, signers) -> {
             if (signers.isEmpty()) return;
             boolean known = role.equals("CONSOLIDADO") || role.equals("APROBADO");
-            result.add(seguro(role) + (known ? " POR:" : ":"));
+            String label = seguro(role) + (known ? " POR:" : ":") + "\n";
             for (var signer : signers) {
-                result.add(seguro(signer.nombre()) + "\n" + seguro(signer.cargo()));
-                result.add("FIRMA:");
+                // Un solo párrafo, para que la firma no se separe de su nombre entre páginas.
+                var block = new Paragraph(
+                        label + seguro(signer.nombre()) + "\n" + seguro(signer.cargo()) + "\nFIRMA:", font);
+                block.setKeepTogether(true);
+                result.add(block);
+                label = "";
             }
         });
-        if (s.parametros().mensajeFooter() != null
-                && !s.parametros().mensajeFooter().isBlank())
-            result.add(seguro(s.parametros().mensajeFooter()));
+        if (NotaIva.tieneAlgoMas(mensaje)) result.add(new Paragraph(seguro(mensaje), font));
         return result;
     }
 

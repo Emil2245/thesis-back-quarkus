@@ -18,26 +18,26 @@ tests {
     expect(res.status).to.equal(200);
   });
 
-  test("HM 5% de MO: 5% x 4.75 = 0.2375", function() {
+  test("HM 5% de MO: 5% x 4.75 = 0.2375 -> 0.24", function() {
     var hm = res.body.secciones[0].detalles.find(function(d) {
       return d.esHerramientaMenor;
     });
     expect(hm).to.not.be.null;
     expect(hm.descripcion).to.contain("Herramienta Menor");
-    expect(hm.costo).to.equal(0.2375);
+    expect(hm.costo).to.equal(0.24);
   });
 
-  test("CD = MO + HM + MATERIAL = 4.75 + 0.2375 + 0.32 = 5.3075", function() {
-    expect(res.body.costoDirecto).to.equal(5.3075);
+  test("CD = MO + HM + MATERIAL = 4.75 + 0.24 + 0.32 = 5.31", function() {
+    expect(res.body.costoDirecto).to.equal(5.31);
   });
 
-  test("CI = 18% x CD = 0.95535 (hereda proyecto)", function() {
+  test("CI = 18% x CD = 0.9558 -> 0.96 (hereda proyecto)", function() {
     expect(res.body.porcentajeIndirecto ?? null).to.equal(null);
     expect(res.body.porcentajeIndirectoEfectivo).to.equal(0.18);
-    expect(res.body.costoIndirecto).to.equal(0.95535);
+    expect(res.body.costoIndirecto).to.equal(0.96);
   });
 
-  test("CT = CD + CI = 6.26285", function() {
-    expect(res.body.costoTotal).to.equal(6.26285);
+  test("CT = CD + CI = 6.27", function() {
+    expect(res.body.costoTotal).to.equal(6.27);
   });
 }

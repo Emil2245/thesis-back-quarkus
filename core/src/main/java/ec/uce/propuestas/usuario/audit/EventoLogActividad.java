@@ -20,7 +20,14 @@ public enum EventoLogActividad {
     PROYECTO_CREADO("proyecto.creado", "Proyecto creado"),
     PROYECTO_EDITADO("proyecto.editado", "Proyecto editado"),
     PROYECTO_ELIMINADO("proyecto.eliminado", "Proyecto eliminado"),
-    PROYECTO_DUPLICADO("proyecto.duplicado", "Proyecto duplicado", "proyectoOrigenId", "proyectoDuplicadoId"),
+    PROYECTO_DUPLICADO(
+            "proyecto.duplicado",
+            "Proyecto duplicado",
+            "proyectoOrigenId",
+            "proyectoDuplicadoId",
+            "origen",
+            "contenido",
+            "preciosActualizados"),
     INSUMO_CREADO("insumo.creado", "Insumo creado", "tipo"),
     INSUMO_EDITADO("insumo.editado", "Insumo editado"),
     INSUMO_ELIMINADO("insumo.eliminado", "Insumo eliminado"),
@@ -75,7 +82,7 @@ public enum EventoLogActividad {
         return descripcionEs;
     }
 
-    /** Parses only canonical runtime names; historical V004 aliases are intentionally rejected. */
+    /** Parses only canonical runtime names; historical seed aliases are intentionally rejected. */
     public static EventoLogActividad parse(String value) {
         EventoLogActividad evento = BY_VALUE.get(value);
         if (evento == null) {

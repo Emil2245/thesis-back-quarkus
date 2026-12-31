@@ -122,7 +122,7 @@ public class CapituloRepository implements PanacheRepositoryBase<Capitulo, Long>
      * comparación se hace en memoria. El conjunto es el árbol de un solo
      * presupuesto (≈30 filas en el caso IESS), no una tabla entera.</p>
      *
-     * <p>La unicidad de {@code (presupuesto_id, item)} (V001 §2.9) garantiza
+     * <p>La unicidad de {@code (presupuesto_id, item)} (V001) garantiza
      * que el orden sea total y estable — pero no que sea el correcto; eso lo
      * aporta el comparador.</p>
      */

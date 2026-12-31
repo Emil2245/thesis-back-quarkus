@@ -101,7 +101,7 @@ ec/uce/propuestas/insumo/
 
 **InsumoCrudService** (transaccional):
 - `crear(baseId, InsumoCrearRequest)`:
-  - valida `precio > 0` (BigDecimal >0)· `tipo` → unidad (MO/EQUIPO fuerza `h`)
+  - valida `precio > 0` (BigDecimal >0)· `tipo` → unidad (MO/EQUIPO fuerza `h`); en MATERIAL y TRANSPORTE es obligatoria
   - `codigo` duplicado en base → `codigo-duplicado` (400)
   - set `updatedAt = now()`.
 - `editar(baseId, iid, InsumoEditarRequest)` — igual reglas; edición de precio es
@@ -117,6 +117,8 @@ ec/uce/propuestas/insumo/
 `importacion/CsvInsumoParser` (PQIRE, sin I/O):
 - `parse(byte[] csv, TipoInsumo tipo)` → `List<FilaInsumo>` (o lanza `csv-invalido`
   si columnas/ilegible). Uso `apache commons-csv`.
+- Separador coma o punto y coma, según la cabecera. Solo con punto y coma el precio puede llevar coma
+  decimal (`12,50`); un precio que podría llevar miles (`1.234`, `1.234,50`) es un error de esa fila.
 
 `ImportacionInsumoService`:
 - `validar(byte[] csv, tipo)` → `ImportResultadoResponse` (soloValidar=true; crea
@@ -142,19 +144,25 @@ ec/uce/propuestas/insumo/
   proyecto. Campos copiados: `codigo, tipo, descripcion, unidad,
   precioUnitario`; `baseId` se setea a la base destino; la BD genera un
   `publicId` UUIDv7 fresco. Ediciones posteriores del CENTRAL NO se propagan.
+  Si la base está archivada → `404 no-encontrado`.
 - **PERSONAL del dueño del proyecto** → igual que CENTRAL (copia).
 - **PERSONAL de otro dueño** → `404 no-encontrado`.
-- **Dedup estricto por `(base_id, codigo)`**: si ya existe una fila con el
-  mismo `codigo` en la base destino, se reusa y NO se crea una nueva
-  (preserva D-07).
+- **Sin duplicar ni sustituir (D-07, [`plans/053`](../../plans/053-edicion-simultanea-e-insumos-de-plantilla.md)):**
+  si la base destino ya tiene ese `codigo` y es el mismo insumo (tipo,
+  descripción y unidad), se reusa. Si el `codigo` es de otro insumo, se crea la
+  copia con un código derivado, `EQ-0001 (2)`.
 
 **`CopiaBaseService.copiar(CopiarBaseRequest)`** — copia masiva (bulk), P-17:
 
-- fuente = base CENTRAL (por `baseId`) o PROYECTO (por `proyectoId`).
+- fuente = base CENTRAL o PERSONAL, o la de otro proyecto propio (`fuenteTipo` y `baseId`).
 - obtiene base destino del proyecto; copia insumos **independiente**
-  (`createdAt/updatedAt = now`).
-- conflict (D-07): si `codigo` existe en destino → conserva existente, omite
-  y reporta en `omitidos[]` (nunca pisa).
+  (`updatedAt` es la fecha del precio y se conserva, plan 060).
+- conflicto (D-07, [`plans/061`](../../plans/061-copiar-con-precios-vigentes-y-duplicar.md)): si el insumo ya
+  estaba en el destino (mismo enlace o misma identidad, aunque sea con otro `codigo`), se conserva con su
+  precio, se omite y va en `omitidos[]`; nunca se pisa. Si el `codigo` es de otro insumo distinto, entra
+  con uno derivado, `EQ-0001 (2)`.
+- la respuesta dice también qué códigos cambian, como `{codigoBase, codigoProyecto, descripcion}`:
+  `copiadosConOtroCodigo[]` y `omitidosConOtroCodigo[]`.
 
 Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 "copia al usar" es obligatoria y transparente para el caller de APU.
@@ -168,12 +176,12 @@ Las dos rutas coexisten: la masiva es opcional y reporta resultados; la
 - `DELETE "/{iid}"` → 204 / 409
 - `GET "/{iid}/uso"` → `InsumoUsoResponse[]`
 - `POST "/import?soloValidar={b}"` → consumición `multipart/form-data` (`archivo` file + `tipo`) → `ImportResultadoResponse`
-- `POST "/copiar-base"` → `CopiaBaseResultadoResponse`
+- `POST "/copiar"` → `CopiaBaseResultadoResponse`
 - `GET "/busqueda?fuente=&q=&tipo="` → `InsumoBusquedaResponse[]`
 
 **BaseInsumosResource** `@Path("/bases-central")` (usuario)
 - `GET ""` → `BaseInsumosResponse[]` (no archivadas)
-- `GET "/{baseId}/insumos?tipo&q&page"` → `Page<InsumoResponse>`
+- `GET "/{baseId}/insumos?tipo&q&page"` → `Page<InsumoResponse>` (archivada → 404, salvo para `SUPER_ADMIN`)
 
 **BasesPersonalesResource** `@Path("/bases-personales")` `@RolesAllowed({USUARIO,SUPER_ADMIN})`
 (WU-05, N04 §A9). Dueño, tipo y ausencia de proyecto padre se fijan siempre
@@ -197,8 +205,7 @@ copia-al-usar / materialización llega en el siguiente bloque.
 - `InsumoResourceIT` (@QuarkusTest): crear (201); duplicado → 400; uso → 409;
   `unidad='h'` for MO.
 - `BusquedaResourceIT`: busqueda local+central, `desactualizado` flag.
-- `CopiaBaseServiceIT`: copiar central_base (93) → `copiados`; segunda copia →
-  `omitidos=all` (D-079).
+- `CopiaBaseIT`: qué entra, qué se omite y con qué código; dos copias a la vez; el central se borra mientras se copia.
 
 ## 8. Verificación
 

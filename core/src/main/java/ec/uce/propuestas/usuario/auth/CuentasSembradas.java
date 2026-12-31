@@ -1,29 +1,32 @@
 package ec.uce.propuestas.usuario.auth;
 
+import ec.uce.propuestas.usuario.Rol;
 import ec.uce.propuestas.usuario.UsuarioRepository;
 import io.quarkus.runtime.StartupEvent;
-import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * V004 crea tres cuentas con claves públicas en todo entorno. Al arrancar (después de Flyway) se
- * reemplaza la clave por la configurada o, en producción, se desactiva la cuenta. Solo se toca una
- * cuenta que conserve el hash público; el UPDATE condicionado lo hace seguro con varias réplicas.
+ * Cuentas de {@code scripts/cuentas-de-prueba.sql}, con claves públicas (plan 059). Al arrancar, la clave pública del
+ * administrador se reemplaza por {@code SEED_ADMIN_PASSWORD}. Si conserva una pública en producción, quien le impide
+ * entrar es {@link AuthService}.
  */
 @ApplicationScoped
 public class CuentasSembradas {
 
     private static final Logger LOG = Logger.getLogger(CuentasSembradas.class);
 
-    static final String HASH_ADMIN = "$2a$10$ICytk6EFWtI9yMIFLMXDYu1EuYl1ArC8j/iz6/k/pbjJ3VN86MtNW";
-    static final String HASH_DEMO = "$2a$10$/G0fi1F1UeHBY4EKawPVxOyZyMNSrfCW7tRW/SCGA86VGIHRUB4.i";
+    static final String ADMIN = "admin@uce.edu.ec";
+
+    /** Publicadas en {@code docs/04-SEED-ESCENARIOS.md}. */
+    static final List<String> CLAVES_PUBLICAS = List.of("admin", "User123123");
 
     @Inject
     UsuarioRepository usuarioRepo;
@@ -37,63 +40,39 @@ public class CuentasSembradas {
     @ConfigProperty(name = "app.seed.admin-password")
     Optional<String> claveAdmin;
 
-    @ConfigProperty(name = "app.seed.john-password")
-    Optional<String> claveJohn;
-
-    @ConfigProperty(name = "app.seed.ana-password")
-    Optional<String> claveAna;
-
     @Transactional
     void alArrancar(@Observes StartupEvent evento) {
-        aplicar(ConfigUtils.isProfileActive("prod"), claveAdmin, claveJohn, claveAna);
-    }
-
-    @Transactional
-    void aplicar(boolean prod, Optional<String> admin, Optional<String> john, Optional<String> ana) {
-        asegurar(prod, "admin@uce.edu.ec", HASH_ADMIN, "SEED_ADMIN_PASSWORD", admin);
-        asegurar(prod, "john@uce.edu.ec", HASH_DEMO, "SEED_JOHN_PASSWORD", john);
-        asegurar(prod, "ana@gmail.com", HASH_DEMO, "SEED_ANA_PASSWORD", ana);
-    }
-
-    private void asegurar(boolean prod, String email, String hashPublico, String variable, Optional<String> clave) {
-        if (clave.isEmpty() && !prod) {
+        if (claveAdmin.isEmpty()) {
             return;
         }
-        var cuenta = usuarioRepo.findByEmail(email).filter(u -> hashPublico.equals(u.passwordHash));
+        var cuenta = usuarioRepo
+                .findByEmail(ADMIN)
+                .filter(u -> u.rol == Rol.SUPER_ADMIN && tieneClavePublica(u.passwordHash));
         if (cuenta.isEmpty()) {
             return;
         }
-        // La clave pública no vale como reemplazo aunque cumpla la política.
-        boolean valida = clave.filter(PasswordPolicy::isValid)
-                .filter(c -> !passwordService.verify(c, hashPublico))
-                .isPresent();
-        if (valida) {
-            int cambiadas = usuarioRepo.update(
-                    "passwordHash = ?1, activo = true, updatedAt = ?2 where email = ?3 and passwordHash = ?4",
-                    passwordService.hash(clave.get()),
-                    Instant.now(),
-                    email,
-                    hashPublico);
-            if (cambiadas == 1) {
-                // D-03: las sesiones abiertas con la clave pública dejan de renovarse
-                tokenService.revokeAllRefreshTokensForUser(cuenta.get().id);
-                LOG.infof("Cuenta sembrada %s: clave pública reemplazada por la de %s", email, variable);
-            }
+        String clave = claveAdmin.get();
+        if (!PasswordPolicy.isValid(clave) || CLAVES_PUBLICAS.contains(clave)) {
+            LOG.warnf(
+                    "%s sigue con una clave pública: la de SEED_ADMIN_PASSWORD es pública o incumple la política",
+                    ADMIN);
             return;
         }
-        String motivo = clave.isEmpty() ? "falta la variable" : "es pública o incumple la política la clave de";
-        if (!prod) {
-            LOG.warnf("Cuenta sembrada %s sin cambios: %s %s", email, motivo, variable);
-            return;
-        }
-        int desactivadas = usuarioRepo.update(
-                "activo = false, updatedAt = ?1 where email = ?2 and passwordHash = ?3",
+        // No cambia «activo»: una cuenta dada de baja sigue de baja. La condición lo hace seguro con varias réplicas.
+        int cambiadas = usuarioRepo.update(
+                "passwordHash = ?1, updatedAt = ?2 where id = ?3 and passwordHash = ?4",
+                passwordService.hash(clave),
                 Instant.now(),
-                email,
-                hashPublico);
-        if (desactivadas == 1) {
+                cuenta.get().id,
+                cuenta.get().passwordHash);
+        if (cambiadas == 1) {
+            // D-03: las sesiones abiertas con la clave pública dejan de renovarse
             tokenService.revokeAllRefreshTokensForUser(cuenta.get().id);
-            LOG.warnf("Cuenta sembrada %s desactivada: %s %s", email, motivo, variable);
+            LOG.infof("%s: clave pública reemplazada por la de SEED_ADMIN_PASSWORD", ADMIN);
         }
+    }
+
+    boolean tieneClavePublica(String hash) {
+        return CLAVES_PUBLICAS.stream().anyMatch(clave -> passwordService.verify(clave, hash));
     }
 }

@@ -21,14 +21,16 @@ class CronogramaPdfRendererTest {
                 for (String value : List.of(
                         "Cap. 1",
                         "Obra",
-                        "12.35",
+                        "12.345",
                         "77.7778",
-                        "91.2346",
+                        "4.00",
+                        "117.30 %",
+                        "91.23",
                         "123.46",
-                        "% PARCIAL",
-                        "% ACUMULADO",
-                        "MONTO PARCIAL",
-                        "MONTO ACUMULADO",
+                        "INVERSIÓN MENSUAL",
+                        "AVANCE PARCIAL EN %",
+                        "INVERSIÓN ACUMULADA",
+                        "AVANCE ACUMULADO EN %",
                         "Sistema APU")) assertTrue(text.contains(value), value + " missing: " + text);
                 assertTrue(text.indexOf("Cap. 1") < text.indexOf("Obra"));
             } finally {

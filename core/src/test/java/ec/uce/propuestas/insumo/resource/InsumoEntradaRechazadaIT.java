@@ -14,6 +14,7 @@ import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,6 +77,42 @@ class InsumoEntradaRechazadaIT {
                 .then()
                 .statusCode(201)
                 .body("codigo", equalTo(codigo));
+    }
+
+    /** H-26: la importación ya la exigía. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MATERIAL", "TRANSPORTE"})
+    void sin_unidad_no_se_crea_ni_se_edita(String tipo) {
+        ObraApi obra = ObraApi.nueva(mailbox, "h26-" + tipo.toLowerCase() + "@ex.com");
+        String ruta = "/api/v1/proyectos/" + obra.proyectoId + "/insumos";
+        String id = obra.insumo("U-1", tipo, "1.50");
+        for (String unidad : new String[] {null, "", "  "}) {
+            Map<String, Object> cuerpo = new HashMap<>(Map.of("descripcion", "Sin unidad", "precioUnitario", "1.50"));
+            cuerpo.put("unidad", unidad);
+            sinUnidad(obra.req().body(cuerpo).put(ruta + "/" + id).then());
+            cuerpo.put("codigo", "U-2");
+            cuerpo.put("tipo", tipo);
+            sinUnidad(obra.req().body(cuerpo).post(ruta).then());
+        }
+        insumos(obra).body("items.descripcion", contains("Insumo U-1"));
+    }
+
+    /** La de mano de obra y equipo es siempre la hora: no hace falta enviarla. */
+    @Test
+    void mano_de_obra_y_equipo_no_necesitan_unidad() {
+        ObraApi obra = ObraApi.nueva(mailbox, "h26-hora@ex.com");
+        for (String tipo : new String[] {"MANO_OBRA", "EQUIPO"}) {
+            obra.req()
+                    .body(Map.of("codigo", tipo, "tipo", tipo, "descripcion", tipo, "precioUnitario", "1.50"))
+                    .post("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                    .then()
+                    .statusCode(201)
+                    .body("unidad", equalTo("h"));
+        }
+    }
+
+    private static void sinUnidad(ValidatableResponse respuesta) {
+        respuesta.statusCode(400).body("codigo", equalTo("validacion")).body("mensaje", equalTo("Unidad requerida"));
     }
 
     private static ValidatableResponse importar(ObraApi obra, String csv) {

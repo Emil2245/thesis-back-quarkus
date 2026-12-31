@@ -65,8 +65,9 @@ public class ActividadRepository implements PanacheRepositoryBase<Actividad, Lon
                 .setParameter("cronogramaId", cronogramaId)
                 .getResultList();
         // Plan 023-A: orden natural ("1.2" antes de "1.10") en Java; ORDER BY item de SQL es lexicografico.
-        filas.sort(Comparator.comparing((Object[] f) -> (String) f[2], ItemJerarquico.ORDEN)
-                .thenComparing(f -> ((Rubro) f[1]).item, ItemJerarquico.ORDEN));
+        // Manda el ítem del rubro: con subcapítulos, el rubro "1.3" va después del "1.1.1" (plan 049).
+        filas.sort(Comparator.comparing((Object[] f) -> ((Rubro) f[1]).item, ItemJerarquico.ORDEN)
+                .thenComparing(f -> (String) f[2], ItemJerarquico.ORDEN));
         return filas;
     }
 

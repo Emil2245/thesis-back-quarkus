@@ -1,5 +1,7 @@
 package ec.uce.propuestas.plantilla.admin.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import ec.uce.propuestas.plantilla.dto.OrigenPlantillaResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
 import java.time.Instant;
 import java.util.UUID;
@@ -11,6 +13,7 @@ public record PlantillaApuAdminResponse(
         PlantillaApu.Tipo tipo,
         Long usuarioId,
         String descripcionRubro,
+        @JsonInclude(JsonInclude.Include.NON_NULL) OrigenPlantillaResponse origen,
         Instant fechaCreacion) {
 
     public static PlantillaApuAdminResponse from(PlantillaApu plantilla) {
@@ -20,6 +23,7 @@ public record PlantillaApuAdminResponse(
                 plantilla.tipo,
                 null,
                 plantilla.descripcionRubro,
+                OrigenPlantillaResponse.de(plantilla),
                 plantilla.createdAt);
     }
 }

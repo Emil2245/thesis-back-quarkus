@@ -8,7 +8,6 @@ import ec.uce.propuestas.proyecto.dto.ParametrosProyectoCiResponse;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoEditarRequest;
 import ec.uce.propuestas.proyecto.dto.ParametrosProyectoResponse;
 import ec.uce.propuestas.proyecto.entity.ParametrosProyecto;
-import ec.uce.propuestas.proyecto.entity.ParametrosSistema;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ParametrosProyectoRepository;
 import ec.uce.propuestas.recalculo.RecalculoService;
@@ -49,8 +48,7 @@ public class ProyectoCiService {
             Long usuarioId, UUID proyectoPublicId, ParametrosProyectoCiRequest request) {
         Proyecto proyecto = proyectoService.validarPropietario(usuarioId, proyectoPublicId);
         apuRepository.lockProyectoCi(proyecto.id);
-        ParametrosSistema sistema = parametrosService.leerSistema();
-        validarRangoCi(request.porcentajeIndirecto(), sistema);
+        parametrosService.validarRangoIndirecto(request.porcentajeIndirecto());
 
         ParametrosProyecto parametros = parametrosService.obtenerOCrear(proyecto.id);
         long overridesPrevios = apuRepository.contarOverridesCiDeProyecto(proyecto.id);
@@ -74,7 +72,7 @@ public class ProyectoCiService {
     }
 
     /**
-     * Guarda los parámetros generales y, si cambia el %HM, recalcula todas las versiones del
+     * Guarda los parámetros generales y, si cambia el %HM o la regla de redondeo, recalcula todas las versiones del
      * proyecto en la misma transacción.
      */
     @Transactional
@@ -82,7 +80,7 @@ public class ProyectoCiService {
             Long usuarioId, UUID proyectoPublicId, ParametrosProyectoEditarRequest request) {
         ParametrosProyectoCambio cambio =
                 parametrosService.actualizarParametrosLegado(usuarioId, proyectoPublicId, request);
-        if (cambio.porcentajeHerramientaMenorCambio()) {
+        if (cambio.porcentajeHerramientaMenorCambio() || cambio.reglaRedondeoCambio()) {
             recalculoService.recalcularHmProyecto(proyectoService.validarPropietario(usuarioId, proyectoPublicId).id);
         }
         return cambio.parametros();
@@ -94,18 +92,6 @@ public class ProyectoCiService {
                 parametros.porcentajeIndirecto,
                 parametros.ciIndividualHabilitado,
                 apuRepository.contarOverridesCiDeProyecto(proyecto.id));
-    }
-
-    private static void validarRangoCi(BigDecimal valor, ParametrosSistema sistema) {
-        if (valor == null) return;
-        if (sistema.rangoCiMin != null && valor.compareTo(sistema.rangoCiMin) < 0) {
-            throw ProblemaException.validacion(
-                    "porcentajeIndirecto está por debajo del mínimo permitido (" + sistema.rangoCiMin + ")");
-        }
-        if (sistema.rangoCiMax != null && valor.compareTo(sistema.rangoCiMax) > 0) {
-            throw ProblemaException.validacion(
-                    "porcentajeIndirecto supera el máximo permitido (" + sistema.rangoCiMax + ")");
-        }
     }
 
     private static boolean cambioNumerico(BigDecimal previo, BigDecimal solicitado) {

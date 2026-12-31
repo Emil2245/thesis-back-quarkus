@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Fully computed result for one APU. All monetary values at scale 6.
+ * Fully computed result for one APU. Cada importe lleva los decimales de su punto en
+ * {@link ReglaRedondeo}; los puntos sin redondear llegan exactos, sin recortar (plan 048).
  *
  * <p>No-links (Plan 014): no {@code esAuxiliar} flag — APUs are ordinary,
  * independent analyses. Plan 015 retired the per-APU discount seam
@@ -24,7 +25,8 @@ public record ApuCalculado(
         BigDecimal costoHm, // the HM row's costoFila (included in subtotalM)
         BigDecimal costoDirecto, // = M + N + O + P
         BigDecimal costoIndirecto, // = CD × %CI efectivo
-        BigDecimal costoTotal // = CD + CI
+        BigDecimal costoTotal, // = CD + CI, sin redondeo propio
+        BigDecimal precioUnitario // = costoTotal con los decimales de la regla; único origen del precio
         ) {
     public ApuCalculado {
         Objects.requireNonNull(codigo, "codigo must not be null");

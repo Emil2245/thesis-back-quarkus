@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  *   <li><b>proyecto + firmantes + parámetros</b> (paths UUIDv7; id en JSON = UUID; 400/404 correctos).</li>
  *   <li><b>insumo + bases</b> (selector, CRUD base PROYECTO, admin bases-centrales, insumo admin nested).</li>
  *   <li><b>presupuesto</b> (APUs anidadas bajo presupuesto).</li>
- *   <li><b>plantilla</b> (guardar-plantilla anidado bajo proyecto).</li>
+ *   <li><b>copia de un proyecto</b> (copias anidado bajo proyecto).</li>
  *   <li><b>documento</b> (DOCX por presupuesto UUIDv7).</li>
  *   <li><b>apu-detalle</b> (insumoId de entrada es UUIDv7).</li>
  * </ul>
@@ -60,7 +60,7 @@ class Plan07Uuidv7FronterasTest {
                 Statement st = con.createStatement()) {
             st.execute("TRUNCATE TABLE apu_detalle, apu_seccion, apu, rubro, capitulo, presupuesto, "
                     + "insumo, base_insumos, parametros_proyecto, firmante, proyecto, "
-                    + "plantilla_apu, plantilla_proyecto, token_usuario, refresh_token, "
+                    + "plantilla_apu, token_usuario, refresh_token, "
                     + "usuario RESTART IDENTITY CASCADE");
         }
     }
@@ -402,49 +402,49 @@ class Plan07Uuidv7FronterasTest {
     }
 
     // =========================================================================
-    // Módulo 4: plantilla (paths UUIDv7)
+    // Módulo 4: copia de un proyecto (paths UUIDv7)
     // =========================================================================
 
     @Test
-    void TC_P07_PLANTILLA_01_guardar_plantilla_path_uuid_v7_inexistente_devuelve_404() {
-        String token = AuthSupport.registrarConToken(mailbox, "p07-plan-inex@ex.com");
+    void TC_P07_COPIA_01_duplicar_path_uuid_v7_inexistente_devuelve_404() {
+        String token = AuthSupport.registrarConToken(mailbox, "p07-copia-inex@ex.com");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of("nombre", "X"))
                 .when()
-                .post("/api/v1/proyectos/" + UUID_INEXISTENTE + "/guardar-plantilla")
+                .post("/api/v1/proyectos/" + UUID_INEXISTENTE + "/copias")
                 .then()
                 .statusCode(404);
     }
 
     @Test
-    void TC_P07_PLANTILLA_02_guardar_plantilla_path_uuid_v4_devuelve_400() {
-        String token = AuthSupport.registrarConToken(mailbox, "p07-plan-v4@ex.com");
+    void TC_P07_COPIA_02_duplicar_path_uuid_v4_devuelve_400() {
+        String token = AuthSupport.registrarConToken(mailbox, "p07-copia-v4@ex.com");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of("nombre", "X"))
                 .when()
-                .post("/api/v1/proyectos/" + UUID_NO_V7 + "/guardar-plantilla")
+                .post("/api/v1/proyectos/" + UUID_NO_V7 + "/copias")
                 .then()
                 .statusCode(400)
                 .body("codigo", equalTo("validacion"));
     }
 
     @Test
-    void TC_P07_PLANTILLA_03_guardar_plantilla_existe_devuelve_201_con_id_uuidv7() {
-        String token = AuthSupport.registrarConToken(mailbox, "p07-plan-crear@ex.com");
-        String proyectoId = crearProyecto(token, "Plantilla");
+    void TC_P07_COPIA_03_duplicar_devuelve_201_con_id_uuidv7() {
+        String token = AuthSupport.registrarConToken(mailbox, "p07-copia-crear@ex.com");
+        String proyectoId = crearProyecto(token, "Original");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
-                .body(Map.of("nombre", "Mi plantilla", "descripcion", "demo"))
+                .body(Map.of("nombre", "Mi copia"))
                 .when()
-                .post("/api/v1/proyectos/" + proyectoId + "/guardar-plantilla")
+                .post("/api/v1/proyectos/" + proyectoId + "/copias")
                 .then()
                 .statusCode(201)
-                .body("id", matchesPattern(UUID_V7));
+                .body("proyecto.id", matchesPattern(UUID_V7));
     }
 
     // =========================================================================

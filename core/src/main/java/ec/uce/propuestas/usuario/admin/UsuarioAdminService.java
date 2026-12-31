@@ -98,7 +98,7 @@ public class UsuarioAdminService {
 
         Usuario u = new Usuario();
         u.nombre = nombre;
-        u.email = email;
+        u.email = UsuarioRepository.normalizarEmail(email);
         u.passwordHash = passwordHashInutilizable;
         u.rol = rol;
         u.activo = true;
@@ -164,7 +164,7 @@ public class UsuarioAdminService {
         u.rol = rol;
         u.activo = activo;
         if (!activo) {
-            anularEnlaces(u);
+            cerrarAccesos(u);
         }
         return u;
     }
@@ -181,7 +181,7 @@ public class UsuarioAdminService {
         if (u.activo) {
             exigirOtroAdministrador(u);
             u.activo = false;
-            anularEnlaces(u);
+            cerrarAccesos(u);
             Map<String, Object> detalle = new LinkedHashMap<>();
             detalle.put("origen", "admin");
             logActividadService.emitir(null, EventoLogActividad.USUARIO_DESACTIVADO, "usuario", u.publicId, detalle);
@@ -208,7 +208,7 @@ public class UsuarioAdminService {
     // =========================================================================
 
     /**
-     * Elimina un usuario. Si tiene proyectos propios (FK RESTRICT V001 §3),
+     * Elimina un usuario. Si tiene proyectos propios (FK RESTRICT V001),
      * captura la excepción de Hibernate/Postgres y la mapea a
      * {@link ProblemaException} 409 con código
      * {@code usuario-con-proyectos-impedido} (decisión 20 del acta 032).
@@ -234,8 +234,12 @@ public class UsuarioAdminService {
         }
     }
 
-    /** H-6.2 — aceptar una invitación activa la cuenta: con la baja, sus enlaces dejan de valer. */
-    private void anularEnlaces(Usuario u) {
+    /**
+     * Con la baja dejan de valer las sesiones, para que no revivan al reactivar la cuenta, y los enlaces: aceptar una
+     * invitación la activaría (H-6.2).
+     */
+    private void cerrarAccesos(Usuario u) {
+        tokenService.revokeAllRefreshTokensForUser(u.id);
         tokenService.invalidarPendientes(u.id);
     }
 

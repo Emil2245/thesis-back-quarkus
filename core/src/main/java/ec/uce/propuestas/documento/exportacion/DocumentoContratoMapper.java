@@ -2,6 +2,7 @@ package ec.uce.propuestas.documento.exportacion;
 
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1;
 import ec.uce.propuestas.documentos.contract.DocumentProjectionV1.*;
+import ec.uce.propuestas.motor.ReglaRedondeo;
 import java.util.Objects;
 
 /** Converts a completed Core capture to an immutable, public-ID-only render contract. */
@@ -59,7 +60,8 @@ public final class DocumentoContratoMapper {
                                 params.mostrarNombreProyectoHeader(),
                                 params.enumerarApus(),
                                 params.mensajeFooter(),
-                                params.modoCodigoRubro()),
+                                params.modoCodigoRubro(),
+                                redondeo(params.reglaRedondeo())),
                         new Display(
                                 captured.display().precision(),
                                 captured.display().precisionPorcentaje()),
@@ -77,6 +79,19 @@ public final class DocumentoContratoMapper {
                                         .map(DocumentoContratoMapper::apuView)
                                         .toList()
                                 : java.util.List.of()));
+    }
+
+    private static Redondeo redondeo(ReglaRedondeo source) {
+        return source == null
+                ? null
+                : new Redondeo(
+                        source.costoHora(),
+                        source.costoFila(),
+                        source.subtotales(),
+                        source.costoDirecto(),
+                        source.costoIndirecto(),
+                        source.precioUnitario(),
+                        source.renglon());
     }
 
     private static Firmante firmante(SnapshotDocumento.Firmante source) {

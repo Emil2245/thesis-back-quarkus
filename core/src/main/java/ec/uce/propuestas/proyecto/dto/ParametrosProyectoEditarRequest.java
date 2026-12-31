@@ -9,7 +9,7 @@ import java.math.BigDecimal;
  * Edición de los parámetros de cálculo de un proyecto. Los rangos efectivos de
  * HM, CI e IVA se leen desde {@link ec.uce.propuestas.proyecto.entity.ParametrosSistema}
  * y la validación es responsabilidad del servicio (no Bean Validation hardcoded).
- * Los campos de Presentación y Codificación son opcionales: si se omiten (null) se
+ * Los campos de Presentación y Codificación y la regla de redondeo son opcionales: si se omiten (null) se
  * conserva el valor guardado.
  */
 public record ParametrosProyectoEditarRequest(
@@ -24,7 +24,8 @@ public record ParametrosProyectoEditarRequest(
         Boolean mostrarNombreProyectoHeader,
         Boolean enumerarApus,
         String mensajeFooter,
-        ModoCodigoRubro modoCodigoRubro) {
+        ModoCodigoRubro modoCodigoRubro,
+        ReglaRedondeoRequest reglaRedondeo) {
 
     /** Constructor corto: sin opciones de presentación (conservan el valor guardado). */
     public ParametrosProyectoEditarRequest(
@@ -34,6 +35,7 @@ public record ParametrosProyectoEditarRequest(
                 porcentajeIndirecto,
                 iva,
                 moneda,
+                null,
                 null,
                 null,
                 null,

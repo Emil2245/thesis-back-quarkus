@@ -1,7 +1,7 @@
 meta {
   name: TC-09-04b-0e — Eliminar insumo temporal de base PROYECTO (helper)
   type: http
-  seq: 15
+  seq: 17
 }
 
 delete {
@@ -21,7 +21,7 @@ tests {
 
 docs {
   Helper de Plan 08 — paso 5/5 del fallback autocontenido de TC-09-04b.
-  Borra `tempInsumoId` de la base PROYECTO del proyecto Rehabilitación
+  Borra `tempInsumoId` de la base PROYECTO de TC-09-00b
   (creado en 04b-0a). El borrado es seguro porque la fila detalle ya
   fue removida en 04b-0d, así que D-08 (no eliminar insumo referenciado)
   no se activa (0 usos en APU). Una vez borrado el insumo, el código

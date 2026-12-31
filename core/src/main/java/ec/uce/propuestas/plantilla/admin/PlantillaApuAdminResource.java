@@ -6,6 +6,8 @@ import ec.uce.propuestas.common.dto.Page;
 import ec.uce.propuestas.plantilla.admin.dto.PlantillaApuAdminEditarRequest;
 import ec.uce.propuestas.plantilla.admin.dto.PlantillaApuAdminResponse;
 import ec.uce.propuestas.plantilla.admin.dto.PlantillaSistemaCrearRequest;
+import ec.uce.propuestas.usuario.UsuarioRepository;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -35,6 +37,12 @@ public class PlantillaApuAdminResource {
     @Inject
     PlantillaApuAdminService service;
 
+    @Inject
+    SecurityIdentity identity;
+
+    @Inject
+    UsuarioRepository usuarioRepository;
+
     @GET
     @Consumes(MediaType.WILDCARD)
     public Page<PlantillaApuAdminResponse> listar(
@@ -56,7 +64,8 @@ public class PlantillaApuAdminResource {
     public Response crear(@Valid PlantillaSistemaCrearRequest request) {
         UUID desdeApuId = UuidV7.parse(request.desdeApuId().toString());
         var plantilla = service.crear(
-                new PlantillaSistemaCrearRequest(desdeApuId, request.nombre(), request.descripcionRubro()));
+                new PlantillaSistemaCrearRequest(desdeApuId, request.nombre(), request.descripcionRubro()),
+                usuarioId());
         return Response.status(Response.Status.CREATED)
                 .entity(PlantillaApuAdminResponse.from(plantilla))
                 .build();
@@ -81,6 +90,13 @@ public class PlantillaApuAdminResource {
     public Response eliminar(@PathParam("id") String id) {
         service.eliminar(UuidV7.parse(id));
         return Response.noContent().build();
+    }
+
+    private Long usuarioId() {
+        return usuarioRepository
+                .findByEmail(identity.getPrincipal().getName())
+                .map(u -> u.id)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Usuario autenticado no encontrado"));
     }
 
     private static void validarPaginacion(int page, int size) {

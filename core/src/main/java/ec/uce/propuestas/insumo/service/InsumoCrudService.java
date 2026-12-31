@@ -13,6 +13,7 @@ import ec.uce.propuestas.insumo.entity.TipoInsumo;
 import ec.uce.propuestas.insumo.mapper.InsumoMapper;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
+import ec.uce.propuestas.plantilla.service.ResolverInsumoPlantillaService;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
 import ec.uce.propuestas.proyecto.repository.ProyectoRepository;
 import ec.uce.propuestas.recalculo.Alcance;
@@ -22,14 +23,17 @@ import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
 
 /**
  * CRUD de insumo con reglas D-06 (unidad fija 'h' para MO/Equipo y restricciones
  * de edición de unidad), D-08 (no eliminar si está referenciado) y unicidad de
- * (base, codigo). Fallos -> {@link ProblemaException}.
+ * (base, codigo). El código se puede cambiar siempre; el tipo, solo si nada usa el
+ * insumo (plan 066). Fallos -> {@link ProblemaException}.
  *
  * <p>Plan 07 — el {@code insumoId} de los métodos públicos es el {@code publicId}
  * UUIDv7 (identidad externa inmutable). El seam resuelve UUID → BIGINT interno
@@ -47,6 +51,9 @@ public class InsumoCrudService {
 
     @Inject
     ApuRepository apuRepository;
+
+    @Inject
+    ResolverInsumoPlantillaService plantillas;
 
     @Inject
     BaseInsumosRepository baseInsumosRepository;
@@ -67,9 +74,7 @@ public class InsumoCrudService {
     }
 
     private InsumoResponse crear(Long baseId, InsumoCrearRequest req, boolean emitirAuditoria) {
-        if (insumoRepository.findByBaseYcodigo(baseId, req.codigo()).isPresent()) {
-            throw ProblemaException.validacion("Código duplicado en esta base");
-        }
+        exigirCodigoLibre(baseId, req.codigo());
         Insumo e = new Insumo();
         e.baseId = baseId;
         e.codigo = req.codigo();
@@ -93,42 +98,72 @@ public class InsumoCrudService {
      */
     @Transactional
     public InsumoResponse actualizar(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
-        return actualizar(baseId, insumoPublicId, req, true);
+        Insumo e = bloquearYLeer(baseId, insumoPublicId);
+        ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
+        guardarCambios(e, req);
+        recalculoService.recalcular(new Alcance.Insumo(e.id));
+        return InsumoMapper.toResponse(e);
     }
 
-    /** El CSV sí puede traer un precio nuevo con hasta 6 decimales. */
-    InsumoResponse actualizarDesdeImportacion(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
-        return actualizar(baseId, insumoPublicId, req, false);
+    /** El CSV sí puede traer un precio nuevo con hasta 6 decimales. No recalcula: lo hace la importación al final. */
+    void actualizarDesdeImportacion(Long baseId, UUID insumoPublicId, InsumoEditarRequest req) {
+        guardarCambios(bloquearYLeer(baseId, insumoPublicId), req);
     }
 
-    private InsumoResponse actualizar(
-            Long baseId, UUID insumoPublicId, InsumoEditarRequest req, boolean limitarDecimales) {
-        Insumo e = validarExistencia(baseId, insumoPublicId);
-        BaseInsumos base = baseInsumosRepository.findById(e.baseId);
-        TreeSet<Long> proyectosBloqueados = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(e.id));
-        if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
-            proyectosBloqueados.add(base.proyectoId);
-        }
-        for (Long proyectoId : proyectosBloqueados) {
-            apuRepository.lockProyectoCi(proyectoId);
-        }
-        if (limitarDecimales) {
-            ReglaPrecio.validarDecimales(req.precioUnitario(), e.precioUnitario);
-        }
+    private void guardarCambios(Insumo e, InsumoEditarRequest req) {
+        if (req.codigo() != null && !req.codigo().equals(e.codigo)) exigirCodigoLibre(e.baseId, req.codigo());
+        if (req.tipo() != null && req.tipo() != e.tipo) exigirSinUso(e);
+        IdentidadInsumo antes = IdentidadInsumo.de(e);
+        String descripcionAnterior = e.descripcion;
+        String unidadAnterior = e.unidad;
+        if (req.codigo() != null) e.codigo = req.codigo();
+        if (req.tipo() != null) e.tipo = req.tipo();
         e.descripcion = req.descripcion();
         aplicarUnidad(e, e.tipo, req.unidad());
+        if (!antes.esDe(e)) e.insumoCentralId = null; // El usuario lo convirtió en otro (plan 060).
+        if (e.precioUnitario.compareTo(req.precioUnitario()) != 0) e.updatedAt = Instant.now();
         e.precioUnitario = req.precioUnitario();
         insumoRepository.persist(e);
         insumoRepository.flush();
-        recalculoService.recalcular(new Alcance.Insumo(e.id));
+        // Las filas de APU repiten los dos textos, y de ellas salen los documentos.
+        if (!e.descripcion.equals(descripcionAnterior)) insumoRepository.copiarDescripcionAFilas(e);
+        if (!e.unidad.equals(unidadAnterior)) insumoRepository.copiarUnidadAFilas(e);
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_EDITADO, Map.of());
-        return InsumoMapper.toResponse(e);
+    }
+
+    private void exigirCodigoLibre(Long baseId, String codigo) {
+        if (insumoRepository.findByBaseYcodigo(baseId, codigo).isPresent()) {
+            throw ProblemaException.validacion("Código duplicado en esta base");
+        }
+    }
+
+    /**
+     * El tipo decide la fórmula de la fila, su bloque y la base de la herramienta menor. Con el proyecto bloqueado
+     * ({@link #bloquearYLeer}), ninguna otra petición puede agregarlo a un APU entre esta comprobación y el guardado.
+     */
+    private void exigirSinUso(Insumo e) {
+        long apus = insumoRepository.contarApuQueUsan(e.id);
+        if (apus > 0) {
+            throw ProblemaException.conflicto(
+                    "insumo-en-uso",
+                    "No se puede cambiar el tipo: el insumo se usa en " + apus
+                            + " APU, contando todas las versiones. Crea otro insumo con el tipo correcto y"
+                            + " reemplázalo en " + (apus == 1 ? "ese APU" : "esos APU"));
+        }
+        long deBiblioteca = plantillas.contarPlantillasQueToman(e);
+        if (deBiblioteca > 0) {
+            throw ProblemaException.conflicto(
+                    "insumo-en-uso",
+                    "No se puede cambiar el tipo: el insumo se usa en " + deBiblioteca
+                            + (deBiblioteca == 1 ? " plantilla" : " plantillas")
+                            + " de APU. Crea otro insumo con el tipo correcto");
+        }
     }
 
     /** D-08: no permite borrar si el insumo está vinculado a un APU. */
     @Transactional
     public void eliminar(Long baseId, UUID insumoPublicId) {
-        Insumo e = validarExistencia(baseId, insumoPublicId);
+        Insumo e = bloquearYLeer(baseId, insumoPublicId);
         long usos = insumoRepository.contarUsosEnApuDetalle(e.id);
         if (usos > 0) {
             throw ProblemaException.conflicto(
@@ -139,10 +174,26 @@ public class InsumoCrudService {
         emitirSiBaseProyecto(e, EventoLogActividad.INSUMO_ELIMINADO, Map.of());
     }
 
-    private Insumo validarExistencia(Long baseId, UUID insumoPublicId) {
-        return insumoRepository
-                .findByPublicIdAndBase(insumoPublicId, baseId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado en esta base"));
+    /**
+     * Bloquea los proyectos que usan el insumo, después el insumo, y lo lee otra vez: mientras esperaba, otra petición
+     * pudo cambiarlo (los APU saldrían con el precio viejo) o borrarlo (404). En una base central o personal no hay
+     * proyecto que las ordene: sin el bloqueo del insumo, una guardaría su unidad con el tipo que puso la otra.
+     */
+    private Insumo bloquearYLeer(Long baseId, UUID insumoPublicId) {
+        Insumo previo = existente(insumoRepository.findByPublicIdAndBase(insumoPublicId, baseId));
+        TreeSet<Long> proyectos = new TreeSet<>(apuRepository.proyectosQueHeredanInsumo(previo.id));
+        BaseInsumos base = baseInsumosRepository.findById(previo.baseId);
+        if (base != null && base.tipo == TipoBase.PROYECTO && base.proyectoId != null) {
+            proyectos.add(base.proyectoId);
+        }
+        proyectos.forEach(apuRepository::lockProyectoCi);
+        // Sin soltarlo, la sesión devolvería la copia que ya tiene.
+        insumoRepository.getEntityManager().detach(previo);
+        return existente(insumoRepository.bloquearPorPublicIdYBase(insumoPublicId, baseId));
+    }
+
+    private static Insumo existente(Optional<Insumo> insumo) {
+        return insumo.orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado en esta base"));
     }
 
     private void emitirSiBaseProyecto(Insumo insumo, EventoLogActividad evento, Map<String, Object> detalle) {
@@ -157,6 +208,12 @@ public class InsumoCrudService {
 
     private void aplicarUnidad(Insumo e, TipoInsumo tipo, String unidad) {
         // D-06: unidad es no editable para MO/Equipo (siempre 'h').
-        e.unidad = TipoInsumo.esUnidadFijaH(tipo) ? "h" : (unidad == null ? "" : unidad);
+        if (TipoInsumo.esUnidadFijaH(tipo)) {
+            e.unidad = "h";
+        } else if (unidad == null || unidad.isBlank()) {
+            throw ProblemaException.validacion("Unidad requerida");
+        } else {
+            e.unidad = unidad;
+        }
     }
 }

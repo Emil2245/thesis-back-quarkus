@@ -21,11 +21,7 @@ body:json {
 }
 
 tests {
-  test("Status 429 Too Many Requests", function() {
-    expect(res.status).to.equal(429);
-  });
-
-  test("Error: cooldown-activo", function() {
-    expect(res.body.codigo).to.equal("cooldown-activo");
+  test("Status 202 Accepted (no reenvía y no revela la cuenta)", function() {
+    expect(res.status).to.equal(202);
   });
 }

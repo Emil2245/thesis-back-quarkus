@@ -1,0 +1,46 @@
+meta {
+  name: TC-08-00b — Crear proyecto propio (helper)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/proyectos
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "nombreProyecto": "Bruno APU {{$randomInt}}",
+    "codigo": "BR-08-{{$randomInt}}",
+    "anio": 2026,
+    "plazoEjecucion": 4,
+    "plazoUnidad": "MES",
+    "direccionInstitucional": "UCE"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body && res.body.id) {
+    bru.setVar("proyectoId", res.body.id);
+  }
+}
+
+tests {
+  test("Status 201 Created", function() {
+    expect(res.status).to.equal(201);
+  });
+}
+
+docs {
+  Proyecto propio para los casos de APU. Lo siguen `00b1` (insumos), `00b2` (versión) y `00b3` (indirectos).
+}

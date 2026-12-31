@@ -1,13 +1,23 @@
 package ec.uce.propuestas.presupuesto.service;
 
-import ec.uce.propuestas.apu.dto.ApuCrearRequest;
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
+import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.apu.service.ApuCrudService;
+import ec.uce.propuestas.common.ErrorPayload;
+import ec.uce.propuestas.common.GlobalExceptionMapper;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.UuidV7;
+import ec.uce.propuestas.plantilla.dto.AdvertenciaPlantillaResponse;
 import ec.uce.propuestas.plantilla.entity.PlantillaApu;
+import ec.uce.propuestas.plantilla.repository.PlantillaApuRepository;
+import ec.uce.propuestas.plantilla.service.AltaEnBloque;
+import ec.uce.propuestas.plantilla.service.ApuDePlantilla;
+import ec.uce.propuestas.plantilla.service.InsumosDelProyecto;
 import ec.uce.propuestas.plantilla.service.PlantillaApuService;
+import ec.uce.propuestas.plantilla.service.PlantillaApuService.FilasDePlantillaApu;
+import ec.uce.propuestas.plantilla.service.ResolverInsumoPlantillaService;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteRequest;
 import ec.uce.propuestas.presupuesto.dto.PlantillaLoteResponse;
 import ec.uce.propuestas.presupuesto.entity.Capitulo;
@@ -19,12 +29,22 @@ import ec.uce.propuestas.recalculo.RecalculoService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PlantillaLoteService {
+
+    private static final String FALLIDA = "plantilla-lote-fallida";
+
     @Inject
     PresupuestoRepository presupuestoRepository;
 
@@ -35,7 +55,16 @@ public class PlantillaLoteService {
     CapituloRepository capituloRepository;
 
     @Inject
+    PlantillaApuRepository plantillaApuRepository;
+
+    @Inject
     PlantillaApuService plantillaService;
+
+    @Inject
+    ResolverInsumoPlantillaService resolverInsumo;
+
+    @Inject
+    AltaEnBloque altaEnBloque;
 
     @Inject
     ApuCrudService apuService;
@@ -47,7 +76,7 @@ public class PlantillaLoteService {
     RecalculoService recalculoService;
 
     @Inject
-    ec.uce.propuestas.apu.service.ApuCalculoService apuCalculoService;
+    ApuCalculoService apuCalculoService;
 
     @Transactional
     public PlantillaLoteResponse aplicar(UUID presupuestoPublicId, PlantillaLoteRequest req, Long callerUsuarioId) {
@@ -70,69 +99,125 @@ public class PlantillaLoteService {
                 .findByPublicIdOwnerScopeForUpdate(presupuestoPublicId, callerUsuarioId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
         Capitulo destino = resolverDestino(presupuesto.id, capituloPublicId, callerUsuarioId);
-        List<PlantillaApu> plantillas = new java.util.ArrayList<>();
+        Map<UUID, PlantillaApu> visibles =
+                plantillaApuRepository
+                        .listarVisibles(
+                                req.plantillaIds().stream()
+                                        .filter(Objects::nonNull)
+                                        .toList(),
+                                callerUsuarioId)
+                        .stream()
+                        .collect(Collectors.toMap(p -> p.publicId, Function.identity()));
+        List<PlantillaApu> plantillas = new ArrayList<>();
+        List<FilasDePlantillaApu> filas = new ArrayList<>();
         for (int i = 0; i < req.plantillaIds().size(); i++) {
             UUID id = req.plantillaIds().get(i);
             if (id == null) {
-                throw ProblemaException.conDetalles(
-                        400, "validacion", "plantillaId inválido", java.util.Map.of("indice", i));
+                throw ProblemaException.conDetalles(400, "validacion", "plantillaId inválido", Map.of("indice", i));
             }
-            try {
-                UUID plantillaPublicId = UuidV7.parse(id.toString());
-                plantillas.add(plantillaService.cargarPorOwner(plantillaPublicId, callerUsuarioId));
-            } catch (ProblemaException e) {
-                throw fallo(i, id, e);
-            }
+            enPosicion(i, id, () -> {
+                PlantillaApu plantilla = visibles.get(UuidV7.parse(id.toString()));
+                if (plantilla == null) throw ProblemaException.noEncontrado("Plantilla no encontrada");
+                plantillas.add(plantilla);
+                filas.add(plantillaService.leerFilas(plantilla));
+            });
         }
 
-        List<PlantillaLoteResponse.Resultado> resultados = new java.util.ArrayList<>();
+        // Todo se arma en memoria y se guarda junto: el número de consultas no depende de las filas (plan 055).
+        List<String> codigos = apuService.siguientesCodigos(presupuesto.id, plantillas.size());
+        List<ApuDePlantilla> nuevos = new ArrayList<>();
+        List<Set<AdvertenciaPlantillaResponse>> advertencias = new ArrayList<>();
+        InsumosDelProyecto insumos = resolverInsumo.leerInsumos(
+                proyectoId,
+                filas.stream().flatMap(FilasDePlantillaApu::referencias).toList());
         for (int i = 0; i < plantillas.size(); i++) {
             PlantillaApu plantilla = plantillas.get(i);
-            try {
-                ApuCrudService.ResultadoCrear creado = apuService.crearSinRecalculo(
-                        presupuesto.id,
-                        new ApuCrearRequest(
-                                null,
-                                plantilla.descripcionRubro == null ? plantilla.nombre : plantilla.descripcionRubro,
-                                plantilla.unidad == null ? "u" : plantilla.unidad,
-                                plantilla.publicId),
-                        callerUsuarioId);
-                // Resolve the managed APU by its public id through the response identity.
-                Apu entidad = apuService.buscarPorPublicId(creado.apu().id());
-                rubroService.crearRubroAppendOnlySinRecalculo(presupuesto, destino, entidad);
-                // Plan 023-B: el recalculo de version solo persiste rubro/capitulo/presupuesto;
-                // el costo propio del APU (costo_directo/costo_total) se escribe aqui, una vez por APU.
-                apuCalculoService.recalcular(entidad);
-                resultados.add(new PlantillaLoteResponse.Resultado(
-                        plantilla.publicId,
-                        plantilla.nombre,
-                        creado.apu().id(),
-                        creado.apu().codigo(),
-                        creado.advertencias()));
-            } catch (ProblemaException e) {
-                throw fallo(i, plantilla.publicId, e);
-            } catch (RuntimeException e) {
-                throw ProblemaException.conDetalles(
-                        400,
-                        "plantilla-lote-fallida",
-                        "No se pudo agregar la plantilla seleccionada en la posición " + (i + 1) + ".",
-                        java.util.Map.of("indice", i, "plantillaId", plantilla.publicId.toString()));
-            }
+            Set<AdvertenciaPlantillaResponse> propias = new LinkedHashSet<>();
+            InsumosDelProyecto disponibles = i == 0 ? insumos : insumos.paraLaSiguiente();
+            String codigo = codigos.get(i);
+            FilasDePlantillaApu origen = filas.get(i);
+            enPosicion(
+                    i,
+                    plantilla.publicId,
+                    () -> nuevos.add(plantillaService.armar(codigo, plantilla, origen, disponibles, propias)));
+            advertencias.add(propias);
+            insumos = disponibles;
+        }
+        List<Apu> apus = guardarYCalcular(presupuesto.id, destino, insumos, nuevos, plantillas);
+        List<PlantillaLoteResponse.Resultado> resultados = new ArrayList<>();
+        for (int i = 0; i < apus.size(); i++) {
+            Apu apu = apus.get(i);
+            PlantillaApu plantilla = plantillas.get(i);
+            apuService.emitirCreacion(apu, callerUsuarioId);
+            resultados.add(new PlantillaLoteResponse.Resultado(
+                    plantilla.publicId, plantilla.nombre, apu.publicId, apu.codigo, List.copyOf(advertencias.get(i))));
         }
         recalculoService.recalcular(new Alcance.Version(presupuesto.id));
         return new PlantillaLoteResponse(rubroService.cargarArbol(presupuesto.id), resultados);
     }
 
-    private ProblemaException fallo(int indice, UUID plantillaId, ProblemaException causa) {
+    /**
+     * Los APU del lote con su rubro y sus costos, que el recálculo de la versión no toca. Se guardan juntos: si
+     * uno no cabe en la base, la posición solo se sabe cuando lo que se pasa es su costo.
+     */
+    private List<Apu> guardarYCalcular(
+            Long presupuestoId,
+            Capitulo destino,
+            InsumosDelProyecto insumos,
+            List<ApuDePlantilla> nuevos,
+            List<PlantillaApu> plantillas) {
+        List<String> codigos = nuevos.stream().map(ApuDePlantilla::codigo).toList();
+        try {
+            altaEnBloque.guardar(presupuestoId, insumos, nuevos);
+            Map<String, Apu> creados =
+                    apuRepository.find("presupuestoId = ?1 and codigo in ?2", presupuestoId, codigos).stream()
+                            .collect(Collectors.toMap(a -> a.codigo, Function.identity()));
+            List<Apu> apus = codigos.stream().map(creados::get).toList();
+            rubroService.crearRubrosAppendOnlySinRecalculo(destino, apus);
+            apuCalculoService.recalcularTodos(apus);
+            for (int i = 0; i < apus.size(); i++) {
+                if (apus.get(i).costoTotal.compareTo(LimitesNumericos.IMPORTE_LIMITE) >= 0) {
+                    throw fallo(i, plantillas.get(i).publicId);
+                }
+            }
+            apuRepository.flush();
+            return apus;
+        } catch (ProblemaException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            if (GlobalExceptionMapper.esOperacionSimultanea(e)) throw e;
+            throw new ProblemaException(400, FALLIDA, "No se pudieron agregar las plantillas seleccionadas.");
+        }
+    }
+
+    /** Un fallo dice en qué plantilla de la lista ocurrió. */
+    private void enPosicion(int indice, UUID plantillaId, Runnable paso) {
+        try {
+            paso.run();
+        } catch (ProblemaException e) {
+            throw fallo(indice, plantillaId, e);
+        } catch (RuntimeException e) {
+            if (GlobalExceptionMapper.esOperacionSimultanea(e)) throw e;
+            throw fallo(indice, plantillaId);
+        }
+    }
+
+    private static ProblemaException fallo(int indice, UUID plantillaId) {
+        return fallo(indice, plantillaId, 400, FALLIDA);
+    }
+
+    private static ProblemaException fallo(int indice, UUID plantillaId, ProblemaException causa) {
         Object entity = causa.getResponse().getEntity();
-        String codigo =
-                entity instanceof ec.uce.propuestas.common.ErrorPayload p ? p.codigo() : "plantilla-lote-fallida";
-        int status = causa.getResponse().getStatus();
+        String codigo = entity instanceof ErrorPayload p ? p.codigo() : FALLIDA;
+        return fallo(indice, plantillaId, causa.getResponse().getStatus(), codigo);
+    }
+
+    private static ProblemaException fallo(int indice, UUID plantillaId, int status, String codigo) {
         return ProblemaException.conDetalles(
                 status,
                 codigo,
                 "No se pudo agregar la plantilla seleccionada en la posición " + (indice + 1) + ".",
-                java.util.Map.of("indice", indice, "plantillaId", plantillaId.toString()));
+                Map.of("indice", indice, "plantillaId", plantillaId.toString()));
     }
 
     private Capitulo resolverDestino(Long presupuestoId, UUID capituloPublicId, Long callerUsuarioId) {

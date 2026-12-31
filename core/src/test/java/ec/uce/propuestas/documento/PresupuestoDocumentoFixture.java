@@ -4,6 +4,7 @@ import ec.uce.propuestas.documento.exportacion.OpcionesDocumento;
 import ec.uce.propuestas.documento.exportacion.PreflightDocumento;
 import ec.uce.propuestas.documento.exportacion.SnapshotDocumento;
 import ec.uce.propuestas.motor.ApuCalculado;
+import ec.uce.propuestas.motor.PerfilRedondeo;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,7 @@ final class PresupuestoDocumentoFixture {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
+                decimal("999999.999999"),
                 decimal("999999.999999"));
         var apu = new SnapshotDocumento.Apu(
                 id(20),
@@ -68,6 +70,7 @@ final class PresupuestoDocumentoFixture {
                 "m²",
                 "",
                 BigDecimal.ZERO,
+                null,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 decimal("888888.888888"),
@@ -104,7 +107,8 @@ final class PresupuestoDocumentoFixture {
                         true,
                         true,
                         HOSTIL,
-                        ""),
+                        "",
+                        PerfilRedondeo.POR_DEFECTO.regla()),
                 new SnapshotDocumento.Display(precision, 4),
                 List.of(
                         new SnapshotDocumento.Firmante(id(41), "Técnico ñ", "Ingeniero", "TECNICO", (short) 2),

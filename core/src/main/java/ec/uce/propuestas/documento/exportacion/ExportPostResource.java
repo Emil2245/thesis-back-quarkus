@@ -10,6 +10,7 @@ import ec.uce.propuestas.documentos.contract.SpecificationProjectionV1;
 import ec.uce.propuestas.documentos.contract.StoredObjectV1;
 import ec.uce.propuestas.usuario.UsuarioRepository;
 import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.vertx.http.Uncompressed;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -55,6 +56,7 @@ public class ExportPostResource {
     DownloadTicketService tickets;
 
     @POST
+    @Uncompressed
     @Path("presupuesto/{id}/exportaciones")
     @io.smallrye.common.annotation.Blocking
     public Response budget(@PathParam("id") String id, @HeaderParam("Idempotency-Key") String key, byte[] body) {
@@ -62,6 +64,7 @@ public class ExportPostResource {
     }
 
     @POST
+    @Uncompressed
     @Path("apus/{id}/exportaciones")
     @io.smallrye.common.annotation.Blocking
     public Response apus(@PathParam("id") String id, @HeaderParam("Idempotency-Key") String key, byte[] body) {
@@ -69,6 +72,7 @@ public class ExportPostResource {
     }
 
     @POST
+    @Uncompressed
     @Path("especificaciones-tecnicas/{id}/exportaciones")
     @io.smallrye.common.annotation.Blocking
     public Response technicalSpecifications(

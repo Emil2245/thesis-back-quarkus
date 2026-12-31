@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -70,7 +71,7 @@ class CronogramaPdfFormatTest {
             assertTrue(text.contains("CRONOGRAMA VALORADO DE TRABAJOS"));
             assertTrue(text.contains("PARCIAL"));
             assertTrue(text.contains("ACUMULADO"));
-            assertTrue(text.contains("MONTO"));
+            assertTrue(text.contains("INVERSIÓN SEMANAL"));
             assertTrue(text.contains("Sistema APU"));
             assertTrue(text.contains("Proyecto Demo"));
         }
@@ -107,7 +108,8 @@ class CronogramaPdfFormatTest {
                 pdf(sheet("PROYECTO-X", "Demo Injection PDF", 1, List.of(hostile)), "a4"));
         try (var doc = Loader.loadPDF(bytes)) {
             String text = strip(doc);
-            assertTrue(text.contains("=cmd|/C calc") || text.contains("'=cmd"), text);
+            assertTrue(text.replaceAll("\\s+", " ").contains("=cmd|/C calc =1+1 +hack"), text);
+            assertFalse(text.contains("'"), text);
             assertFalse(text.toLowerCase().contains("/launchurl"));
             assertFalse(new String(bytes, StandardCharsets.ISO_8859_1).contains("/Launch"));
         }
@@ -172,8 +174,18 @@ class CronogramaPdfFormatTest {
             assertTrue(text.contains("1568.31"), text);
             assertTrue(text.contains("3678.65"));
             assertFalse(text.contains("1568.308000"));
-            assertFalse(Pattern.compile("\\d+\\.\\d{6}\\b").matcher(text).find(), text);
+            // Solo la cantidad lleva sus seis decimales.
+            assertEquals(
+                    List.of("2.345678"),
+                    Pattern.compile("\\d+\\.\\d{6}\\b")
+                            .matcher(text)
+                            .results()
+                            .map(MatchResult::group)
+                            .toList(),
+                    text);
             assertTrue(text.contains("75.1234"));
+            assertTrue(text.contains("1839.32"), text);
+            assertTrue(text.contains("66.56 %"), text);
             assertTrue(text.contains("Cap. 1"));
             assertTrue(text.contains("Obras preliminares"));
             assertTrue(text.contains("Institución: IESS · Dirección Provincial Carchi"));
@@ -280,20 +292,27 @@ class CronogramaPdfFormatTest {
                     var values = new StringBuilder();
                     for (var row : rows) {
                         String pct = row.percentByPeriod().get(period - 1);
-                        if (pct != null) values.append(pct);
+                        if (pct == null) continue;
+                        int current = period;
+                        row.amountByPeriod().stream()
+                                .filter(a -> a.period() == current)
+                                .forEach(a ->
+                                        values.append(new BigDecimal(a.value()).setScale(2, RoundingMode.HALF_UP)));
+                        // Parte del rubro: puntos del proyecto sobre el peso del rubro, que es 2.
+                        values.append(new BigDecimal(pct)
+                                        .multiply(new BigDecimal(50))
+                                        .setScale(2, RoundingMode.HALF_UP))
+                                .append('%');
                     }
-                    for (int series = 0; series < 4; series++) {
-                        var value = new BigDecimal(expected.get(series).get(period - 1));
-                        values.append(
-                                series < 2
-                                        ? value.toPlainString()
-                                        : value.setScale(2, RoundingMode.HALF_UP)
-                                                .toPlainString());
-                    }
+                    for (int series : new int[] {2, 0, 3, 1})
+                        values.append(new BigDecimal(expected.get(series).get(period - 1))
+                                .setScale(2, RoundingMode.HALF_UP)
+                                .toPlainString());
                     assertEquals(values.toString(), column.replace("Semana" + period, ""), paper + " column " + period);
                 }
                 String labels = column(doc, 0);
-                for (String label : List.of("%PARCIAL", "%ACUMULADO", "MONTOPARCIAL", "MONTOACUMULADO"))
+                for (String label :
+                        List.of("INVERSIÓNSEMANAL", "AVANCEPARCIALEN%", "INVERSIÓNACUMULADA", "AVANCEACUMULADOEN%"))
                     assertTrue(labels.contains(label), paper + " missing summary " + label);
             }
         }
@@ -336,5 +355,21 @@ class CronogramaPdfFormatTest {
             text.append(stripper.getTextForRegion("column").replaceAll("\\s+", ""));
         }
         return text.toString();
+    }
+
+    @Test
+    void laColumnaUnidadNoPartePalabraYCadaPaginaDiceSuNumero() throws Exception {
+        try (var doc = render(sheet("APU05-CRONO", "Evidencia 52 semanas", 52, fiftyTwoWeekRows()), "a4")) {
+            int pages = doc.getNumberOfPages();
+            assertTrue(pages > 1);
+            for (int page = 1; page <= pages; page++) {
+                var stripper = new PDFTextStripper();
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                String text = stripper.getText(doc);
+                assertTrue(text.contains("Descripción Unidad Cant."), text);
+                assertTrue(text.contains("Página " + page + " de " + pages), text);
+            }
+        }
     }
 }

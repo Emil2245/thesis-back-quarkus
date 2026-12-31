@@ -117,25 +117,38 @@ class AuthResourceIT {
                 .body("codigo", equalTo("validacion"));
     }
 
-    /** TC-P01-03: Reenvío de verificación con cooldown activo devuelve 429 */
+    /** TC-P01-03: antes de la espera no se reenvía, y la respuesta es la misma que la de un correo sin cuenta (H-15) */
     @Test
-    void TC_P01_03_reenvio_cooldown_429() {
+    void TC_P01_03_reenvio_antes_de_la_espera_no_envia_ni_revela_la_cuenta() throws Exception {
         given().contentType(JSON)
                 .body(new RegistroRequest("Bob", "bob@ex.com", "Pass1234", "Pass1234", true))
                 .when()
                 .post("/api/v1/auth/registro")
                 .then()
                 .statusCode(201);
+        mailbox.clear();
 
-        // Immediately after registration a token was already created;
-        // any reenvio within the 60 s cooldown window must return 429.
-        given().contentType(JSON)
-                .body(new ReenviarVerificacionRequest("bob@ex.com"))
-                .when()
-                .post("/api/v1/auth/reenviar-verificacion")
-                .then()
-                .statusCode(429)
-                .body("codigo", equalTo("cooldown-activo"));
+        assertEquals(reenviar("nadie@ex.com"), reenviar("bob@ex.com"));
+        assertEquals(0, mailbox.entregas().size());
+
+        pasarLaEspera();
+        assertEquals("202 ", reenviar("bob@ex.com"));
+        assertEquals(1, mailbox.entregas().size());
+    }
+
+    private String reenviar(String email) {
+        var r = given().contentType(JSON)
+                .body(new ReenviarVerificacionRequest(email))
+                .post("/api/v1/auth/reenviar-verificacion");
+        return r.statusCode() + " " + r.asString();
+    }
+
+    /** Como si los correos ya enviados fueran de hace dos minutos. */
+    private void pasarLaEspera() throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate("UPDATE token_usuario SET created_at = created_at - interval '2 minutes'");
+        }
     }
 
     /** TC-P01-04: Token expirado devuelve 410 */
@@ -298,6 +311,44 @@ class AuthResourceIT {
                 .filter(e -> e.tipo().equals("reset"))
                 .toList();
         assertEquals(1, resetTokens.size());
+    }
+
+    /** H-15 — solo vale el último enlace, no se envía otro antes de la espera y una cuenta de baja no recibe ninguno. */
+    @Test
+    void recuperar_respeta_la_espera_anula_el_enlace_anterior_y_omite_las_cuentas_de_baja() throws Exception {
+        registrarYVerificar("ines@ex.com", "Inés", "Pass1234");
+        String primero = pedirReset("ines@ex.com");
+        mailbox.clear();
+        recuperar("ines@ex.com");
+        assertEquals(0, mailbox.entregas().size());
+
+        pasarLaEspera();
+        String segundo = pedirReset("ines@ex.com");
+        assertEquals(410, restablecer(primero, "Intruso99"));
+        assertEquals(204, restablecer(segundo, "NewPass99"));
+
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.executeUpdate("UPDATE usuario SET activo = false WHERE email = 'ines@ex.com'");
+        }
+        mailbox.clear();
+        pasarLaEspera();
+        recuperar("ines@ex.com");
+        assertEquals(0, mailbox.entregas().size());
+        assertEquals(
+                0, contar("SELECT count(*) FROM token_usuario WHERE tipo = 'RESET_PASSWORD' AND usado_en IS NULL"));
+    }
+
+    @Test
+    void recuperar_a_la_vez_envia_un_solo_enlace() throws Exception {
+        registrarYVerificar("gael@ex.com", "Gael", "Pass1234");
+        mailbox.clear();
+        try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(6)) {
+            var respuestas = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 6; i++) respuestas.add(hilos.submit(() -> recuperar("gael@ex.com")));
+            for (var r : respuestas) r.get();
+        }
+        assertEquals(1, mailbox.entregas().size());
     }
 
     /** TC-P03-03: Restablecer con token válido: 204 + login con nueva password */
@@ -577,13 +628,17 @@ class AuthResourceIT {
     // H-6.3 — cambiar la contraseña anula los enlaces pendientes
     // =========================================================================
 
-    private String pedirReset(String email) {
-        mailbox.clear();
+    private void recuperar(String email) {
         given().contentType(JSON)
                 .body(new RecuperarPasswordRequest(email))
                 .post("/api/v1/auth/recuperar")
                 .then()
                 .statusCode(202);
+    }
+
+    private String pedirReset(String email) {
+        mailbox.clear();
+        recuperar(email);
         return mailbox.entregas().getFirst().tokenRaw();
     }
 
@@ -595,10 +650,11 @@ class AuthResourceIT {
     }
 
     @Test
-    void restablecer_la_contrasena_anula_los_demas_enlaces() {
+    void restablecer_la_contrasena_anula_los_demas_enlaces() throws Exception {
         registrarYVerificar("noa@ex.com", "Noa", "Pass1234");
         String cambio = pedirCambioEmail(login("noa@ex.com").accessToken(), "intruso@ex.com");
         String primero = pedirReset("noa@ex.com");
+        pasarLaEspera();
         String segundo = pedirReset("noa@ex.com");
 
         assertEquals(204, restablecer(segundo, "NewPass99"));
@@ -655,6 +711,37 @@ class AuthResourceIT {
         long antes = contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'");
         logout("no-existe", null).statusCode(204);
         assertEquals(antes, contar("SELECT count(*) FROM log_actividad WHERE evento = 'auth.logout'"));
+    }
+
+    /** H-10 — un enlace de un solo uso se gasta una vez, también si llegan varias peticiones a la vez. */
+    @Test
+    void enlace_de_un_solo_uso_gastado_a_la_vez_solo_vale_una_vez() throws Exception {
+        for (int ronda = 0; ronda < 5; ronda++) {
+            String email = "vera" + ronda + "@ex.com";
+            mailbox.clear();
+            given().contentType(JSON)
+                    .body(new RegistroRequest("Vera", email, "Pass1234", "Pass1234", true))
+                    .post("/api/v1/auth/registro")
+                    .then()
+                    .statusCode(201);
+            String enlace = mailbox.entregas().getFirst().tokenRaw();
+            int n = 8;
+            var salida = new java.util.concurrent.CountDownLatch(1);
+            try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(n)) {
+                var respuestas = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+                for (int i = 0; i < n; i++) {
+                    respuestas.add(hilos.submit(() -> {
+                        salida.await();
+                        return verificar(enlace).extract().statusCode();
+                    }));
+                }
+                salida.countDown();
+                var estados = new java.util.ArrayList<Integer>();
+                for (var r : respuestas) estados.add(r.get());
+                assertEquals(1, java.util.Collections.frequency(estados, 204), estados.toString());
+                assertEquals(n - 1, java.util.Collections.frequency(estados, 410), estados.toString());
+            }
+        }
     }
 
     @Test

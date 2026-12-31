@@ -1,5 +1,7 @@
 package ec.uce.propuestas.presupuesto.dto;
 
+import ec.uce.propuestas.common.LimitesNumericos;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -16,8 +18,8 @@ import java.util.UUID;
  *       de UUIDv7 en frontera (Plan 07 / WU-03) vía {@code UuidV7.parse}.</li>
  *   <li>{@code cantidad} > 0 validado vía {@code @DecimalMin("0.000001")} y
  *       {@code @NotNull}. La columna BD {@code rubro.cantidad} admite
- *       {@code >= 0} desde V007 estructural (sólo para reconstrucción
- *       desde plantilla de proyecto, Plan 016), pero la API REST P-29
+ *       {@code >= 0} en V001 (sólo para copiar la
+ *       estructura de un proyecto, Plan 061), pero la API REST P-29
  *       sigue estricta: cantidad > 0 (v1.1 §2.6).</li>
  * </ul>
  *
@@ -38,4 +40,8 @@ import java.util.UUID;
  */
 public record RubroCrearRequest(
         @NotNull UUID apuId,
-        @NotNull @DecimalMin(value = "0.000001") BigDecimal cantidad) {}
+
+        @NotNull
+        @DecimalMin(value = "0.000001")
+        @DecimalMax(value = LimitesNumericos.CANTIDAD_MAX, message = LimitesNumericos.MENSAJE_CANTIDAD)
+        BigDecimal cantidad) {}

@@ -8,16 +8,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * visibles pertinentes del cronograma).
  *
  * <pre>
- * TotalesCronogramaResponse { "avanceFinalPorcentaje": "100.0000",
+ * TotalesCronogramaResponse { "avanceFinalPorcentaje": "100.00000000",
  *                             "montoTotalGeneral": "10000.000000",
- *                             "porcentajeCierre": "100.0000",
+ *                             "porcentajeCierre": "100.00000000",
  *                             "montoPresupuesto": "10000.000000",
  *                             "montoSinProgramar": "0.000000",
  *                             "actividadesSinAsignar": 0 }
  * </pre>
  *
  * <p>Estos totales consolidan la serie por período en un solo resumen.
- * {@code avanceFinalPorcentaje} debe ser {@code "100.0000"} para que el
+ * {@code avanceFinalPorcentaje} debe ser {@code "100.00000000"} para que el
  * estado de distribución pase a {@code COMPLETO} (Plan 026 §4). El monto
  * total general es Σ de {@code montoParcialPorPeriodo[1..n]} y reconcilia con
  * el precio total del presupuesto cuando la distribución está completa.</p>

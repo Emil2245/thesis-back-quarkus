@@ -1,6 +1,8 @@
 package ec.uce.propuestas.cronograma.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Distribuir;
@@ -8,7 +10,6 @@ import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Mover;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Redimensionar;
 import ec.uce.propuestas.cronograma.dto.ActividadProgramarRequest.Reemplazar;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +44,7 @@ import java.util.Set;
  *       {@code null}, no decimales, negativos, o con más de 4 dígitos fraccionarios
  *       (representados como string) devuelven 400.</li>
  *   <li>El mapa vacío ({@code {}}) se acepta como borrador válido.</li>
- *   <li>Una clave presente con valor {@code "0.0000"} es periód activo y participa
+ *   <li>Una clave presente con valor {@code "0.00000000"} es periód activo y participa
  *       en segmentos, mover y redimensionar.</li>
  * </ul>
  *
@@ -54,7 +55,13 @@ import java.util.Set;
 public final class AvancePatchParser {
 
     /** Escala canónica de los avances: 4 dígitos fraccionarios como máximo. */
-    public static final int SCALE_AVANCE = 4;
+    public static final int SCALE_AVANCE = EscalaAvance.DECIMALES;
+
+    /**
+     * Límite de un avance que llega en una petición. No es 100: un borrador sobreasignado puede pasarlo, por ejemplo al
+     * juntar varios períodos en uno, y la pantalla reenvía el mapa entero al corregirlo.
+     */
+    private static final BigDecimal TOPE_ESCRITO = new BigDecimal("1000000");
 
     /** Propiedades admitidas por cada operación — el resto se rechaza con 400. */
     private static final Set<String> CAMPOS_REEMPLAZAR = Set.of("operacion", "avancePorPeriodo");
@@ -63,6 +70,8 @@ public final class AvancePatchParser {
     private static final Set<String> CAMPOS_MOVER = Set.of("operacion", "inicio", "fin", "delta");
     private static final Set<String> CAMPOS_REDIMENSIONAR =
             Set.of("operacion", "inicio", "fin", "nuevoInicio", "nuevoFin");
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private AvancePatchParser() {}
 
@@ -226,27 +235,48 @@ public final class AvancePatchParser {
     }
 
     /**
+     * Comprueba un mapa ya guardado: objeto JSON con períodos en {@code 1..numeroPeriodosVigente} y avances
+     * válidos. Un recálculo no debe escribir sobre un cronograma dañado. No aplica {@link #TOPE_ESCRITO}: al subir el
+     * peso de un rubro, su avance puede pasarlo sin que nadie lo haya escrito, y rechazarlo impediría editar.
+     */
+    static void validarGuardado(String jsonb, int numeroPeriodosVigente) {
+        JsonNode raiz;
+        try {
+            raiz = JSON.readTree(jsonb == null ? "{}" : jsonb);
+        } catch (JsonProcessingException ex) {
+            throw ProblemaException.validacion("actividad.avance_por_periodo no es JSON válido: " + ex.getMessage());
+        }
+        if (raiz == null || !raiz.isObject()) {
+            throw ProblemaException.validacion("actividad.avance_por_periodo debe ser un objeto JSON");
+        }
+        normalizarMapa(raiz, numeroPeriodosVigente, false);
+    }
+
+    /**
      * Normaliza el mapa validando cada clave y cada valor. Devuelve un mapa
-     * cuyos valores están cuantizados a escala 4 {@code HALF_UP} en string
-     * canónico (p. ej. {@code "0.0000"}). Cualquier violación produce 400.
+     * cuyos valores están cuantizados a escala 8 {@code HALF_UP} en string
+     * canónico (p. ej. {@code "0.00000000"}). Cualquier violación produce 400.
      */
     public static Map<String, String> validarYNormalizarMapa(JsonNode mapa, int numeroPeriodosVigente) {
+        return normalizarMapa(mapa, numeroPeriodosVigente, true);
+    }
+
+    private static Map<String, String> normalizarMapa(JsonNode mapa, int numeroPeriodosVigente, boolean conTope) {
         Map<String, String> resultado = new LinkedHashMap<>();
         List<Integer> clavesNormalizadas = new ArrayList<>();
         var nombres = mapa.fieldNames();
         while (nombres.hasNext()) {
             String clave = nombres.next();
             Integer normalizada = claveNormalizada(clave, numeroPeriodosVigente, clavesNormalizadas);
-            JsonNode valor = mapa.get(clave);
-            String texto = valorComoDecimal(valor);
-            BigDecimal cuantizado = new BigDecimal(texto).setScale(SCALE_AVANCE, RoundingMode.HALF_UP);
-            if (cuantizado.signum() < 0) {
+            BigDecimal valor = valorComoDecimal(mapa.get(clave));
+            if (valor.signum() < 0) {
                 throw ProblemaException.validacion("Los avances no pueden ser negativos; clave=" + clave);
             }
-            if (cuantizado.compareTo(new BigDecimal("1000000")) >= 0) {
+            // Antes de cambiar la escala: «1E999999999» ocuparía toda la memoria.
+            if (conTope && valor.compareTo(TOPE_ESCRITO) >= 0) {
                 throw ProblemaException.validacion("Avance fuera de rango razonable; clave=" + clave);
             }
-            resultado.put(normalizada.toString(), cuantizado.toPlainString());
+            resultado.put(normalizada.toString(), EscalaAvance.ajustar(valor).toPlainString());
         }
         return Map.copyOf(resultado);
     }
@@ -288,11 +318,11 @@ public final class AvancePatchParser {
     }
 
     /**
-     * Convierte un nodo JSON textual que representa un valor decimal a string normalizado.
+     * Lee un nodo JSON textual que representa un valor decimal.
      * Rechaza números JSON, boolean/null/objeto/arreglo. El valor debe ser un decimal
      * finito (no NaN/Infinity).
      */
-    static String valorComoDecimal(JsonNode nodo) {
+    static BigDecimal valorComoDecimal(JsonNode nodo) {
         if (nodo == null || nodo.isNull()) {
             throw ProblemaException.validacion("Valor de avance ausente");
         }
@@ -303,7 +333,7 @@ public final class AvancePatchParser {
                 if (v.scale() > SCALE_AVANCE) {
                     throw ProblemaException.validacion("Avance con escala mayor que " + SCALE_AVANCE + ": " + texto);
                 }
-                return v.toPlainString();
+                return v;
             } catch (NumberFormatException nfe) {
                 throw ProblemaException.validacion("Valor de avance no es decimal válido: " + texto);
             }

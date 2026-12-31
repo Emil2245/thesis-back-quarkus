@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * Plan 022 — flujo REST de mutaciones del árbol de capítulos
  * (P-28 escritura). Cubre: crear (raíz/sub), editar descripción,
  * mover (mismo padre / cruzar padre / rechazar ciclos), eliminar
- * subárbol con cascade y supervivencia de APU (D-09 + V001 §3),
+ * subárbol con cascade y supervivencia de APU (D-09 + V001),
  * frontera UUIDv7 → 400, foreign/missing → 404, parentId ajeno al
  * presupuesto → 400, y recalculo del árbol completo tras cada
  * mutación.
@@ -928,7 +928,7 @@ class CapituloResourceIT {
         assertEquals(1L, contarRubros(presupuestoId));
 
         // Eliminar cap1 (raíz): cascadea al subcap, sub-subcap y al rubro.
-        // El APU sobrevive (D-09 + V001 §3: cascadea a rubro, no a APU).
+        // El APU sobrevive (D-09 + V001: cascadea a rubro, no a APU).
         String cap1 = capituloPublicIdDeItem(presupuestoId, "1");
         given().header("Authorization", "Bearer " + token)
                 .when()

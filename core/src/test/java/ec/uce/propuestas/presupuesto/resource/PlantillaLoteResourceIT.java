@@ -6,11 +6,15 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ColaDeBloqueos;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -119,6 +123,97 @@ class PlantillaLoteResourceIT {
     }
 
     @Test
+    void cada_plantilla_del_lote_lleva_sus_propias_advertencias() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "p55-avisos@ex.com");
+        String presupuestoId = presupuestoDeProyecto(crearProyecto(token));
+        crearCapitulo(token, presupuestoId, "Obras");
+
+        aplicar(
+                        token,
+                        presupuestoId,
+                        sembrarPlantillaSistema("Sin avisos"),
+                        sembrarPlantillaSistemaConSnapshot("Con uno", conMaterial("P55-A", "1")),
+                        sembrarPlantillaSistemaConSnapshot("Con otro", conMaterial("P55-B", "1")))
+                .statusCode(201)
+                .body(
+                        "resultados.advertencias.insumoCodigo",
+                        equalTo(List.of(List.of(), List.of("P55-A"), List.of("P55-B"))));
+    }
+
+    /** El costo se calcula para todo el lote junto, pero el error sigue diciendo cuál no cupo. */
+    @Test
+    void un_importe_que_no_cabe_es_fallo_del_lote_y_no_deja_nada() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "p55-importe@ex.com");
+        String presupuestoId = presupuestoDeProyecto(crearProyecto(token));
+        crearCapitulo(token, presupuestoId, "Obras");
+        ejecutar("INSERT INTO base_insumos (nombre, tipo) VALUES ('Central P55', 'CENTRAL')");
+        ejecutar("INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) SELECT id, "
+                + "'P55-' || t, t, 'Insumo P55', 'h', 10000 FROM base_insumos, (VALUES ('MATERIAL'), ('EQUIPO')) v(t)");
+        UUID cabe = sembrarPlantillaSistema("Cabe");
+
+        UUID cara = sembrarPlantillaSistemaConSnapshot("Cara", conMaterial("P55-MATERIAL", "999999"));
+        aplicar(token, presupuestoId, cabe, cara)
+                .statusCode(400)
+                .body("codigo", equalTo("plantilla-lote-fallida"))
+                .body("mensaje", containsString("posición 2"))
+                .body("detalles.indice", equalTo(1))
+                .body("detalles.plantillaId", equalTo(cara.toString()));
+
+        // Aquí el costo cabe y el costo por hora no: solo lo sabe la base, sin decir de qué plantilla es.
+        UUID porHora = sembrarPlantillaSistemaConSnapshot(
+                "Por hora",
+                "{\"secciones\":[{\"tipo\":\"EQUIPO\",\"lineas\":[{\"insumoCodigo\":\"P55-EQUIPO\","
+                        + "\"cantidad\":\"999999\",\"rendimiento\":\"0.000001\"}]}]}");
+        aplicar(token, presupuestoId, cabe, porHora)
+                .statusCode(400)
+                .body("codigo", equalTo("plantilla-lote-fallida"))
+                .body("detalles", nullValue());
+
+        for (String tabla : List.of("apu", "rubro", "log_actividad where evento = 'apu.creado'")) {
+            assertEquals(0L, count("select count(*) from " + tabla), tabla);
+        }
+    }
+
+    @Test
+    void si_se_cruza_con_otra_operacion_pide_intentarlo_de_nuevo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "p55-cruce@ex.com");
+        String presupuestoId = presupuestoDeProyecto(crearProyecto(token));
+        crearCapitulo(token, presupuestoId, "Obras");
+        UUID plantilla = sembrarPlantillaSistema("Cruzada");
+
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "SELECT 1 FROM capitulo FOR UPDATE",
+                "SELECT 1 FROM proyecto FOR UPDATE",
+                () -> aplicar(token, presupuestoId, plantilla).extract().response());
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
+        assertEquals(0L, count("select count(*) from apu"));
+        aplicar(token, presupuestoId, plantilla).statusCode(201);
+    }
+
+    private static ValidatableResponse aplicar(String token, String presupuestoId, UUID... plantillas) {
+        return given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of("plantillaIds", List.of(plantillas)))
+                .post("/api/v1/presupuestos/" + presupuestoId + "/rubros/desde-plantillas")
+                .then();
+    }
+
+    private static String conMaterial(String codigo, String cantidad) {
+        return "{\"secciones\":[{\"tipo\":\"MATERIAL\",\"lineas\":[{\"insumoCodigo\":\"" + codigo + "\",\"cantidad\":\""
+                + cantidad + "\"}]}]}";
+    }
+
+    private void ejecutar(String sql) throws Exception {
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    @Test
     void TC_P05_03_fallo_en_segundo_elemento_revierte_apus_rubros_y_logs_con_indice() throws Exception {
         String tokenAlice = AuthSupport.registrarConToken(mailbox, "p05-rollback@ex.com");
         String tokenBob = AuthSupport.registrarConToken(mailbox, "p05-rollback-other@ex.com");
@@ -151,7 +246,7 @@ class PlantillaLoteResourceIT {
         String token = AuthSupport.registrarConToken(mailbox, "p05-validation@ex.com");
         String proyectoId = crearProyecto(token);
         String presupuestoId = presupuestoDeProyecto(proyectoId);
-        UUID id = UUID.fromString("0192f6c4-7c8a-7abc-8000-000000002001");
+        UUID id = UUID.fromString("0192f6c4-7c8a-7abc-8201-126bdbfbc6af");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)

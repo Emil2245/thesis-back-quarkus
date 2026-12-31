@@ -1,4 +1,4 @@
-# Plan 04 — Módulo `apu-avanzado` (P-23…P-27, P-45, P-46 + decisiones N04) — I-06
+# Plan 04 — Módulo `apu-avanzado` (P-23…P-27, P-45 + decisiones N04) — I-06
 
 > **Nota (limpieza de documentación, 2026-11):** los documentos que este archivo cita por nombre (`docs/modulos/README.md`, `estado-actual.md`, `planes-para-estar-al-dia/`, `plans/015-…`, `docs/00-ESTADO-ACTUAL.md`) se retiraron; su contenido sigue en el historial git. Los hitos vigentes están en `CLAUDE.md` y `plans/README.md`.
 
@@ -34,11 +34,10 @@
 > (Apache POI) → DONE; rangos configurables → DONE; bases PERSONALES +
 > copia al usar → DONE; desglose de cálculo → DONE (Plan 03, orden
 > persistido, lineas a 6 dp); plantillas APU → **DONE 2026-08-29**
-> (Plan 04); plantilla de proyecto → **DONE 2026-08-29** (Plan 06);
+> (Plan 04);
 > admin CENTRALES (archivar/borrar) → **DONE 2026-08-29** (Plan 05);
 > consolidación APU→Rubro **workbook-consistent** (regla aplicada) →
-> **PARTIAL — CIERRE CON RESIDUO ACEPTADO (2026-08-28)** (Plan 02; GM-19
-> `-$6.95` y GM-20 cap. 1 `-$0.84`); UUIDv7 en módulos actuales →
+> **DONE 2026-12-22** (plan 046; GM-19 y GM-20 sin residual); UUIDv7 en módulos actuales →
 > **DONE 2026-08-30 · VERIFICACIÓN DIRIGIDA COMPLETA** (Plan 07); display
 > global `precisionDinero=2` / `precisionPorcentaje=4` + endpoint
 > `GET /api/v1/config/display` → **DONE 2026-08-28** (Plan 014 T3);
@@ -69,11 +68,10 @@
 | P-26 | Plantillas personales + carga con fallback | **MISSING** — Plan 04 (planes-para-estar-al-dia/04) |
 | P-27 | Desglose de cálculo (`ApuCalculoResponse`) | **PARTIAL** — Plan 03 |
 | P-45 | **NUEVO** — Especificaciones Técnicas por APU | **DONE** (Apache POI) |
-| P-46 | **NUEVO** — Plantilla de proyecto completo | **DONE 2026-08-29** — Plan 06 (planes-para-estar-al-dia/06), verificación principal 83/83 verde |
 | `POST /apus/{id}/duplicar` | Decisión dossier §B.7 (opción a) | **DONE** |
 | Módulo `recalculo` | Decisión dossier §B.6 (write-through al cambiar parámetros) | **DEFERRED** — no se crea módulo nuevo en esta etapa |
 | Rangos parametrizables | Decisión N04 §A6 | **DONE** |
-| `CALC_PRECISION` / `DISPLAY_PRECISION` | Decisión N04 §#7 | **WITHDRAWN 2026-08-28** — Plan 014 retira `CALC_PRECISION` del motor (precisión natural `BigDecimal`); display global `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*` + `GET /api/v1/config/display`. **Corrección workbook-consistent 2026-08-28:** frontera APU→Rubro aplica `RoundingMode.DOWN` 2 dp **solo** a `precioUnitario`; `precioTotal = cantidad × PU_2dp` se retiene a la escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP` (sin truncar cada PT a 2 dp); capítulo y `totalGeneral` agregan esos `precioTotal` a escala 6. Plan 02 activo lo cubre ahora (planes-para-estar-al-dia/02). |
+| `CALC_PRECISION` / `DISPLAY_PRECISION` | Decisión N04 §#7 | **WITHDRAWN 2026-08-28.** Regla vigente: la elige cada proyecto (§3). Display global `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*`. |
 | Base `PERSONAL` | Decisión N04 §A9 | **DONE** |
 | Reordenamiento filas/secciones | Decisión N04 §A3 | **PARTIAL** — Plan 03 |
 
@@ -103,7 +101,6 @@ ec/uce/propuestas/
 │   ├── service/  (ApuCalculoService local + ApuDuplicarService + ET via documento)
 │   └── resource/
 ├── plantilla/                    (extender sin crear submódulos profundos)
-│   └── entity/PlantillaProyecto.java  (P-46 — DONE, Plan 06)
 └── documento/                    (extender para ET Word — Apache POI, no docx4j)
     └── service/
         └── EspecificacionesTecnicasService.java    (genera .docx por proyecto)
@@ -159,14 +156,9 @@ El cálculo reutiliza `Motor.calcularApu` (puro, sin I/O) — el servicio
 **Precisión:** la aplicación de `precisionDinero=2` / `precisionPorcentaje=4`
 sobre los `resultado` del response (display/export) se rige por la config
 global `app.display.*` y el endpoint `GET /api/v1/config/display`.
-El motor **no** aplica redondeo intermedio: usa la precisión natural de
-`BigDecimal`. La frontera APU→Rubro (`internal/Consolidador.java`,
-autorizada por [`plans/014`](../../plans/014-motor-precision-no-links.md)
-2026-08-28; corrección workbook-consistent) aplica `RoundingMode.DOWN`
-2 dp **solo** a `precioUnitario`; `precioTotal = cantidad × PU_2dp` se
-retiene a la escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP`
-en esa frontera de resultado (sin truncar cada PT a 2 dp); capítulo y
-`totalGeneral` agregan esos `precioTotal` a escala 6; el display
+El motor redondea según la regla del proyecto (§3). El resumen lleva `cd`,
+`ci`, `ct` y `pu`, el precio unitario; si la regla redondea el costo hora, la
+operación de la fila parte de él. El display
 canónico a 2 dp `HALF_UP` ocurre solo en la capa de presentación/
 assertion.
 El estado actual del desglose es **PARTIAL** (ver
@@ -250,24 +242,6 @@ proyecto mantiene su default).
 - Al crear/eliminar fila: invalidar caché de `ApuCalculoResponse` (si se
   cachea).
 
-### 2.7 `PlantillaProyectoService` (P-46) — DONE, Plan 06
-
-> **Bloque histórico — no reutilizar como contrato.** Se conserva la firma
-> prevista de N04 para auditoría. La implementación canónica vive en
-> planes-para-estar-al-dia/06
-> usando solo los paquetes existentes (`plantilla`, `proyecto`,
-> `presupuesto`, `apu`, `insumo`).
-
-```
-PlantillaProyectoSnapshot snapshot(Proyecto origen)         // para guardar como plantilla
-Proyecto cargarDesdePlantilla(long plantillaId, String nombreNuevo, long duenoId)
-```
-
-`cargarDesdePlantilla` aplica la misma lógica de `cargarPlantillaApu`
-(Plan 04 P-26): deep copy de capítulos + rubros (sin cantidad) + APUs
-(snapshot sin precios); insumos con fallback (CENTRAL/PERSONAL → PROYECTO);
-APUs incompletos marcados con advertencia.
-
 ### 2.8 `InsumoCrudService` (02-insumo) — estado actual
 
 - `editar(baseId, iid, req)` — **no invoca** `RecalculoService` global
@@ -295,104 +269,31 @@ APUs incompletos marcados con advertencia.
   `ParametrosProyectoResponse`) está diferida a
   planes-para-estar-al-dia/07.
 
-## 3. Motor — cambio de precisión (N04 §#7) + frontera APU→Rubro (N04-bis)
+## 3. Motor — regla de redondeo
 
-> **Bloque histórico — implementación pendiente.** La decisión funcional
-> de aplicar `RoundingMode.DOWN` 2 dp en la frontera APU→Rubro está
-> **cerrada** ([`plans/006` está en DECISIÓN CERRADA](../../plans/README.md);
-> [`plans/014` es READY FOR IMPLEMENTATION](../../plans/014-motor-precision-no-links.md)),
-> pero el código del motor **no se ha modificado todavía**. La
-> implementación real corresponde a
-> planes-para-estar-al-dia/02
-> y exige el plan [`plans/014`](../../plans/014-motor-precision-no-links.md).
-> Post-Plan 014: el motor opera con la precisión natural de `BigDecimal`;
-> la única rounding del motor es la frontera APU→Rubro `DOWN` 2 dp; el
-> display se rige por la config global `precisionDinero=2` /
-> `precisionPorcentaje=4` vía `app.display.*` + `GET /api/v1/config/display`.
->
-> Se conserva el rationale original (N04 §#7 + N04-bis) a continuación
-> como auditoría; los apartados 3.1 (motor) y 3.2 (frontera) anotan el
-> cambio de política 2026-08-28 al inicio.
+Cada proyecto elige la suya ([`plans/048`](../../plans/048-redondeo-configurable.md),
+2026-12-22). Antes hubo tres reglas fijas: `CALC_PRECISION=3` (N04 §#7), precisión natural
+con el precio truncado (plan 014, residual de −6.95) y cada costo a 2 decimales
+([`plans/046`](../../plans/046-redondeo-oficial.md)), que hoy es la regla por defecto.
 
-### 3.1 Cálculo interno — WITHDRAWN, Plan 02 (supersede 2026-08-28)
+| Paso (`reglaRedondeo`) | Qué cierra | Por defecto |
+|---|---|---|
+| `costoHora` | `cantidad × tarifa` | sin redondear |
+| `costoFila` | costo de la fila y herramienta menor | 2 |
+| `subtotales` | M, N, O y P | sin redondear |
+| `costoDirecto` | suma de los subtotales | sin redondear |
+| `costoIndirecto` | `%CI × costo directo` | 2 |
+| `precioUnitario` | costo directo + indirecto (obligatorio) | 2 |
+| `renglon` | `cantidad × precio unitario` | sin redondear |
+| `empates` | un 5 exacto: `HALF_UP` hacia arriba, `HALF_EVEN` al par | `HALF_UP` |
 
-> **Bloque histórico — no aplicar.** La decisión N04 §#7 de redondear cada
-> operación a `CALC_PRECISION=3` con `HALF_UP` queda **retirada** por el
-> [`plans/014`](../../plans/014-motor-precision-no-links.md) (2026-08-28):
-> el workbook IESS no aplica redondeo intermedio al APU; las 3 dp
-> visibles son formato de display, no cómputo. Los 21 GMs per-APU verdes
-> y las 5 propiedades verdes prueban que la aritmética natural de
-> `BigDecimal` ya es correcta.
->
-> Por tanto: **no** se introduce helper `r(x)` en `Motor.calcularApu` ni
-> en `internal/CalculadorFila.java`; **no** se redondea cada
-> `multiply`/`add`/`subtract`. Plan 014 solo autoriza en esos dos archivos
-> ediciones **estructurales** mínimas (borrar las ramas
-> `esAuxiliar`/`cdAuxiliar`), nunca aritméticas. La BD persiste
-> `NUMERIC(14,6)` sin pérdida porque no hay redondeo intermedio que altere
-> la magnitud. El export aplica `precisionDinero` (default 2) en la capa de
-> presentación; no recalcula.
->
-> El test previsto `TC-DECIMALES-CALC3-DISP2` queda **redocumentado**:
-> el motor devuelve la precisión completa (`0.333332…`); export xlsx da
-> `0.33` (2 dp desde config global); BD persiste la magnitud completa.
+Cada paso admite `null` (sin redondear) o de 2 a 5 decimales. Se leen y editan en
+`GET/PUT /proyectos/{id}/parametros`: el PUT puede omitir `reglaRedondeo` (se conserva),
+pero si la envía necesita los ocho campos. Cambiarla recalcula todas las versiones del
+proyecto. `perfilRedondeo` es el nombre deducido de los siete pasos; `empates` no lo
+cambia. `GET /config/perfiles-redondeo` (público) devuelve el catálogo.
 
-### 3.2 Frontera APU→Rubro — `RoundingMode.DOWN` (N04-bis 2026-08-19) — MISSING, Plan 02
-
-> **Bloque histórico — implementación pendiente.** La frontera
-> APU→Rubro en `internal/Consolidador.java` es la **única rounding del
-> motor** (post-Plan 014 ya no hay regla HALF_UP general a la que sea
-> excepción). Autorizada por
-> [`plans/014`](../../plans/014-motor-precision-no-links.md) y por
-> `plans/006`.
-
-Para **cerrar GM-19/GM-20** (delta vs workbook IESS = $2.50 sobre
-presupuesto de 298 rubros en la línea base; corrección workbook-consistent
-2026-08-28), `internal/Consolidador.java` aplica la regla
-**workbook-consistent** al construir `RubroConPrecio` en la frontera
-APU→Rubro. Es la **única** rounding del motor (post-Plan 014).
-
-```java
-// En Consolidador.java, al construir RubroConPrecio:
-// precioUnitario: única aplicación de DOWN (reproduce workbook IESS).
-rubro.precioUnitario = apu.costoTotal.setScale(2, RoundingMode.DOWN);
-// precioTotal: cantidad × PU_2dp, retenido a la escala de persistencia
-// 6 (`NUMERIC(14,6)`) con HALF_UP únicamente en esa frontera de resultado.
-// NO se trunca cada precioTotal a 2 dp — el workbook IESS multiplica
-// a precisión completa y suma antes de presentar a 2 dp HALF_UP.
-rubro.precioTotal    = cantidad.multiply(rubro.precioUnitario)
-                         .setScale(6, RoundingMode.HALF_UP);
-// capítulo y totalGeneral agregan esos precioTotal a escala 6.
-// El display canónico a 2 dp HALF_UP vive en la capa de presentación.
-```
-
-**Rationale (workbook-consistent 2026-08-28):** el workbook IESS usa
-`ROUNDDOWN` (o tipea 2 dp directamente) para `precioUnitario` antes de
-multiplicar por `cantidad`, pero **no** trunca el `precioTotal` resultante
-a 2 dp — multiplica y suma a precisión completa antes de presentar a 2
-dp. La versión previa con `setScale(2, DOWN)` simétrico en PU y PT
-producía deltas sistemáticos `GM19 = -$9.37` y `GM20 cap1 = -$3.09` vs
-workbook IESS y queda retirada (STOP conditions de Plan 014).
-
-**Regla relajada del CLAUDE.md backend:** "Do not touch Motor.java or
-Consolidador.java" se levanta para esta decisión específica (cambio
-de requerimientos funcionales N04-bis; corrección workbook-consistent
-2026-08-28). Plan 014 (2026-08-28) precisa el
-alcance: `internal/Consolidador.java` se modifica para la única rounding
-del motor con la **regla workbook-consistent** (ver bloque de código
-arriba), y `Motor.java` / `internal/CalculadorFila.java` reciben **solo
-ediciones estructurales mínimas** (borrar ramas `esAuxiliar`/`cdAuxiliar`,
-leer el `%CI` desde `ApuSnapshot.porcentajeIndirecto`) **sin cambio
-aritmético**. Cambios futuros requieren
-`plans/0NN-motor-fix.md` con justificación funcional + nota en ambos
-`CLAUDE.md`.
-
-**Estado real tras la implementación workbook-consistent (cierre parcial 2026-08-28):**
-- `MotorConsolidacionTest.GM_19_total_general_tulcan` → actual `395108.37` vs workbook `395115.32` (**delta `-$6.95`**). **Residual aceptado** por el autor; el motor **no** se modifica más.
-- `MotorConsolidacionTest.GM_20_totales_capitulos_raiz_tulcan` → 6/7 capítulos raíz a delta 0.00; cap. 1 actual `158907.21` vs `158908.05` (**delta `-$0.84`**). **Residual aceptado**.
-- `MotorConsolidacionTest.GM_21_*` → verde con allowlist auditado de **11 entradas** ≤ 0.03 a nivel PU, atribuidas a artefactos de redondeo manual del workbook IESS (one example workbook, no exhaustive per-rubro audit — preferencia del usuario).
-- Los 21 GMs per-APU siguen verdes (per-APU math intacta).
-- `ConsolidadorFronteraTest` 5/5 verde (nuevo, T1 workbook-consistent).
+Lo guardado va a escala 6 y el total se redondea a 2 decimales solo al imprimir.
 
 ## 4. REST resources (nuevos endpoints) — estado real
 
@@ -420,14 +321,6 @@ aritmético**. Cambios futuros requieren
 - `GET /documentos/especificaciones-tecnicas/{presupuestoId}?formato=docx&titulo1=&titulo2=`
   (exporte Word único por proyecto; `titulo1`/`titulo2` opcionales
   overridean los defaults del proyecto — N04-bis) — **DONE** (Apache POI).
-
-**PlantillaProyectoResource** (P-46) — **DONE**, Plan 06
-(planes-para-estar-al-dia/06):
-- `GET /plantillas-proyecto` — lista del usuario
-- `GET /plantillas-proyecto/{id}` — detalle propio
-- `POST /proyectos/{proyectoId}/guardar-plantilla` — guardar snapshot backend-authored
-- `POST /proyectos/desde-plantilla/{plantillaId}` — crear proyecto NUEVO BORRADOR
-- `DELETE /plantillas-proyecto/{id}` — eliminar (no afecta proyectos ya creados)
 
 **ParametrosSistemaResource** (DONE):
 - `GET /parametros-sistema` — lectura — **DONE**
@@ -505,8 +398,6 @@ sin hardcode de negocio):
   planes-para-estar-al-dia/05.
 - Gantt visual con drag de períodos → fuera del MVP.
 - Selección múltiple bulk en APU → fuera del MVP.
-- Plantillas SISTEMA de proyecto completo (sólo PERSONALES por ahora) →
-  evaluar con uso real.
 - Historial de cambios del APU (`log_actividad` con tipo `apu.editado`) →
   verificar si ya emite eventos correctos en P-21 (I-05).
 - "Plantillas SISTEMA" para ET (texto precargado) → agenda A-ET.
@@ -523,9 +414,8 @@ sin hardcode de negocio):
 | Rangos parametrizables (A6) | DM §11; procesos P-11 | **DONE** — `ParametrosSistema` con columnas de rango + `ParametrosRangoDinamicoTest` |
 | Bases SIEMPRE copia + PERSONAL (A9) | DM §17 #16, §10; procesos P-17, P-39 | **DONE** — `ResolverInsumoProyectoService` + `BasesPersonalesService` |
 | Archivar central sin bloqueo (D-12) | DM §10; procesos P-39 | **MISSING** — Plan 05 (planes-para-estar-al-dia/05) |
-| Decimales: motor natural `BigDecimal`, display global 2/4, frontera APU→Rubro **workbook-consistent** (Plan 014 supersede #7; corrección 2026-08-28) | DM §0, §16, §17 #19 | **PARTIAL — CIERRE CON RESIDUO ACEPTADO (2026-08-28)** — Plan 02 (planes-para-estar-al-dia/02) + Plan 014 ([plans/014](../../plans/014-motor-precision-no-links.md)). Regla workbook-consistent aplicada en `Consolidador`: `precioUnitario DOWN 2dp`; `precioTotal = cantidad × PU_2dp` retenido a escala 6 `HALF_UP`; capítulo y `totalGeneral` agregan esos `precioTotal` a escala 6. Display global `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*` + `GET /api/v1/config/display` **DONE 2026-08-28** (T3 Plan 014). GM-19 (`-$6.95`) y GM-20 cap. 1 (`-$0.84`) con residual aceptado — **no** se reabre el motor. **No** reintroducir `setScale(2, DOWN)` por rubro total (causaba deltas sistemáticos `GM19 = -$9.37` y `GM20 cap1 = -$3.09` vs workbook IESS — STOP conditions de Plan 014). |
+| Decimales: regla de redondeo por proyecto (§3), display global 2/4 | DM §0, §16, §17 #19 | **DONE 2026-12-22** — [`plans/046`](../../plans/046-redondeo-oficial.md) y [`048`](../../plans/048-redondeo-configurable.md). GM-19, GM-20 y GM-21 en verde, sin residual. |
 | Especificaciones Técnicas (ET) | DM §17 #18; procesos P-45 | **DONE** — `EspecificacionesTecnicasService` con Apache POI |
-| Plantilla de proyecto (A8) | DM §3, §10; procesos P-46 | **DONE 2026-08-29** — Plan 06 (planes-para-estar-al-dia/06); verificación principal 83/83 verde |
 
 ## 10. Riesgos y deudas — vigente
 

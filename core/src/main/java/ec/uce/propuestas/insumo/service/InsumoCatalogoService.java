@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Selector multi-fuente de insumos (P-16/P-21): une la base CENTRAL con la base
@@ -33,6 +34,9 @@ public class InsumoCatalogoService {
 
     @Inject
     BaseInsumosService baseInsumosService;
+
+    @Inject
+    ResolverInsumoProyectoService resolverInsumoProyecto;
 
     public Page<InsumoBusquedaResponse> buscar(
             Long proyectoId, String q, boolean soloCentrales, boolean soloLocales, int pageIndex, int pageSize) {
@@ -59,6 +63,25 @@ public class InsumoCatalogoService {
             baseTipo.put(b.id, b.tipo);
         });
 
+        // Los centrales que el proyecto puede tener ya: por su enlace o por su código.
+        List<Insumo> centrales = pageItems.stream()
+                .filter(i -> baseTipo.get(i.baseId) == TipoBase.CENTRAL)
+                .toList();
+        Long baseProyecto = proyectoId == null || centrales.isEmpty()
+                ? null
+                : baseInsumosService.asegurarBaseProyecto(proyectoId).id;
+        Set<Long> copiados = baseProyecto == null
+                ? Set.of()
+                : insumoRepository.centralesCopiados(
+                        baseProyecto, centrales.stream().map(i -> i.id).toList());
+        Set<String> codigos = baseProyecto == null
+                ? Set.of()
+                : insumoRepository
+                        .buscarPorCodigos(
+                                baseProyecto,
+                                centrales.stream().map(i -> i.codigo).toList())
+                        .keySet();
+
         List<InsumoBusquedaResponse> items = pageItems.stream()
                 .map(i -> {
                     boolean esCentral = baseTipo.get(i.baseId) == TipoBase.CENTRAL;
@@ -72,11 +95,22 @@ public class InsumoCatalogoService {
                             i.updatedAt,
                             desactualizado(i, corte),
                             esCentral ? "CENTRAL" : "PROYECTO",
-                            baseNombre.get(i.baseId));
+                            baseNombre.get(i.baseId),
+                            esCentral && (copiados.contains(i.id) || codigos.contains(i.codigo))
+                                    ? enProyecto(i, baseProyecto)
+                                    : null);
                 })
                 .toList();
 
         return Page.of(items, total, pageIndex, pageSize);
+    }
+
+    /** Solo cuenta el mismo insumo: con ese código el proyecto puede tener otro (plan 053). */
+    private InsumoBusquedaResponse.EnProyecto enProyecto(Insumo central, Long baseProyecto) {
+        return resolverInsumoProyecto
+                .yaEnProyecto(central, baseProyecto)
+                .map(i -> new InsumoBusquedaResponse.EnProyecto(i.precioUnitario, i.unidad))
+                .orElse(null);
     }
 
     private boolean desactualizado(Insumo i, long corte) {

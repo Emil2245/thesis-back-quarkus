@@ -1,0 +1,54 @@
+meta {
+  name: TC-06-13 — Duplicar un proyecto propio
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/proyectos/{{proyectoId}}/copias
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+body:json {
+  {
+    "nombre": "Puente Tulcán, segunda oferta"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("proyectoCopiaId", res.body.proyecto.id);
+  }
+}
+
+tests {
+  test("Status 201 Created", function() {
+    expect(res.status).to.equal(201);
+  });
+
+  test("Es otro proyecto, en borrador, sin ofrecer y con el nombre pedido", function() {
+    const p = res.body.proyecto;
+    expect(p.id).to.not.equal(bru.getVar("proyectoId"));
+    expect(p.nombreProyecto).to.equal("Puente Tulcán, segunda oferta");
+    expect(p.estado).to.equal("BORRADOR");
+    expect(p.disponibleParaCopiar).to.equal(false);
+  });
+
+  test("Uno propio conserva sus precios", function() {
+    expect(res.body.preciosActualizados).to.equal(0);
+    expect(res.body.insumosSinBaseCentral).to.equal(0);
+  });
+}
+
+docs {
+  Plan 061. Sin `contenido` se copia todo: versiones, cronogramas y firmantes.
+}

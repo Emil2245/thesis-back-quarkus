@@ -115,6 +115,7 @@ final class ApuConciliadoFixture {
                 "m2",
                 "",
                 null,
+                null,
                 calc.costoDirecto().setScale(6, RoundingMode.HALF_UP),
                 calc.costoIndirecto().setScale(6, RoundingMode.HALF_UP),
                 calc.costoTotal().setScale(6, RoundingMode.HALF_UP),
@@ -139,7 +140,8 @@ final class ApuConciliadoFixture {
                 false,
                 false,
                 "Este precio no incluye IVA",
-                "ITEM");
+                "ITEM",
+                p.reglaRedondeo());
         var rubros = new ArrayList<SnapshotDocumento.Rubro>();
         int k = 1;
         for (var a : apus) {
@@ -151,8 +153,8 @@ final class ApuConciliadoFixture {
                     a.descripcion(),
                     "m2",
                     decimal("2.5"),
-                    a.costoTotal().setScale(2, RoundingMode.DOWN),
-                    decimal("2.5").multiply(a.costoTotal().setScale(2, RoundingMode.DOWN))));
+                    a.costoTotal(),
+                    decimal("2.5").multiply(a.costoTotal())));
             k++;
         }
         var cap = new SnapshotDocumento.Capitulo(

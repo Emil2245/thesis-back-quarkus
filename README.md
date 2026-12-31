@@ -74,12 +74,31 @@ scripts/gen-jwt-keys.sh core/.secrets/jwt
 ./gradlew build -x test
 
 # Focused suites
-./gradlew :core:test -PexcludeKnownResiduals
+./gradlew :core:test --tests '*ComparacionPublicadosTest'   # motor frente a diez documentos publicados (plans/048)
+./gradlew :core:test
 ./gradlew :documentos:test
-./gradlew test -PexcludeKnownResiduals
+./gradlew test
 bash scripts/check-document-contract.sh
 bash scripts/test-check-document-contract.sh   # fixtures for the guard itself
 ```
+
+### Cuentas de prueba, catálogo y proyectos de ejemplo
+
+Una base nueva no trae cuentas, insumos, plantillas ni proyectos. Se cargan aparte, una vez, con las migraciones ya
+aplicadas (Core las aplica al arrancar):
+
+```bash
+scripts/cuentas-de-prueba.sh docker exec -i <contenedor> psql -U <usuario> -d <base>
+scripts/cargar-catalogo.sh docker exec -i <contenedor> psql -U <usuario> -d <base>
+scripts/cargar-ejemplos.sh admin@uce.edu.ec docker exec -i <contenedor> psql -U <usuario> -d <base>
+```
+
+Vale cualquier orden que llegue a `psql` (local, `docker exec -i`, `kubectl exec -i`). Repetirlos no duplica nada. El
+catálogo (tres bases centrales y las plantillas de APU) sirve sin los ejemplos; los ejemplos necesitan el catálogo.
+Contraseñas y contenido en [`docs/04`](docs/04-SEED-ESCENARIOS.md).
+
+Una base creada con las migraciones V001–V036 no arranca: hay que crearla de nuevo
+([`plans/059`](plans/059-esquema-limpio-y-datos-aparte.md)).
 
 ## Internal document boundary
 
@@ -212,10 +231,9 @@ Environment variables (see `.env.example`):
 - `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION`, `JWT_ISSUER`
   — JWT keys (dev: `core/.secrets/jwt/`, see above; prod: Kubernetes
   Secret montado en `/etc/propuestas/jwt/`)
-- `SEED_ADMIN_PASSWORD`, `SEED_JOHN_PASSWORD`, `SEED_ANA_PASSWORD` — replace the public
-  passwords of the accounts seeded by V004. In prod, an account that still has its public
-  password and gets no valid replacement is deactivated at startup; login and
-  `/auth/refresh` then answer 403 `cuenta-desactivada`
+- `SEED_ADMIN_PASSWORD` — at startup, replaces the public password of `admin@uce.edu.ec`, created by
+  `scripts/cuentas-de-prueba.sh`. In prod, no SUPER_ADMIN can log in or refresh with a public test
+  password (403 `clave-publica`); John and Ana may keep theirs
 
 ## Contenedor y CI
 
@@ -243,9 +261,9 @@ Las variables de la exportación (`DOCUMENTOS_*`, `CORE_STORAGE_BUCKET`) están 
 | `JWT_PRIVATE_KEY_LOCATION`, `JWT_PUBLIC_KEY_LOCATION` | Claves JWT (default `file:/etc/propuestas/jwt/*.pem`) |
 | `JWT_ISSUER` | Issuer de firma y verificacion |
 | `CORS_ORIGINS` | Origenes permitidos (lista separada por comas) |
-| `SEED_{ADMIN,JOHN,ANA}_PASSWORD` | Claves de las cuentas sembradas; sin ellas quedan desactivadas |
+| `SEED_ADMIN_PASSWORD` | Reemplaza la clave pública de `admin@uce.edu.ec`; con la pública, un administrador no entra |
 
-CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build -PexcludeKnownResiduals` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
+CI (`.github/workflows/ci.yml`): en cada push/PR ejecuta `./gradlew build` (Spotless + tests de ambas aplicaciones) y las comprobaciones de límites de `scripts/`, construye las dos imágenes y las escanea con Trivy (solo reporte). Las imágenes no se publican desde este repo.
 
 ---
 
@@ -270,6 +288,7 @@ documentos/src/main/resources/application.yml  # Port 8081
 documentos/src/test/            # Separate startup and contract tests
 documentos-contract/             # Typed projections shared by both applications
 plans/                           # Implementation plans
+semillas/                        # Catalog and example projects (scripts/cargar-*.sh), generated from semillas/datos/; not in the image
 ```
 
 ---
@@ -289,6 +308,6 @@ planned and SUS pilot 1–2 is pending. Per-route status and open items:
 - **"How does the API expose Y?"** → `../thesis-docs/plan/architecture/07-api-contract.md`
 - **"What migration adds table Z?"** → `core/src/main/resources/db/migration/`
 - **"What plan produced this file?"** → `plans/<NNN>-*.md`; executed plans live only in the git history
-- **"How do I run tests locally?"** → `./gradlew test -PexcludeKnownResiduals` (needs Docker)
+- **"How do I run tests locally?"** → `./gradlew test` (needs Docker)
 
 For AI-assisted development: [`CLAUDE.md`](CLAUDE.md).

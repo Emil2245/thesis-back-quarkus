@@ -92,7 +92,7 @@ public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto,
      * proyecto elijan el mismo {@code version}. Sin esta guarda, dos
      * inserciones simultáneas podrían ambas computar {@code max + 1} y
      * chocar con el índice único {@code UNIQUE (proyecto_id, version)}
-     * (V001 §2.8). La operación es data-access only y vive en este módulo
+     * (V001). La operación es data-access only y vive en este módulo
      * ({@code presupuesto/repository}) sin necesidad de modificar
      * {@code proyecto/*}.
      */
@@ -113,7 +113,7 @@ public class PresupuestoRepository implements PanacheRepositoryBase<Presupuesto,
      * serializar «comprobar 1:1 → insertar cronograma» y la revalidación de
      * una reconfiguración. La fila del cronograma no sirve como lock en el
      * alta porque todavía no existe; la {@code UNIQUE (presupuesto_id)} de
-     * V001 §2.13 sigue siendo la defensa final. Data-access only: no cambia
+     * V001 sigue siendo la defensa final. Data-access only: no cambia
      * {@link #findIntegridadDeRubros(Long)} ni el módulo
      * {@code proyecto}.
      */

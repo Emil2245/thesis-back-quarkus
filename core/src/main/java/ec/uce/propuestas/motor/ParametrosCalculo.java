@@ -15,10 +15,17 @@ import java.util.Objects;
  * {@code CT = CD + CI} unconditionally.
  */
 public record ParametrosCalculo(
-        BigDecimal porcentajeHerramientaMenor, // scale 4, e.g. 0.0500
-        BigDecimal porcentajeIndirectoDefault // scale 4, from proyecto; null = no default
+        BigDecimal porcentajeHerramientaMenor, // e.g. 0.0500
+        BigDecimal porcentajeIndirectoDefault, // from proyecto; null = no default
+        ReglaRedondeo regla // decimales de cada paso (plan 048)
         ) {
     public ParametrosCalculo {
         Objects.requireNonNull(porcentajeHerramientaMenor, "porcentajeHerramientaMenor must not be null");
+        Objects.requireNonNull(regla, "regla must not be null");
+    }
+
+    /** Parámetros con la regla de redondeo por defecto. */
+    public ParametrosCalculo(BigDecimal porcentajeHerramientaMenor, BigDecimal porcentajeIndirectoDefault) {
+        this(porcentajeHerramientaMenor, porcentajeIndirectoDefault, PerfilRedondeo.POR_DEFECTO.regla());
     }
 }

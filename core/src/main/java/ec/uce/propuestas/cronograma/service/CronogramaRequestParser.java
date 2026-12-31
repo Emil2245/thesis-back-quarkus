@@ -15,7 +15,7 @@ import java.util.Set;
  * de la aplicación no falla por defecto ante campos extra y este plan no
  * cambia esa configuración global.</p>
  *
- * <p>Límites canónicos (026 → 07-api-contract §7 y CHECK de V009):
+ * <p>Límites canónicos (026 → 07-api-contract §7 y CHECK de V001):
  * {@code SEMANA} admite {@code 1..520} y {@code MES} admite {@code 1..120}. La
  * validación ocurre ANTES de cualquier mutación; la CHECK de la base es
  * defensa en profundidad, no la validación primaria.</p>

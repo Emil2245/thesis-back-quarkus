@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * model vacío (presupuesto recién creado sin árbol), read model poblado
  * (capítulos raíz + subcapítulos + rubros), frontera UUIDv7 → 400,
  * foreign → 404, e invariante «exactamente una vigente por proyecto»
- * (índice parcial V001 §2.8).</p>
+ * (índice parcial V001).</p>
  */
 @QuarkusTest
 class PresupuestoResourceIT {
@@ -418,7 +418,7 @@ class PresupuestoResourceIT {
         String proyectoId = crearProyecto(token, "Unico vigente");
 
         // Insertar una segunda fila con es_vigente=TRUE -> debe violar el indice
-        // unico parcial ux_presupuesto_vigente (V001 §2.8) y por lo tanto fallar.
+        // unico parcial ux_presupuesto_vigente (V001) y por lo tanto fallar.
         Long proyectoInternoId = internalProyectoId(proyectoId);
         try (Connection con = ds.getConnection();
                 PreparedStatement ps = con.prepareStatement(

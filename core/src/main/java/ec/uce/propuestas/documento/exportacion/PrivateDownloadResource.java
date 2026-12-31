@@ -1,6 +1,7 @@
 package ec.uce.propuestas.documento.exportacion;
 
 import ec.uce.propuestas.common.GlobalExceptionMapper;
+import io.quarkus.vertx.http.Uncompressed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
@@ -22,6 +23,7 @@ public class PrivateDownloadResource {
     CorePrivateObjectReader reader;
 
     @GET
+    @Uncompressed
     @Path("{ticket}")
     @Produces({
         MediaType.APPLICATION_OCTET_STREAM,

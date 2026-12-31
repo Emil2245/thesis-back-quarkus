@@ -42,7 +42,8 @@ class CronogramaProjectionMapperTest {
                 "Institution",
                 "Division",
                 6,
-                4);
+                4,
+                6);
 
         var captured = CronogramaProjectionMapper.fromSheet(ProyeccionExportacion.de(hoja), "xlsx", null);
         var transferred = captured.sheet().rows().getFirst();

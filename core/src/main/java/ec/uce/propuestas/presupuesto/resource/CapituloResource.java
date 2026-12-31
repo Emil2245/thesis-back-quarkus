@@ -133,7 +133,7 @@ public class CapituloResource {
     /**
      * Elimina un capítulo y todo su subárbol. Los rubros del subárbol se
      * borran por cascade (FK {@code rubro.capitulo_id}); los APUs
-     * sobreviven (D-09 + V001 §3). {@code 200 OK} + árbol recalculado tras
+     * sobreviven (D-09 + V001). {@code 200 OK} + árbol recalculado tras
      * la cascade.
      */
     @DELETE

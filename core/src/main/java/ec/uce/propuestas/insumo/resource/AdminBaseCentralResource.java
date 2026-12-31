@@ -17,6 +17,7 @@ import ec.uce.propuestas.insumo.service.ImportacionInsumoService;
 import ec.uce.propuestas.insumo.service.InsumoCrudService;
 import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -34,7 +35,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -216,8 +216,8 @@ public class AdminBaseCentralResource {
     /**
      * Importación CSV canónica (P-15/P-39). Mismo parser y servicio que el
      * flujo de proyecto; aquí se acopla el {@code baseId} de la CENTRAL.
-     * {@code ?soloValidar=true} ejecuta solo el parser para reportar errores
-     * de forma antes de invocar el upsert.
+     * {@code ?soloValidar=true} devuelve los errores de cada fila y lo que se
+     * crearía o actualizaría, sin guardar nada.
      */
     @POST
     @Path("/{id}/insumos/import")
@@ -232,8 +232,10 @@ public class AdminBaseCentralResource {
         BaseInsumos base = baseInsumosService.obtenerCentralPorPublicId(publicId);
         byte[] contenido = InsumoImportForm.leerArchivo(form);
         if (soloValidar) {
-            ImportacionInsumoService.leerFilas(contenido);
-            return new ImportResultadoResponse(0, 0, 0, List.of());
+            // La misma importación, deshecha al terminar: así los errores y los conteos son los que daría de verdad.
+            ImportResultadoResponse previsto = importacionInsumoService.importarCsv(base.id, contenido);
+            QuarkusTransaction.setRollbackOnly();
+            return previsto;
         }
         ImportResultadoResponse response = importacionInsumoService.importarCsv(base.id, contenido);
         emitir(base, "importar", insumoRepository.contarDeBase(base.id));

@@ -145,6 +145,14 @@ public class ApuResource {
         return apuService.actualizarPorcentajeIndirecto(apu.id, valor);
     }
 
+    /** Plan 046: decimal crudo en fracción (0.16 = 16 %); {@code null} hereda el % del proyecto. */
+    @PATCH
+    @Path("/porcentaje-herramienta-menor")
+    public ApuResponse actualizarPorcentajeHerramientaMenor(@PathParam("apuId") String apuId, BigDecimal valor) {
+        Apu apu = resolverApu(apuId);
+        return apuService.actualizarPorcentajeHerramientaMenor(apu.id, valor);
+    }
+
     /** P-45 (N04 §ESP). GET retorna la forma JSON estable del ET del APU. */
     @GET
     @Path("/especificacion-tecnica")

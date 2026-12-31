@@ -48,18 +48,18 @@ class PresupuestoXlsxRendererTest {
             var sheet = wb.getSheetAt(0);
             assertEquals("Presupuesto", sheet.getSheetName());
             assertEquals("PRESUPUESTO", sheet.getRow(0).getCell(0).getStringCellValue());
-            var chapter = sheet.getRow(6);
+            var chapter = sheet.getRow(5);
             assertEquals("Capítulo", chapter.getCell(2).getStringCellValue());
             assertEquals("99.123456", chapter.getCell(6).getRawValue());
-            var row = sheet.getRow(7);
+            var row = sheet.getRow(6);
             assertEquals("=COD", row.getCell(1).getStringCellValue());
             assertEquals("2.123456", row.getCell(4).getRawValue());
             assertEquals("9.123456", row.getCell(6).getRawValue());
-            assertEquals("123.123456", sheet.getRow(8).getCell(6).getRawValue());
+            assertEquals("123.123456", sheet.getRow(7).getCell(6).getRawValue());
             assertEquals(
-                    "Nota: los precios no incluyen IVA",
-                    sheet.getRow(9).getCell(0).getStringCellValue());
-            assertEquals("APROBADO POR:", sheet.getRow(11).getCell(0).getStringCellValue());
+                    "PRECIO TOTAL DE LA OFERTA: 123.12, sin IVA",
+                    sheet.getRow(8).getCell(0).getStringCellValue());
+            assertEquals("APROBADO POR:", sheet.getRow(10).getCell(0).getStringCellValue());
             assertNotNull(sheet.getRepeatingRows());
         }
     }

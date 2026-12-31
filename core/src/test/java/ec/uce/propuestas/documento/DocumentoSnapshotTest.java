@@ -46,10 +46,22 @@ class DocumentoSnapshotTest {
                 BigDecimal.ZERO,
                 BigDecimal.ONE,
                 BigDecimal.ZERO,
+                BigDecimal.ONE,
                 BigDecimal.ONE);
         var secciones = new ArrayList<SnapshotDocumento.Seccion>();
         var apu = new SnapshotDocumento.Apu(
-                null, "A", "A", "u", null, null, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, canonical, secciones);
+                null,
+                "A",
+                "A",
+                "u",
+                null,
+                null,
+                null,
+                BigDecimal.ONE,
+                BigDecimal.ZERO,
+                BigDecimal.ONE,
+                canonical,
+                secciones);
         filas.clear();
         secciones.add(new SnapshotDocumento.Seccion(SeccionTipo.MATERIAL, (short) 1, BigDecimal.ONE, List.of()));
         assertTrue(apu.secciones().isEmpty());

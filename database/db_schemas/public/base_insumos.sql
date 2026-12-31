@@ -27,8 +27,9 @@ create table base_insumos
 alter table base_insumos
     owner to postgres;
 
-create index ix_base_insumos_proyecto
-    on base_insumos (proyecto_id);
+create unique index ux_base_insumos_proyecto
+    on base_insumos (proyecto_id)
+    where (proyecto_id IS NOT NULL);
 
 create index ix_base_insumos_usuario
     on base_insumos (usuario_id);

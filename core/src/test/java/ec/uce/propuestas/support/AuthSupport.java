@@ -26,7 +26,7 @@ public final class AuthSupport {
                 .statusCode(201);
 
         var raw = mailbox.entregas().stream()
-                .filter(e -> e.tipo().equals("verificacion") && e.destinatario().equals(email))
+                .filter(e -> e.tipo().equals("verificacion") && e.destinatario().equalsIgnoreCase(email))
                 .findFirst()
                 .orElseThrow()
                 .tokenRaw();

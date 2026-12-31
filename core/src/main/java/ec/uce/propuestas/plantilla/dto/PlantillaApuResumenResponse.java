@@ -17,11 +17,19 @@ public record PlantillaApuResumenResponse(
         PlantillaApu.Tipo tipo,
         String descripcionRubro,
         String unidad,
+        OrigenPlantillaResponse origen,
         Instant createdAt,
         Instant updatedAt) {
 
     public static PlantillaApuResumenResponse from(PlantillaApu p) {
         return new PlantillaApuResumenResponse(
-                p.publicId, p.nombre, p.tipo, p.descripcionRubro, p.unidad, p.createdAt, p.updatedAt);
+                p.publicId,
+                p.nombre,
+                p.tipo,
+                p.descripcionRubro,
+                p.unidad,
+                OrigenPlantillaResponse.de(p),
+                p.createdAt,
+                p.updatedAt);
     }
 }

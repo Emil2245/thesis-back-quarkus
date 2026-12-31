@@ -116,6 +116,55 @@ class InsumoResourceIT {
     }
 
     @Test
+    void obtener_un_insumo_lo_devuelve_y_no_expone_los_de_otro_proyecto() {
+        String token = AuthSupport.registrarConToken(mailbox, "uno@ex.com");
+        String proyecto = crearProyecto(token);
+        String otroProyecto = crearProyecto(token);
+        String ajeno = AuthSupport.registrarConToken(mailbox, "ajeno@ex.com");
+        String insumo = given().contentType(JSON)
+                .header("Authorization", "Bearer " + token)
+                .body(Map.of(
+                        "codigo",
+                        "MAT-7",
+                        "tipo",
+                        "MATERIAL",
+                        "descripcion",
+                        "Arena",
+                        "unidad",
+                        "m3",
+                        "precioUnitario",
+                        12.5))
+                .when()
+                .post("/api/v1/proyectos/" + proyecto + "/insumos")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        given().header("Authorization", "Bearer " + token)
+                .when()
+                .get("/api/v1/proyectos/" + proyecto + "/insumos/" + insumo)
+                .then()
+                .statusCode(200)
+                .body("id", equalTo(insumo))
+                .body("codigo", equalTo("MAT-7"))
+                .body("precioUnitario", equalTo(12.5f));
+
+        consultar(token, otroProyecto, insumo, 404);
+        consultar(ajeno, proyecto, insumo, 404);
+        consultar(token, proyecto, UUID_INEXISTENTE_V7, 404);
+        consultar(token, proyecto, UUID_NO_V7, 400);
+    }
+
+    private void consultar(String token, String proyecto, String insumo, int estado) {
+        given().header("Authorization", "Bearer " + token)
+                .when()
+                .get("/api/v1/proyectos/" + proyecto + "/insumos/" + insumo)
+                .then()
+                .statusCode(estado);
+    }
+
+    @Test
     void TC_P13_codigo_duplicado_en_una_base_devuelve_400() {
         String token = AuthSupport.registrarConToken(mailbox, "dup@ex.com");
         String proyecto = crearProyecto(token);

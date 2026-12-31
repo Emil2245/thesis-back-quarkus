@@ -9,6 +9,7 @@ import java.math.BigDecimal;
  * {@code operacionCdAjustado} se retiran del contrato. Queda
  * {@code {cd, ci, ct}} con aritmética equivalente a la identidad
  * {@code CD ≡ CD_ajustado} (descuento siempre 0): {@code CI = CD × %CI} y
- * {@code CT = CD + CI}.
+ * {@code CT = CD + CI}. {@code pu} es el precio unitario: {@code CT} con los decimales de la regla
+ * del proyecto (plan 048).
  */
-public record ApuCalculoResumen(BigDecimal cd, BigDecimal ci, BigDecimal ct) {}
+public record ApuCalculoResumen(BigDecimal cd, BigDecimal ci, BigDecimal ct, BigDecimal pu) {}

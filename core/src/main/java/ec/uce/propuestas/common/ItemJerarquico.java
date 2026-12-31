@@ -43,6 +43,17 @@ public final class ItemJerarquico {
         return 0;
     }
 
+    /**
+     * El mismo orden dentro de la base, para poder paginar: rellena cada número con ceros hasta 20
+     * cifras y compara byte a byte. Sin ítem ({@code null}) va al final.
+     *
+     * @param columna columna con el ítem; texto fijo del código, nunca un dato del usuario
+     */
+    public static String ordenSql(String columna) {
+        return "regexp_replace(regexp_replace(" + columna + ", '([0-9]+)', repeat('0', 20) || '\\1', 'g'), "
+                + "'0*([0-9]{20})', '\\1', 'g') collate \"C\" asc nulls last";
+    }
+
     private static Long enteroONull(String s) {
         if (s.isEmpty()) return null;
         for (int i = 0; i < s.length(); i++) {

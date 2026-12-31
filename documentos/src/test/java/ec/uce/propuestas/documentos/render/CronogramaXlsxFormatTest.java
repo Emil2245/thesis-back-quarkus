@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -120,7 +121,8 @@ class CronogramaXlsxFormatTest {
             assertTrue(sh.getRow(0).getCell(0).getStringCellValue().contains("CRONOGRAMA VALORADO DE TRABAJOS"));
             String text = text(sh);
             assertTrue(text.contains("Proyecto Demo"));
-            for (String label : List.of("% PARCIAL", "% ACUMULADO", "MONTO PARCIAL", "MONTO ACUMULADO"))
+            for (String label :
+                    List.of("INVERSIÓN SEMANAL", "AVANCE PARCIAL EN %", "INVERSIÓN ACUMULADA", "AVANCE ACUMULADO EN %"))
                 assertTrue(text.contains(label), label);
         }
     }
@@ -133,14 +135,14 @@ class CronogramaXlsxFormatTest {
             for (var cell : header) columns.add(cell.getStringCellValue());
             assertEquals(
                     List.of(
-                            "Item",
+                            "Ítem",
                             "Código",
                             "Descripción",
                             "Unidad",
                             "Cantidad",
                             "P.Unitario",
                             "P.Total",
-                            "Peso",
+                            "Peso (%)",
                             "Semana 1",
                             "Semana 2",
                             "Semana 3",
@@ -161,7 +163,22 @@ class CronogramaXlsxFormatTest {
     }
 
     @Test
-    void TC_P37_24_formulaInjectionIsNeutralizedInTextCells() throws Exception {
+    void elNombreDeHojaSiempreEsValidoParaExcel() throws Exception {
+        var esperados = new LinkedHashMap<String, String>();
+        esperados.put("'QUOTE'", "QUOTE");
+        esperados.put("' 'x' '", "x");
+        esperados.put("'", "Cronograma");
+        esperados.put("History", "History_");
+        esperados.put("a\u0007b", "a b");
+        esperados.put("X".repeat(30) + "'fin", "X".repeat(30));
+        for (var caso : esperados.entrySet())
+            try (var wb = render(sheet(caso.getKey(), "Proyecto", 1, List.of()))) {
+                assertEquals(caso.getValue(), wb.getSheetName(0));
+            }
+    }
+
+    @Test
+    void TC_P37_24_formulaLikeTextStaysAsPlainText() throws Exception {
         var hostile = row(
                 "=SUM(A1:A2)",
                 "=1+1",
@@ -175,9 +192,9 @@ class CronogramaXlsxFormatTest {
                 Map.of());
         try (var wb = render(sheet("PROYECTO-X", "Demo Formula Injection", 1, List.of(hostile)))) {
             var row = wb.getSheetAt(0).getRow(4);
-            assertEquals("'=SUM(A1:A2)", row.getCell(0).getStringCellValue());
-            assertEquals("'=1+1", row.getCell(1).getStringCellValue());
-            assertEquals("'+CMD|/C calc!A0", row.getCell(2).getStringCellValue());
+            assertEquals("=SUM(A1:A2)", row.getCell(0).getStringCellValue());
+            assertEquals("=1+1", row.getCell(1).getStringCellValue());
+            assertEquals("+CMD|/C calc!A0", row.getCell(2).getStringCellValue());
             for (var r : wb.getSheetAt(0))
                 for (var cell : r) assertFalse(cell.getCellType() == CellType.FORMULA, "no formula cells");
         }
@@ -243,18 +260,25 @@ class CronogramaXlsxFormatTest {
                 var sh = wb.getSheetAt(0);
                 String moneyFormat = money == 2 ? "0.00" : "0.000";
                 var row = sh.getRow(5);
-                for (int c : new int[] {4, 5, 6})
+                assertEquals(
+                        moneyFormat + "#".repeat(6 - money),
+                        row.getCell(4).getCellStyle().getDataFormatString());
+                for (int c : new int[] {5, 6})
                     assertEquals(moneyFormat, row.getCell(c).getCellStyle().getDataFormatString(), "col " + c);
                 assertEquals("0.0000", row.getCell(7).getCellStyle().getDataFormatString());
-                assertEquals("0.0000", row.getCell(8).getCellStyle().getDataFormatString());
+                assertEquals(moneyFormat, row.getCell(8).getCellStyle().getDataFormatString());
                 assertEquals(1568.308, row.getCell(5).getNumericCellValue(), 1e-9);
                 int summary = 4 + 2 + 2;
-                assertEquals(
-                        "0.0000", sh.getRow(summary).getCell(8).getCellStyle().getDataFormatString());
-                assertEquals(
-                        moneyFormat,
-                        sh.getRow(summary + 2).getCell(8).getCellStyle().getDataFormatString());
-                assertEquals("MONTO PARCIAL", sh.getRow(summary + 2).getCell(0).getStringCellValue());
+                String[] labels = {
+                    "INVERSIÓN MENSUAL", "AVANCE PARCIAL EN %", "INVERSIÓN ACUMULADA", "AVANCE ACUMULADO EN %"
+                };
+                for (int i = 0; i < labels.length; i++) {
+                    var line = sh.getRow(summary + i);
+                    assertEquals(labels[i], line.getCell(0).getStringCellValue());
+                    assertEquals(
+                            i % 2 == 0 ? moneyFormat : "0.00",
+                            line.getCell(8).getCellStyle().getDataFormatString());
+                }
             }
         }
     }
@@ -275,16 +299,22 @@ class CronogramaXlsxFormatTest {
                         "Semana " + (period + 1),
                         sh.getRow(3).getCell(8 + period).getStringCellValue());
                 for (int r = 0; r < 50; r++) {
-                    String pct = rows.get(r).percentByPeriod().get(period);
+                    int column = period + 1;
+                    String amount = rows.get(r).amountByPeriod().stream()
+                            .filter(a -> a.period() == column)
+                            .map(a -> a.value())
+                            .findFirst()
+                            .orElse(null);
                     var cell = (XSSFCell) sh.getRow(4 + r).getCell(8 + period);
-                    if (pct == null) {
+                    if (amount == null) {
                         assertEquals("", cell.getStringCellValue(), "inactive period stays empty");
                     } else {
-                        assertEquals(0, new BigDecimal(pct).compareTo(new BigDecimal(cell.getRawValue())));
+                        assertEquals(0, new BigDecimal(amount).compareTo(new BigDecimal(cell.getRawValue())));
                     }
                 }
+                int[] line = {55, 57, 54, 56}; // % parcial, % acumulado, inversión, inversión acumulada
                 for (int series = 0; series < 4; series++) {
-                    var cell = (XSSFCell) sh.getRow(54 + series).getCell(8 + period);
+                    var cell = (XSSFCell) sh.getRow(line[series]).getCell(8 + period);
                     assertEquals(
                             0,
                             new BigDecimal(expected.get(series).get(period))
@@ -329,5 +359,223 @@ class CronogramaXlsxFormatTest {
         long millis = (System.nanoTime() - start) / 1_000_000L;
         assertTrue(millis < 5_000L, "NFR-PER-02 <5s, took " + millis + "ms");
         assertTrue(bytes.length > 10_000, "200-row XLSX should exceed 10KB, was " + bytes.length);
+    }
+
+    /** 298 rubros, como la obra de Tulcán: nombre, institución y una descripción largos. */
+    private static Sheet larga(int periods) {
+        var rows = new ArrayList<SheetRow>();
+        for (int i = 1; i <= 298; i++) {
+            int period = (i - 1) % periods;
+            var pct = new String[periods];
+            pct[period] = "0.3356";
+            rows.add(row(
+                    "1." + i,
+                    "R" + i,
+                    i == 1 ? LARGO : "Rubro " + i,
+                    "u",
+                    "1.000000",
+                    "1325.890000",
+                    "1325.890000",
+                    "0.3356",
+                    percentages(pct),
+                    Map.of(period + 1, "1325.890000")));
+        }
+        return sheet(
+                "LARGA",
+                LARGO + LARGO,
+                2026,
+                periods > 12 ? "SEMANA" : "MES",
+                periods,
+                "2026-01-01",
+                rows,
+                List.of(new Chapter("1", LARGO, "395115.220000", 0)),
+                LARGO,
+                "Dirección Provincial",
+                2,
+                4);
+    }
+
+    private static final String LARGO = "Construcción de la estancia académica, bloque de aulas, infraestructura "
+            + "hidrosanitaria y vía de acceso al centro experimental, incluye equipamiento. ";
+
+    private static double ancho(XSSFSheet sh, int column) {
+        return sh.getColumnWidth(column) / 256.0;
+    }
+
+    @Test
+    void losTextosLargosNoEnsanchanLasColumnas() throws Exception {
+        try (var wb = render(larga(6))) {
+            var sh = wb.getSheetAt(0);
+            assertTrue(ancho(sh, 0) <= 12, "Ítem mide " + ancho(sh, 0));
+            assertTrue(ancho(sh, 2) <= 50, "Descripción mide " + ancho(sh, 2));
+            // Las descripciones y los títulos bajan de renglón y la fila tiene alto para todos ellos.
+            for (int r : new int[] {1, 4, 5}) {
+                var cell = sh.getRow(r).getCell(r == 1 ? 0 : 2);
+                double width = r == 1 ? totalWidth(sh, 14) : ancho(sh, 2);
+                assertTrue(cell.getCellStyle().getWrapText(), "fila " + r);
+                double lines = Math.ceil(cell.getStringCellValue().length() / (width * 1.2));
+                assertTrue(sh.getRow(r).getHeightInPoints() >= lines * 14.4, "fila " + r);
+            }
+            assertTrue(sh.getRow(5).getHeightInPoints() > sh.getRow(6).getHeightInPoints());
+        }
+    }
+
+    private static double totalWidth(XSSFSheet sh, int columns) {
+        double sum = 0;
+        for (int c = 0; c < columns; c++) sum += ancho(sh, c);
+        return sum;
+    }
+
+    @Test
+    void titulosYRotulosDelPieSeCombinanSinTaparValores() throws Exception {
+        var sheet = larga(6);
+        try (var wb = render(sheet)) {
+            var sh = wb.getSheetAt(0);
+            var merged = new ArrayList<String>();
+            for (var region : sh.getMergedRegions()) merged.add(region.formatAsString());
+            int pie = 4 + 1 + 298 + 1;
+            assertEquals(
+                    List.of(
+                            "A1:N1",
+                            "A2:N2",
+                            "A3:N3",
+                            "A" + pie + ":C" + pie,
+                            "A" + (pie + 1) + ":C" + (pie + 1),
+                            "A" + (pie + 2) + ":C" + (pie + 2),
+                            "A" + (pie + 3) + ":C" + (pie + 3)),
+                    merged);
+            var totals = sheet.totals();
+            var series = List.of(
+                    totals.partialAmount(),
+                    totals.partialPercentage(),
+                    totals.accumulatedAmount(),
+                    totals.accumulatedPercentage());
+            for (int line = 0; line < 4; line++)
+                for (int period = 0; period < 6; period++)
+                    assertEquals(
+                            series.get(line).get(period),
+                            sh.getRow(pie - 1 + line).getCell(8 + period).getRawValue());
+        }
+    }
+
+    @Test
+    void seImprimeEnA4HorizontalAUnaPaginaDeAncho() throws Exception {
+        for (int periods : new int[] {6, 12})
+            try (var wb = render(larga(periods))) {
+                var sh = wb.getSheetAt(0);
+                var print = sh.getPrintSetup();
+                assertTrue(print.getLandscape());
+                assertEquals(PrintSetup.A4_PAPERSIZE, print.getPaperSize());
+                assertTrue(sh.getFitToPage());
+                assertEquals(1, print.getFitWidth());
+                assertEquals(0, print.getFitHeight());
+                assertEquals("4:4", sh.getRepeatingRows().formatAsString());
+                assertEquals("Página &P de &N", sh.getFooter().getCenter());
+            }
+    }
+
+    /** A una página de ancho, 52 semanas saldrían al 20 %: se reparten y cada hoja repite de qué rubro habla. */
+    @Test
+    void cincuentaYDosSemanasSeRepartenEnHojasLegibles() throws Exception {
+        try (var wb = render(larga(52))) {
+            var sh = wb.getSheetAt(0);
+            assertFalse(sh.getFitToPage());
+            assertEquals(55, sh.getPrintSetup().getScale());
+            assertEquals("4:4", sh.getRepeatingRows().formatAsString());
+            assertEquals("A:C", sh.getRepeatingColumns().formatAsString());
+            for (var region : sh.getMergedRegions()) assertTrue(region.getLastColumn() <= 2, region.formatAsString());
+            int from = 0;
+            double repeated = totalWidth(sh, 3);
+            var breaks = new ArrayList<Integer>();
+            for (int b : sh.getColumnBreaks()) breaks.add(b);
+            Collections.sort(breaks);
+            breaks.add(59);
+            assertEquals(4, breaks.size());
+            for (int last : breaks) {
+                double width = from == 0 ? 0 : repeated;
+                for (int c = from; c <= last; c++) width += ancho(sh, c);
+                assertTrue(width <= 250, "columnas " + from + "-" + last + ": " + width);
+                from = last + 1;
+            }
+        }
+    }
+
+    private static Sheet conPeriodos(String nombre, String descripcion, int periodos) {
+        var porcentajes = new ArrayList<String>(Collections.nCopies(periodos, null));
+        porcentajes.set(0, "100.0000");
+        var fila = row("1.1", "R1", descripcion, "u", "2", "3", "6", "100", porcentajes, Map.of(1, "6.000000"));
+        return sheet("COD", nombre, periodos, List.of(fila));
+    }
+
+    /** El encabezado queda a la vista siempre; las columnas, solo si los títulos combinados no se cortan. */
+    @Test
+    void elEncabezadoQuedaFijoConPocosYConMuchosPeriodos() throws Exception {
+        for (int periodos : new int[] {1, 12, 14, 52}) {
+            try (var wb = render(conPeriodos("Proyecto", "Rubro", periodos))) {
+                var sh = wb.getSheetAt(0);
+                var panel = sh.getPaneInformation();
+                assertNotNull(panel, periodos + " períodos");
+                assertEquals(4, panel.getHorizontalSplitPosition(), periodos + " períodos");
+                assertTrue(panel.isFreezePane());
+                int columnas = panel.getVerticalSplitPosition();
+                for (var region : sh.getMergedRegions())
+                    assertTrue(
+                            columnas == 0 || region.getLastColumn() < columnas,
+                            periodos + " períodos: el panel corta " + region.formatAsString());
+            }
+        }
+    }
+
+    /** Las filas fijas dejan sitio a la tabla aunque el nombre no tenga fin; uno de 150 caracteres sale entero. */
+    @Test
+    void unNombreLarguisimoNoLlenaLaPantallaConFilasFijas() throws Exception {
+        String real = "Construcción de la estancia académica ".repeat(4).strip();
+        assertTrue(real.length() >= 150);
+        for (int periodos : new int[] {1, 52}) {
+            try (var wb = render(conPeriodos(real, "Rubro", periodos))) {
+                String texto = wb.getSheetAt(0).getRow(1).getCell(0).getStringCellValue();
+                assertTrue(texto.contains("Proyecto: " + real + "  ·"), texto);
+            }
+            for (String enorme : List.of("Construcción ".repeat(300), "Línea\n".repeat(300)))
+                try (var wb = render(conPeriodos(enorme, "Rubro", periodos))) {
+                    var sh = wb.getSheetAt(0);
+                    float fijas = 0;
+                    for (int r = 0; r < 4; r++) fijas += sh.getRow(r).getHeightInPoints();
+                    assertTrue(fijas <= 200, "alto de las filas fijas " + fijas);
+                    String texto = sh.getRow(1).getCell(0).getStringCellValue();
+                    assertTrue(texto.contains("…  ·  Código: COD  ·  Año: 2026"), texto);
+                }
+        }
+    }
+
+    /** Excel no pasa de 409 puntos por fila: lo que no cabe sigue en filas sin importes, como en el presupuesto. */
+    @Test
+    void unaDescripcionEnormeSaleEnteraEnFilasDeContinuacion() throws Exception {
+        String enorme = "Excavación a máquina con desalojo ".repeat(100) + "FIN";
+        try (var wb = render(conPeriodos("Proyecto", enorme, 12))) {
+            var sh = wb.getSheetAt(0);
+            var texto = new StringBuilder();
+            int filas = 0;
+            int importes = 0;
+            for (int r = 4; !sh.getRow(r).getCell(0).getStringCellValue().startsWith("INVERSIÓN"); r++) {
+                var fila = sh.getRow(r);
+                texto.append(fila.getCell(2).getStringCellValue());
+                assertTrue(
+                        HojaExcel.alto(fila.getCell(2).getStringCellValue(), sh.getColumnWidth(2) / 256)
+                                <= fila.getHeightInPoints(),
+                        "fila " + r);
+                assertTrue(fila.getHeightInPoints() < 409, "fila " + r);
+                for (var celda : fila) if (celda.getCellType() == CellType.NUMERIC) importes++;
+                filas++;
+            }
+            assertTrue(filas > 1);
+            assertEquals(enorme, texto.toString());
+            assertEquals(5, importes, "cantidad, precio, total, peso y un período, una sola vez");
+        }
+        try (var wb = render(conPeriodos("Proyecto", "Excavación a máquina con desalojo ".repeat(25), 12))) {
+            assertTrue(
+                    wb.getSheetAt(0).getRow(5).getCell(0).getStringCellValue().startsWith("INVERSIÓN"),
+                    "850 caracteres caben en una fila");
+        }
     }
 }

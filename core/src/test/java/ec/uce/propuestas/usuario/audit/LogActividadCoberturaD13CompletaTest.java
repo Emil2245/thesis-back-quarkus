@@ -59,6 +59,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -192,7 +193,7 @@ class LogActividadCoberturaD13CompletaTest {
         authService.logout(tokens.refreshToken());
         authService.cambiarPassword("audit@ex.com", new PasswordCambiarRequest("Pass1234", "NewPass99", "NewPass99"));
         mailbox.clear();
-        authService.iniciarRecuperacion("audit@ex.com");
+        authService.iniciarRecuperacion("audit@ex.com", java.time.Duration.ofSeconds(60));
         authService.restablecerPassword(
                 new RestablecerPasswordRequest(tokenCorreo("reset", "audit@ex.com"), "ResetPass9", "ResetPass9"));
 
@@ -236,7 +237,9 @@ class LogActividadCoberturaD13CompletaTest {
         var creado = apuCrudService
                 .crear(presupuesto.id, new ApuCrearRequest("APU-AUD", "APU auditoría", "u"), contexto.usuario.id)
                 .apu();
-        Apu apu = apuRepository.findByPublicId(creado.id()).orElseThrow();
+        Apu apu = apuRepository
+                .findByPublicIdAndOwnerScope(creado.id(), contexto.usuario.id)
+                .orElseThrow();
         apuCrudService.editarCabecera(
                 apu.id,
                 new ApuPatchRequest(
@@ -246,8 +249,24 @@ class LogActividadCoberturaD13CompletaTest {
         var borrar = apuCrudService
                 .crear(presupuesto.id, new ApuCrearRequest("APU-DEL", "APU eliminable", "u"), contexto.usuario.id)
                 .apu();
-        apuCrudService.eliminar(apuRepository.findByPublicId(borrar.id()).orElseThrow().id);
+        apuCrudService.eliminar(apuRepository
+                .findByPublicIdAndOwnerScope(borrar.id(), contexto.usuario.id)
+                .orElseThrow()
+                .id);
         return new Contexto(contexto.usuario, contexto.proyecto, contexto.base, presupuesto, apu);
+    }
+
+    private UUID apuDe(Usuario usuario) {
+        var creado = proyectoService.crear(usuario.id, proyectoRequest("Del administrador"));
+        Proyecto proyecto = proyectoRepository
+                .findByPublicIdAndOwnerScope(creado.id(), usuario.id)
+                .orElseThrow();
+        Presupuesto presupuesto =
+                presupuestoRepository.findVigenteDeProyecto(proyecto.id).orElseThrow();
+        return apuCrudService
+                .crear(presupuesto.id, new ApuCrearRequest("APU-ADM", "APU del administrador", "u"), usuario.id)
+                .apu()
+                .id();
     }
 
     private String producirAdministracion(Contexto contexto) {
@@ -267,7 +286,7 @@ class LogActividadCoberturaD13CompletaTest {
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of(
-                        "desdeApuId", contexto.apu.publicId.toString(),
+                        "desdeApuId", apuDe(admin).toString(),
                         "nombre", "Plantilla auditada",
                         "descripcionRubro", "Rubro auditado"))
                 .when()
@@ -403,10 +422,11 @@ class LogActividadCoberturaD13CompletaTest {
                 "AUD-E",
                 "Editado",
                 (short) 2026,
-                LocalDate.of(2026, 1, 2),
+                JsonNullable.of(LocalDate.of(2026, 1, 2)),
                 (short) 31,
                 "MES",
                 "Dirección",
+                null,
                 null);
     }
 

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ProyectosSembrados;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -107,10 +108,7 @@ class DocumentoSnapshotIT {
                     c,
                     "insert into firmante(proyecto_id,nombre,cargo,rol,orden) values (?,'anterior','Ingeniero','APROBADO',1)",
                     proyecto);
-            long base = insertar(
-                    c,
-                    "insert into base_insumos(nombre,tipo,proyecto_id) values ('Snapshot','PROYECTO',?) returning id",
-                    proyecto);
+            long base = insertar(c, "select id from base_insumos where proyecto_id=?", proyecto);
             long input = insertar(
                     c,
                     "insert into insumo(base_id,codigo,tipo,descripcion,unidad,precio_unitario) values (?,'I','MATERIAL','anterior','u',10) returning id",
@@ -299,7 +297,7 @@ class DocumentoSnapshotIT {
                     apu);
         }
         var conCalculo = captura.capturar(publicId, f.caller(), "apus", opciones());
-        assertEquals(0, conCalculo.apus().getFirst().calculado().costoTotal().compareTo(new BigDecimal("1.000001")));
+        assertEquals(0, conCalculo.apus().getFirst().calculado().costoTotal().compareTo(new BigDecimal("1.00")));
         try (var c = ds.getConnection();
                 var p = c.prepareStatement("select count(*) from parametros_proyecto where proyecto_id=?")) {
             p.setLong(1, project);
@@ -437,11 +435,12 @@ class DocumentoSnapshotIT {
 
     @Test
     void mideCapturaSeedRealSinRenderNiLimitesArtificiales() throws Exception {
+        ProyectosSembrados.conTulcan(ds);
         UUID id;
         long caller;
         try (var c = ds.getConnection();
                 var p = c.prepareStatement(
-                        "select p.public_id,pr.usuario_id from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.nombre_proyecto='Cetro Médico Tulcán' and p.version=1")) {
+                        "select p.public_id,pr.usuario_id from presupuesto p join proyecto pr on pr.id=p.proyecto_id where pr.codigo='CMT-2023' and p.version=1")) {
             try (var r = p.executeQuery()) {
                 assertTrue(r.next());
                 id = r.getObject(1, UUID.class);

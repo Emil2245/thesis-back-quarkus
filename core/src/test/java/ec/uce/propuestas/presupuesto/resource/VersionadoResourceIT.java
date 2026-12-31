@@ -695,7 +695,7 @@ class VersionadoResourceIT {
         // Semántica preservada: configuración y contenido JSONB exacto, no solo
         // tamaño/forma del valor.
         assertTrue(
-                huellaOrigen.contains("actividad|100.0000:{\"1\": \"0.1250\", \"3\": \"0.3750\"}"),
+                huellaOrigen.contains("actividad|100.00000000:{\"1\": \"0.1250\", \"3\": \"0.3750\"}"),
                 "El origen conserva el mapa JSONB canónico completo");
         List<String> huellaNuevo = huellaCronogramaActividad(nuevoPresupuestoId);
         assertEquals(huellaOrigen, huellaNuevo, "Cronograma y JSONB de actividad idénticos al origen");
@@ -1137,7 +1137,7 @@ class VersionadoResourceIT {
 
     /**
      * Plan 027 — el deep copy conserva el {@code presupuesto_fingerprint_revisado}
-     * del cronograma origen (la columna se copió explícitamente en V009).
+     * del cronograma origen (la columna se copió explícitamente).
      * El cronograma/actividad copiados reciben {@code public_id}s frescos
      * (el SQL nativo omite {@code public_id} en el INSERT, el DEFAULT los
      * regenera). Las dos copias son bit-a-bit idénticas en su forma pero

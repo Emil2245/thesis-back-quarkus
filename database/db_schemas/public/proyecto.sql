@@ -28,9 +28,6 @@ create table proyecto
     logo                         bytea,
     titulo_et_1                  text,
     titulo_et_2                  text,
-    plantilla_proyecto_origen_id bigint
-                                                                                                references plantilla_proyecto
-                                                                                                    on delete set null,
     created_at                   timestamp with time zone default now()                         not null,
     updated_at                   timestamp with time zone default now()                         not null
 );

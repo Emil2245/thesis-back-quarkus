@@ -1,6 +1,7 @@
 package ec.uce.propuestas.documento.exportacion;
 
 import ec.uce.propuestas.motor.ApuCalculado;
+import ec.uce.propuestas.motor.ReglaRedondeo;
 import ec.uce.propuestas.motor.SeccionTipo;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -53,7 +54,8 @@ public record SnapshotDocumento(
             boolean mostrarNombreProyectoHeader,
             boolean enumerarApus,
             String mensajeFooter,
-            String modoCodigoRubro) {}
+            String modoCodigoRubro,
+            ReglaRedondeo reglaRedondeo) {}
 
     public record Display(int precision, int precisionPorcentaje) {}
 
@@ -91,6 +93,7 @@ public record SnapshotDocumento(
             String unidad,
             String especificacionTecnica,
             BigDecimal porcentajeIndirecto,
+            BigDecimal porcentajeHerramientaMenor,
             BigDecimal costoDirecto,
             BigDecimal costoIndirecto,
             BigDecimal costoTotal,
@@ -109,7 +112,8 @@ public record SnapshotDocumento(
                     calculado.costoHm(),
                     calculado.costoDirecto(),
                     calculado.costoIndirecto(),
-                    calculado.costoTotal());
+                    calculado.costoTotal(),
+                    calculado.precioUnitario());
         }
     }
 

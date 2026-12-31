@@ -5,9 +5,11 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.Session;
 
 @ApplicationScoped
 public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaApu, Long> {
@@ -36,6 +38,52 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
                 .getResultList()
                 .stream()
                 .findFirst();
+    }
+
+    /** Las de la lista que el caller puede ver, con la misma regla que {@link #findByPublicIdAndOwnerScope}. */
+    public List<PlantillaApu> listarVisibles(Collection<UUID> publicIds, Long callerUsuarioId) {
+        return find(
+                        "publicId in ?1 and (tipo = ?2 or tipo = ?3 and usuarioId = ?4)",
+                        publicIds,
+                        PlantillaApu.Tipo.SISTEMA,
+                        PlantillaApu.Tipo.PERSONAL,
+                        callerUsuarioId)
+                .list();
+    }
+
+    /**
+     * Una línea de plantilla, tal como está guardada.
+     *
+     * @param usuarioId dueño de la plantilla; nulo si es de SISTEMA
+     */
+    public record Linea(Long plantillaId, Long usuarioId, String json) {}
+
+    /**
+     * Las líneas de una sección que nombran un insumo central por su identificador, o cualquiera por ese código o uno
+     * derivado ({@code CodigoDerivado}). Cuál toma cada una lo decide {@code ResolverInsumoPlantillaService}.
+     *
+     * @param usuarioId además de las de SISTEMA, solo las suyas; nulo para mirar las de todos
+     */
+    public List<Linea> lineasQueNombran(UUID central, String seccion, String raiz, Long usuarioId) {
+        return getEntityManager()
+                .unwrap(Session.class)
+                .createNativeQuery(
+                        "select p.id, p.usuario_id, cast(l as text) "
+                                + "from plantilla_apu p cross join lateral jsonb_path_query(p.snapshot_secciones, "
+                                + "'$.secciones[*] ? (@.tipo == $tipo).lineas[*]', jsonb_build_object('tipo', cast(:tipo as text))) l "
+                                + "where (l->>'insumoCentralId' = :central "
+                                + "or regexp_replace(l->>'insumoCodigo', ' \\([0-9]+\\)$', '') = :raiz) "
+                                + "and (cast(:usuario as bigint) is null or p.usuario_id is null "
+                                + "or p.usuario_id = cast(:usuario as bigint))",
+                        Object[].class)
+                .setParameter("tipo", seccion)
+                .setParameter("central", central.toString())
+                .setParameter("raiz", raiz)
+                .setParameter("usuario", usuarioId, Long.class)
+                .getResultList()
+                .stream()
+                .map(f -> new Linea(((Number) f[0]).longValue(), (Long) f[1], (String) f[2]))
+                .toList();
     }
 
     /** Plan 036 — lookup administrativo restringido a plantillas SISTEMA. */
@@ -85,21 +133,60 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
         return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
+    /** Qué se compara en una búsqueda (plan 062). En los dos vale el comienzo de cada palabra. */
+    public enum Comparacion {
+        /** Por la raíz: «excavaciones» y «excav» encuentran «excavación». */
+        RAICES("p.busqueda_fts", "websearch_to_tsquery('public.spanish_unaccent', :q)"),
+        /** Tal como está escrito: «eléctri» y «contra», que el diccionario cambia o descarta. No usa el índice. */
+        LITERAL(
+                "to_tsvector('simple', public.unaccent(concat_ws(' ', p.nombre, p.descripcion_rubro)))",
+                "websearch_to_tsquery('simple', public.unaccent(:q))");
+
+        private final String desde;
+        private final String condicion;
+        private final String orden;
+
+        /**
+         * {@code b.exacta} es la búsqueda tal cual y {@code b.comienzos}, la misma con {@code :*} en cada palabra,
+         * menos en las que se excluyen con un guion: primero se añade a todas y luego se quita a esas.
+         */
+        Comparacion(String documento, String consulta) {
+            String palabra = "''([^'']|'''')+''";
+            desde = " cross join (select e exacta, cast(regexp_replace(regexp_replace(cast(e as text), '" + palabra
+                    + "', '\\&:*', 'g'), '(!" + palabra + "):[*]', '\\1', 'g') as tsquery) comienzos from (select "
+                    + consulta + " e) c offset 0) b ";
+            condicion = " and (" + documento + " @@ b.exacta or " + documento + " @@ b.comienzos) ";
+            // Las exactas van delante, en su orden: un comienzo nunca las saca de la primera página.
+            // ts_rank_cd ordena casi igual, pero con 40 palabras repetidas tarda cien veces más.
+            orden = documento + " @@ b.exacta desc, ts_rank(" + documento + ", case when " + documento
+                    + " @@ b.exacta then b.exacta else b.comienzos end) desc, ";
+        }
+    }
+
+    /** Si alguna de las que el caller puede ver se llama exactamente así. */
+    public boolean hayConNombre(String nombre, Long callerUsuarioId) {
+        return count(
+                        "nombre = ?1 and (tipo = ?2 or usuarioId = ?3)",
+                        nombre,
+                        PlantillaApu.Tipo.SISTEMA,
+                        callerUsuarioId)
+                > 0;
+    }
+
     /** Plan 001 — paginated PostgreSQL FTS search with owner scope. */
     public List<PlantillaApu> buscar(
-            Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q, int page, int size) {
+            Long callerUsuarioId,
+            List<PlantillaApu.Tipo> tipos,
+            String q,
+            Comparacion comparacion,
+            int page,
+            int size) {
         boolean fts = q != null && !q.isBlank();
-        String sql = "select p.* from plantilla_apu p "
+        String sql = "select p.* from plantilla_apu p" + (fts ? comparacion.desde : " ")
                 + "where p.tipo in (:tipos) and (p.tipo = 'SISTEMA' "
-                + "or (p.tipo = 'PERSONAL' and p.usuario_id = :caller)) ";
-        if (fts) {
-            sql += "and p.busqueda_fts @@ websearch_to_tsquery('public.spanish_unaccent', :q) "
-                    + "order by ts_rank_cd(p.busqueda_fts, "
-                    + "websearch_to_tsquery('public.spanish_unaccent', :q)) desc, "
-                    + "case p.tipo when 'SISTEMA' then 0 else 1 end, p.nombre, p.public_id";
-        } else {
-            sql += "order by case p.tipo when 'SISTEMA' then 0 else 1 end, p.nombre, p.public_id";
-        }
+                + "or (p.tipo = 'PERSONAL' and p.usuario_id = :caller)) " + (fts ? comparacion.condicion : "")
+                + "order by " + (fts ? comparacion.orden : "")
+                + "case p.tipo when 'SISTEMA' then 0 else 1 end, p.nombre, p.public_id";
         var query = getEntityManager()
                 .createNativeQuery(sql, PlantillaApu.class)
                 .setParameter("tipos", tipos.stream().map(Enum::name).toList())
@@ -113,14 +200,11 @@ public class PlantillaApuRepository implements PanacheRepositoryBase<PlantillaAp
     }
 
     /** Plan 001 — count using exactly the same owner/type/FTS filters. */
-    public long contarBusqueda(Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q) {
+    public long contarBusqueda(Long callerUsuarioId, List<PlantillaApu.Tipo> tipos, String q, Comparacion comparacion) {
         boolean fts = q != null && !q.isBlank();
-        String sql = "select count(*) from plantilla_apu p "
+        String sql = "select count(*) from plantilla_apu p" + (fts ? comparacion.desde : " ")
                 + "where p.tipo in (:tipos) and (p.tipo = 'SISTEMA' "
-                + "or (p.tipo = 'PERSONAL' and p.usuario_id = :caller)) ";
-        if (fts) {
-            sql += "and p.busqueda_fts @@ websearch_to_tsquery('public.spanish_unaccent', :q)";
-        }
+                + "or (p.tipo = 'PERSONAL' and p.usuario_id = :caller)) " + (fts ? comparacion.condicion : "");
         var query = getEntityManager()
                 .createNativeQuery(sql)
                 .setParameter("tipos", tipos.stream().map(Enum::name).toList())

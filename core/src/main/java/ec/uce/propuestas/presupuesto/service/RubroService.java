@@ -2,7 +2,7 @@ package ec.uce.propuestas.presupuesto.service;
 
 import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
-import ec.uce.propuestas.common.ItemJerarquico;
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.presupuesto.dto.PresupuestoResponse;
 import ec.uce.propuestas.presupuesto.dto.RubroCrearRequest;
@@ -21,8 +21,8 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,8 +40,8 @@ import java.util.UUID;
  *       path (cross-presupuesto → 400), que el APU no esté ya vinculado a
  *       otro rubro del presupuesto (D-09 early 409 apu-referenciado),
  *       que {@code cantidad > 0} (v1.1 §2.6). Inserta con
- *       {@code item = capitulo.item + "." + ordinal} (append-only en este
- *       plan; sin input de posición intermedia), espeja
+ *       el {@code item} siguiente al último del capítulo ({@link NumeracionRubros};
+ *       append-only, sin input de posición intermedia), espeja
  *       {@code codigo/descripcion/unidad} del APU, normaliza los rubros
  *       hermanos del capítulo antes de devolver (riesgo Plan 022: item
  *       stale cuando el capítulo se renumeró tras mover/eliminar).</li>
@@ -50,12 +50,11 @@ import java.util.UUID;
  *       unidad y apuId permanecen; el write-through propaga el nuevo
  *       {@code precio_total} (cantidad × PU_2dp) al árbol.</li>
  *   <li>{@link #eliminar(UUID, UUID, UUID, Long)} — DELETE eliminar un rubro.
- *       El APU sobrevive (D-09 + V001 §3: la FK {@code rubro.apu_id →
+ *       El APU sobrevive (D-09 + V001: la FK {@code rubro.apu_id →
  *       apu.id} es {@code ON DELETE RESTRICT}, y al eliminarse el rubro
  *       el catálogo de APUs queda intacto y reutilizable). Tras el
- *       DELETE se compactan los rubros hermanos del capítulo a
- *       {@code capitulo.item + "." + 1..n} (Plan 022 style: ver
- *       {@link #compactarRubrosDelCapitulo}).</li>
+ *       DELETE se compactan los rubros hermanos del capítulo
+ *       ({@link NumeracionRubros}).</li>
  * </ul>
  *
  * <p>Convención de respuesta (idéntica a Plan 022): cada mutación termina
@@ -82,12 +81,9 @@ import java.util.UUID;
  *       mismo presupuesto (D-09 1:1).</li>
  * </ul>
  *
- * <p>Antes de devolver/recalcular en este service se normaliza el
- * {@code item} de los rubros del capítulo destino
- * ({@link #compactarRubrosDelCapitulo}). Esto cierra el riesgo Plan 022
- * de un rubro con {@code item} stale heredado de una renumeración de
- * capítulos que movió/compacto al padre: la compactación a
- * {@code capitulo.item + "." + 1..n} siempre deja el árbol contiguo.</p>
+ * <p>Crear y eliminar renumeran antes de recalcular los rubros del capítulo
+ * destino: después de los subcapítulos directos, contiguos y en el orden que
+ * tenían (plan 049).</p>
  */
 @ApplicationScoped
 public class RubroService {
@@ -107,12 +103,14 @@ public class RubroService {
     @Inject
     RecalculoService recalculoService;
 
+    @Inject
+    NumeracionRubros numeracionRubros;
+
     /**
      * Plan 023 — crea un rubro bajo un capítulo y devuelve el árbol
-     * recalculado del presupuesto. El {@code item} del rubro se calcula
-     * como {@code capitulo.item + "." + ordinal}, donde {@code ordinal} es
-     * {@code hermanos.size() + 1} (append-only en este plan; el
-     * frontend no puede insertar en posición intermedia).
+     * recalculado del presupuesto. El {@code item} lo da
+     * {@link NumeracionRubros}: el siguiente al último rubro del capítulo
+     * (append-only; el frontend no puede insertar en posición intermedia).
      *
      * <p>Reglas, en este orden:
      * <ol>
@@ -127,21 +125,22 @@ public class RubroService {
      *   <li>Cantidad > 0 (validado en DTO).</li>
      * </ol>
      */
-    public Rubro crearRubroAppendOnlySinRecalculo(Presupuesto presupuesto, Capitulo capitulo, Apu apu) {
-        compactarRubrosDelCapitulo(capitulo.id);
-        int ordinal = rubroRepository.listarPorCapitulo(capitulo.id).size() + 1;
-        Rubro rubro = new Rubro();
-        rubro.capituloId = capitulo.id;
-        rubro.apuId = apu.id;
-        rubro.codigo = apu.codigo;
-        rubro.descripcion = apu.descripcion;
-        rubro.unidad = apu.unidad;
-        rubro.cantidad = BigDecimal.ONE;
-        rubro.item = ordinalItem(capitulo.item, ordinal);
-        rubro.precioUnitario = BigDecimal.ZERO;
-        rubro.precioTotal = BigDecimal.ZERO;
-        rubroRepository.persist(rubro);
-        return rubro;
+    public void crearRubrosAppendOnlySinRecalculo(Capitulo capitulo, List<Apu> apus) {
+        Iterator<String> items =
+                numeracionRubros.renumerarYSiguientes(capitulo, apus.size()).iterator();
+        for (Apu apu : apus) {
+            Rubro rubro = new Rubro();
+            rubro.capituloId = capitulo.id;
+            rubro.apuId = apu.id;
+            rubro.codigo = apu.codigo;
+            rubro.descripcion = apu.descripcion;
+            rubro.unidad = apu.unidad;
+            rubro.cantidad = BigDecimal.ONE;
+            rubro.item = items.next();
+            rubro.precioUnitario = BigDecimal.ZERO;
+            rubro.precioTotal = BigDecimal.ZERO;
+            rubroRepository.persist(rubro);
+        }
     }
 
     public PresupuestoResponse cargarArbol(Long presupuestoId) {
@@ -151,6 +150,7 @@ public class RubroService {
     @Transactional
     public PresupuestoResponse crear(
             UUID presupuestoPublicId, UUID capituloPublicId, RubroCrearRequest req, Long callerUsuarioId) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
         Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
@@ -164,13 +164,8 @@ public class RubroService {
             throw ProblemaException.apuReferenciado("El APU ya está vinculado a un rubro del presupuesto");
         }
 
-        // Normalizar rubro items del capítulo ANTES de calcular el ordinal
-        // del nuevo rubro (Plan 022 risk): un item stale heredado (p. ej.
-        // capítulo movido) podría dejar huecos que el append-only no
-        // detectaría. La compactación deja 1..n contiguo.
-        compactarRubrosDelCapitulo(capituloId);
-        List<Rubro> hermanos = rubroRepository.listarPorCapitulo(capituloId);
-        int ordinal = hermanos.size() + 1;
+        // Se renumera antes de insertar: un item heredado sin actualizar dejaría huecos.
+        String item = numeracionRubros.renumerarYSiguiente(capitulo);
 
         Rubro rubro = new Rubro();
         rubro.capituloId = capituloId;
@@ -179,7 +174,7 @@ public class RubroService {
         rubro.descripcion = apu.descripcion;
         rubro.unidad = apu.unidad;
         rubro.cantidad = req.cantidad();
-        rubro.item = ordinalItem(capitulo.item, ordinal);
+        rubro.item = item;
         rubro.precioUnitario = BigDecimal.ZERO;
         rubro.precioTotal = BigDecimal.ZERO;
         rubroRepository.persist(rubro);
@@ -202,6 +197,7 @@ public class RubroService {
             UUID rubroPublicId,
             RubroPatchRequest req,
             Long callerUsuarioId) {
+        LimitesNumericos.validarDecimales(req.cantidad(), "cantidad");
         Presupuesto presupuesto = bloquearPresupuestoPorOwner(presupuestoPublicId, callerUsuarioId);
         Long presupuestoId = presupuesto.id;
         Capitulo capitulo = resolverCapituloEnPresupuesto(capituloPublicId, presupuestoId, callerUsuarioId);
@@ -217,9 +213,8 @@ public class RubroService {
 
     /**
      * Plan 023 — elimina un rubro y devuelve el árbol recalculado. El APU
-     * sobrevive (D-09 + V001 §3); los rubros hermanos del capítulo se
-     * compactan a {@code capitulo.item + "." + 1..n}. La normalización se
-     * hace antes de devolver/recalcular (Plan 022 risk).
+     * sobrevive (D-09 + V001); los rubros hermanos del capítulo se
+     * compactan ({@link NumeracionRubros}) antes de recalcular.
      */
     @Transactional
     public PresupuestoResponse eliminar(
@@ -233,72 +228,15 @@ public class RubroService {
         rubroRepository.getEntityManager().flush();
         rubroRepository.getEntityManager().clear();
 
-        compactarRubrosDelCapitulo(capitulo.id);
+        numeracionRubros.renumerarYSiguiente(capituloRepository.findById(capitulo.id));
 
         recalculoService.recalcular(new Alcance.Version(presupuestoId));
         return cargarArbolRecalculado(presupuestoId);
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // Compactación de items (Plan 022 risk)
-    // ──────────────────────────────────────────────────────────────────────
-
-    /**
-     * Normaliza el {@code item} de los rubros del capítulo a
-     * {@code capitulo.item + "." + 1..n} contiguo, ordenado por el item
-     * actual en orden <b>natural</b>
-     * ({@link ec.uce.propuestas.common.ItemJerarquico}). Idempotente.
-     *
-     * <p>Cierra el riesgo Plan 022: si un capítulo se renumeró (mover
-     * hermano intermedio, mover subárbol, eliminar capítulo), los rubros
-     * conservan el {@code item} que tenían antes — un rubro con
-     * {@code item = "1.2"} puede seguir así aunque el capítulo haya
-     * pasado a ser el hermano "3". Antes de cualquier cálculo que use
-     * ese {@code item} (compactación tras DELETE, ordinal del nuevo
-     * rubro en POST) hay que reescribir el {@code item} con el prefijo
-     * vigente del capítulo.</p>
-     */
-    public void compactarRubrosDelCapitulo(Long capituloId) {
-        List<Rubro> rubros = rubroRepository.listarPorCapitulo(capituloId);
-        if (rubros.isEmpty()) {
-            return;
-        }
-        Capitulo capitulo = capituloRepository.findById(capituloId);
-        if (capitulo == null) {
-            return;
-        }
-        // Plan 043 — orden estable por item NATURAL (desempata por id), la misma
-        // regla que normalizarItemsDeRubros en CapituloService, para que ambos
-        // caminos produzcan la misma secuencia de items 1..n.
-        //
-        // Ordenar aquí lexicográficamente no era un detalle de presentación: el
-        // bucle de abajo reasigna item = capitulo.item + "." + (i + 1) y lo
-        // PERSISTE. Con diez o más rubros, "2.10" caía en la segunda posición y
-        // se reescribía como "2.2", barajando el presupuesto en la base.
-        rubros.sort(
-                Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN).thenComparing(r -> r.id));
-        boolean cambios = false;
-        for (int i = 0; i < rubros.size(); i++) {
-            String objetivo = ordinalItem(capitulo.item, i + 1);
-            if (!objetivo.equals(rubros.get(i).item)) {
-                rubros.get(i).item = objetivo;
-                rubroRepository.persist(rubros.get(i));
-                cambios = true;
-            }
-        }
-        if (cambios) {
-            rubroRepository.getEntityManager().flush();
-        }
-    }
-
-    // ──────────────────────────────────────────────────────────────────────
     // Helpers privados
     // ──────────────────────────────────────────────────────────────────────
-
-    /** Compone el {@code item} ordinal de un rubro: {@code capitulo.item + "." + ordinal}. */
-    private static String ordinalItem(String capituloItem, int ordinal) {
-        return capituloItem + "." + ordinal;
-    }
 
     /** Resuelve el presupuesto (404 si ajeno o inexistente) y lo bloquea antes de leer el árbol (H-7.1). */
     private Presupuesto bloquearPresupuestoPorOwner(UUID presupuestoPublicId, Long callerUsuarioId) {

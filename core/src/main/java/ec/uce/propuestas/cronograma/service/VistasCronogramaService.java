@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Plan 030 (P-35/P-36) — orquestación de las tres vistas de cronograma y de la
@@ -74,7 +75,7 @@ import java.util.UUID;
  *     llamada es no-op); una repetición devuelve la misma respuesta.</li>
  *   <li><b>Borrador / completo.</b> {@code estadoDistribucion} es
  *     {@code BORRADOR} cuando alguna actividad tiene desviación distinta de
- *     {@code 0.0000} o el avance final es distinto de {@code 100.0000}; si
+ *     cero o el avance final es distinto de 100; si
  *     no, {@code COMPLETO}. La alerta de desactualización no bloquea la
  *     exportación (Plan 026 §4 — ejes ortogonales).</li>
  *   <li><b>Total cero / presupuesto vacío.</b> Devuelve respuesta con totales
@@ -82,10 +83,10 @@ import java.util.UUID;
  *     cero.</li>
  * </ul>
  *
- * <p>El método de revisión es el ÚNICO comando que escribe los marcadores
+ * <p>Con el alta, los métodos de revisión de esta clase son los ÚNICOS que escriben los marcadores
  * {@code totalGeneralRevisado}, {@code presupuestoFingerprintRevisado} y
- * {@code fechaRevision} en {@code cronograma}; las otras rutas (alta,
- * configuración, programación de actividades) los conservan intactos.</p>
+ * {@code fechaRevision} en {@code cronograma}; las otras rutas
+ * (configuración, programación de actividades) los conservan intactos.</p>
  */
 @ApplicationScoped
 public class VistasCronogramaService {
@@ -152,24 +153,13 @@ public class VistasCronogramaService {
                 .orElseThrow(() -> ProblemaException.noEncontrado("Cronograma no encontrado"));
 
         // Lock pesimista del presupuesto: serializa con PATCH/PUT/revisado y
-        // con cualquier mutación presupuestaria (V009, Plan 026 §4).
+        // con cualquier mutación presupuestaria (Plan 026 §4).
         presupuestoRepository.lockPresupuestoRow(cronograma.presupuestoId);
         cronogramaRepository.getEntityManager().refresh(cronograma);
         Presupuesto presupuesto = presupuestoRepository.findById(cronograma.presupuestoId);
         presupuestoRepository.getEntityManager().refresh(presupuesto);
 
-        BigDecimal totalActual = escala6(presupuesto.total);
-        String fingerprintActual = fingerprint(presupuesto.id);
-
-        boolean yaRevisado = cronograma.presupuestoFingerprintRevisado != null
-                && cronograma.totalGeneralRevisado != null
-                && escala6(cronograma.totalGeneralRevisado).compareTo(totalActual) == 0
-                && cronograma.presupuestoFingerprintRevisado.trim().equals(fingerprintActual);
-
-        if (!yaRevisado) {
-            cronograma.totalGeneralRevisado = totalActual;
-            cronograma.presupuestoFingerprintRevisado = fingerprintActual;
-            cronograma.fechaRevision = Instant.now();
+        if (capturarRevision(cronograma, presupuesto)) {
             cronogramaRepository.flush();
             logActividadService.emitir(
                     callerUsuarioId,
@@ -180,6 +170,39 @@ public class VistasCronogramaService {
         }
 
         return respuesta(cronograma, presupuesto);
+    }
+
+    /**
+     * Plan 061 — ejecuta un recálculo sin que pasen a «desactualizado» los cronogramas del proyecto que estaban al
+     * día. Es para una copia recién creada: sus avances se escalan con los pesos nuevos y nadie ha revisado
+     * todavía otro total, así que avisar de un cambio no diría nada. El que ya venía desactualizado sigue así.
+     */
+    @Transactional
+    public void recalcularConservandoRevision(Long proyectoId, Runnable recalculo) {
+        Map<Long, Presupuesto> versiones =
+                presupuestoRepository.listarVersiones(proyectoId).stream().collect(Collectors.toMap(p -> p.id, p -> p));
+        List<Cronograma> alDia = cronogramaRepository.listarPorPresupuestos(List.copyOf(versiones.keySet())).stream()
+                .filter(k -> alDia(k, versiones.get(k.presupuestoId), fingerprint(k.presupuestoId)))
+                .toList();
+        recalculo.run();
+        alDia.forEach(k -> capturarRevision(k, versiones.get(k.presupuestoId)));
+    }
+
+    /** {@code false} si ya estaba al día: entonces no cambia la fecha. */
+    private boolean capturarRevision(Cronograma cronograma, Presupuesto presupuesto) {
+        String fingerprintActual = fingerprint(presupuesto.id);
+        if (alDia(cronograma, presupuesto, fingerprintActual)) return false;
+        cronograma.totalGeneralRevisado = escala6(presupuesto.total);
+        cronograma.presupuestoFingerprintRevisado = fingerprintActual;
+        cronograma.fechaRevision = Instant.now();
+        return true;
+    }
+
+    private static boolean alDia(Cronograma cronograma, Presupuesto presupuesto, String fingerprintActual) {
+        return cronograma.presupuestoFingerprintRevisado != null
+                && cronograma.totalGeneralRevisado != null
+                && escala6(cronograma.totalGeneralRevisado).compareTo(escala6(presupuesto.total)) == 0
+                && cronograma.presupuestoFingerprintRevisado.trim().equals(fingerprintActual);
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -227,24 +250,25 @@ public class VistasCronogramaService {
         List<BigDecimal> parcialPorcentaje = new ArrayList<>(numeroPeriodos);
         List<BigDecimal> parcialMonto = new ArrayList<>(numeroPeriodos);
         for (int i = 0; i < numeroPeriodos; i++) {
-            parcialPorcentaje.add(BigDecimal.ZERO.setScale(4));
+            parcialPorcentaje.add(EscalaAvance.CERO);
             parcialMonto.add(BigDecimal.ZERO.setScale(6));
         }
-        BigDecimal avanceFinal = BigDecimal.ZERO.setScale(4);
+        BigDecimal avanceFinal = EscalaAvance.CERO;
         boolean completo = !actividadesCerradas.isEmpty();
         int actividadesIncompletas = 0;
         for (ActividadCerrada ac : actividadesCerradas) {
-            BigDecimal sumaAvance = BigDecimal.ZERO.setScale(4);
+            BigDecimal sumaAvance = EscalaAvance.CERO;
             for (Map.Entry<String, String> e : ac.avancePorPeriodo.entrySet()) {
                 int p = Integer.parseInt(e.getKey());
                 BigDecimal v = new BigDecimal(e.getValue());
                 if (p >= 1 && p <= numeroPeriodos) {
                     parcialPorcentaje.set(
-                            p - 1, parcialPorcentaje.get(p - 1).add(v).setScale(4, RoundingMode.HALF_UP));
+                            p - 1,
+                            parcialPorcentaje.get(p - 1).add(v).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP));
                 }
-                sumaAvance = sumaAvance.add(v).setScale(4, RoundingMode.HALF_UP);
+                sumaAvance = sumaAvance.add(v).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             }
-            avanceFinal = avanceFinal.add(sumaAvance).setScale(4, RoundingMode.HALF_UP);
+            avanceFinal = avanceFinal.add(sumaAvance).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             boolean precioPositivo = ac.precioTotal.compareTo(BigDecimal.ZERO) > 0;
             boolean desviada = sumaAvance.compareTo(ac.peso) != 0;
             boolean sinClaveConPrecio = precioPositivo && ac.avancePorPeriodo.isEmpty();
@@ -260,24 +284,24 @@ public class VistasCronogramaService {
                 }
             }
         }
-        if (avanceFinal.compareTo(new BigDecimal("100.0000")) != 0) {
+        if (avanceFinal.compareTo(EscalaAvance.CIEN) != 0) {
             completo = false;
         }
 
         List<BigDecimal> acumuladoPorcentaje = new ArrayList<>(numeroPeriodos);
-        BigDecimal ac = BigDecimal.ZERO.setScale(4);
+        BigDecimal ac = EscalaAvance.CERO;
         for (BigDecimal p : parcialPorcentaje) {
-            ac = ac.add(p).setScale(4, RoundingMode.HALF_UP);
+            ac = ac.add(p).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             acumuladoPorcentaje.add(ac);
         }
         List<BigDecimal> acumuladoMonto = new ArrayList<>(numeroPeriodos);
+        BigDecimal montoTotalGeneral = escala6(parcialMonto.stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+        parcialMonto = EscalaAvance.parcialesAlCentavo(parcialMonto);
         BigDecimal acM = BigDecimal.ZERO.setScale(6);
         for (BigDecimal m : parcialMonto) {
             acM = acM.add(m).setScale(6, RoundingMode.HALF_UP);
             acumuladoMonto.add(acM);
         }
-        BigDecimal montoTotalGeneral =
-                escala6(acumuladoMonto.isEmpty() ? BigDecimal.ZERO : acumuladoMonto.get(acumuladoMonto.size() - 1));
 
         // (5) Construcción de la jerarquía recursiva (misma referencia para
         //     gantt.capitulos y valorizado.capitulos — son inmutables).
@@ -332,12 +356,12 @@ public class VistasCronogramaService {
         Actividad actividad = par.actividad();
         Rubro rubro = par.rubro();
         Map<String, String> mapa = CronogramaMapper.leerMapa(actividad.avancePorPeriodo);
-        BigDecimal peso = escala4(actividad.pesoPonderado);
-        BigDecimal sumaAvance = BigDecimal.ZERO.setScale(4);
+        BigDecimal peso = escalaAvance(actividad.pesoPonderado);
+        BigDecimal sumaAvance = EscalaAvance.CERO;
         for (String v : mapa.values()) {
-            sumaAvance = sumaAvance.add(new BigDecimal(v)).setScale(4, RoundingMode.HALF_UP);
+            sumaAvance = sumaAvance.add(new BigDecimal(v)).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
         }
-        BigDecimal desviacion = peso.subtract(sumaAvance).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal desviacion = peso.subtract(sumaAvance).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
         List<SegmentoResponse> segmentos = calcularSegmentos(mapa);
 
         MonedaRacionalCalculador.DistribucionMonto dinero = MonedaRacionalCalculador.distribuir(
@@ -418,13 +442,15 @@ public class VistasCronogramaService {
                     acumuladoMonto.get(i).toPlainString()));
         }
         TotalesCronogramaResponse totales = new TotalesCronogramaResponse(
-                avanceFinalPorcentaje.setScale(4, RoundingMode.HALF_UP).toPlainString(),
+                avanceFinalPorcentaje
+                        .setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP)
+                        .toPlainString(),
                 montoTotalGeneral.setScale(6, RoundingMode.HALF_UP).toPlainString(),
                 acumuladoPorcentaje.isEmpty()
-                        ? "0.0000"
+                        ? EscalaAvance.CERO.toPlainString()
                         : acumuladoPorcentaje
                                 .get(acumuladoPorcentaje.size() - 1)
-                                .setScale(4, RoundingMode.HALF_UP)
+                                .setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP)
                                 .toPlainString(),
                 montoPresupuesto.setScale(6, RoundingMode.HALF_UP).toPlainString(),
                 montoSinProgramar.setScale(6, RoundingMode.HALF_UP).toPlainString(),
@@ -466,8 +492,8 @@ public class VistasCronogramaService {
                 .toList());
     }
 
-    private static BigDecimal escala4(BigDecimal v) {
-        return (v == null ? BigDecimal.ZERO : v).setScale(4, RoundingMode.HALF_UP);
+    private static BigDecimal escalaAvance(BigDecimal v) {
+        return EscalaAvance.ajustar(v);
     }
 
     private static BigDecimal escala6(BigDecimal v) {

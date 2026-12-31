@@ -6,6 +6,7 @@ import ec.uce.propuestas.cronograma.entity.Actividad;
 import ec.uce.propuestas.cronograma.entity.Cronograma;
 import ec.uce.propuestas.cronograma.mapper.CronogramaMapper;
 import ec.uce.propuestas.cronograma.repository.ActividadRepository;
+import ec.uce.propuestas.cronograma.service.EscalaAvance;
 import ec.uce.propuestas.cronograma.service.MonedaRacionalCalculador;
 import ec.uce.propuestas.presupuesto.entity.Capitulo;
 import ec.uce.propuestas.presupuesto.entity.Presupuesto;
@@ -13,6 +14,7 @@ import ec.uce.propuestas.presupuesto.entity.Rubro;
 import ec.uce.propuestas.presupuesto.repository.CapituloRepository;
 import ec.uce.propuestas.presupuesto.repository.RubroRepository;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
+import ec.uce.propuestas.proyecto.service.ParametrosProyectoService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -58,10 +60,13 @@ public class CronogramaProyeccionExportService {
     @Inject
     ec.uce.propuestas.common.config.DisplayConfig display;
 
+    @Inject
+    ParametrosProyectoService parametrosService;
+
     /**
      * Proyección XLSX/PDF: misma estructura que la hoja del cronograma
      * valorizado. Las claves activas son exactamente las que la actividad
-     * tiene con valor (incluido 0.0000); las ausentes se renderizan como
+     * tiene con valor (incluido el cero); las ausentes se renderizan como
      * celda vacía.
      */
     @Transactional
@@ -90,12 +95,12 @@ public class CronogramaProyeccionExportService {
             Rubro rubro = rubroPorId.get(act.rubroId);
             if (rubro == null) continue;
             Map<String, String> mapa = CronogramaMapper.leerMapa(act.avancePorPeriodo);
-            BigDecimal peso = act.pesoPonderado == null ? BigDecimal.ZERO : act.pesoPonderado.setScale(4);
-            BigDecimal suma = BigDecimal.ZERO.setScale(4);
+            BigDecimal peso = EscalaAvance.ajustar(act.pesoPonderado);
+            BigDecimal suma = EscalaAvance.CERO;
             for (String v : mapa.values()) {
-                suma = suma.add(new BigDecimal(v)).setScale(4, RoundingMode.HALF_UP);
+                suma = suma.add(new BigDecimal(v)).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             }
-            BigDecimal desviacion = peso.subtract(suma).setScale(4, RoundingMode.HALF_UP);
+            BigDecimal desviacion = peso.subtract(suma).setScale(EscalaAvance.DECIMALES, RoundingMode.HALF_UP);
             MonedaRacionalCalculador.DistribucionMonto dinero = MonedaRacionalCalculador.distribuir(
                     rubro.precioTotal == null ? BigDecimal.ZERO : rubro.precioTotal, act.pesoPonderado, n, mapa);
             actPorRubro.put(rubro.id, new ActividadCerrada(rubro, mapa, peso, desviacion, dinero.porPeriodo()));
@@ -140,7 +145,13 @@ public class CronogramaProyeccionExportService {
                 proyecto.direccionInstitucional,
                 proyecto.subdireccionInstitucional,
                 display.precision(),
-                display.precisionPorcentaje());
+                display.precisionPorcentaje(),
+                Math.max(
+                        display.precision(),
+                        parametrosService
+                                .obtenerEfectivosSinCrear(proyecto.id)
+                                .reglaRedondeo()
+                                .precioUnitario()));
     }
 
     /**
@@ -167,7 +178,7 @@ public class CronogramaProyeccionExportService {
 
         // Fail-fast (audit closure §null publicId): un proyecto sin publicId
         // poblado indica una corrupción del dominio (la columna se genera por
-        // defecto V001 §2). Nunca se emite identidad aleatoria para MSPDI.
+        // defecto V001). Nunca se emite identidad aleatoria para MSPDI.
         if (proyecto.publicId == null) {
             throw new IllegalStateException("Proyecto sin publicId poblado; la identidad MSPDI debe ser determinista");
         }
@@ -192,7 +203,7 @@ public class CronogramaProyeccionExportService {
                 String v = mapa.get(String.valueOf(p));
                 if (v != null) {
                     activos.add(p);
-                    porcentajes.add(new BigDecimal(v).setScale(4));
+                    porcentajes.add(EscalaAvance.ajustar(new BigDecimal(v)));
                 }
             }
             rubrosMspdi.add(new MspdiCronograma.RubroMspdi(
@@ -204,7 +215,7 @@ public class CronogramaProyeccionExportService {
                     rubro.cantidad == null ? BigDecimal.ZERO : rubro.cantidad.setScale(6),
                     rubro.precioUnitario == null ? BigDecimal.ZERO : rubro.precioUnitario.setScale(6),
                     rubro.precioTotal == null ? BigDecimal.ZERO : rubro.precioTotal.setScale(6),
-                    act.pesoPonderado == null ? BigDecimal.ZERO : act.pesoPonderado.setScale(4),
+                    EscalaAvance.ajustar(act.pesoPonderado),
                     List.copyOf(activos),
                     List.copyOf(porcentajes)));
         }
@@ -252,6 +263,10 @@ public class CronogramaProyeccionExportService {
                     cap.descripcion == null ? "" : cap.descripcion,
                     cap.total == null ? BigDecimal.ZERO : cap.total.setScale(6, RoundingMode.HALF_UP),
                     out.size()));
+            // Primero los subcapítulos y luego los rubros directos, como los ítems y como el presupuesto (plan 049).
+            for (NodoCap h : hijos) {
+                h.recolectar(out, capitulos, actPorRubro, n);
+            }
             // Rubros en orden estable: item + id.
             List<Rubro> orden = new ArrayList<>(rubrosList);
             orden.sort(Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN)
@@ -262,7 +277,7 @@ public class CronogramaProyeccionExportService {
                 List<BigDecimal> pctPeriodos = new ArrayList<>(n);
                 for (int p = 1; p <= n; p++) {
                     String v = ac.avancePorPeriodo.get(String.valueOf(p));
-                    pctPeriodos.add(v == null ? null : new BigDecimal(v).setScale(4));
+                    pctPeriodos.add(v == null ? null : EscalaAvance.ajustar(new BigDecimal(v)));
                 }
                 Map<Integer, BigDecimal> monto = new LinkedHashMap<>();
                 for (Map.Entry<String, String> e : ac.montoPorPeriodo.entrySet()) {
@@ -283,9 +298,6 @@ public class CronogramaProyeccionExportService {
                                 ac.peso),
                         pctInmutable,
                         monto));
-            }
-            for (NodoCap h : hijos) {
-                h.recolectar(out, capitulos, actPorRubro, n);
             }
         }
     }

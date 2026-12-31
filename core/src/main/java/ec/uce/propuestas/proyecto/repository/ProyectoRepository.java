@@ -2,6 +2,7 @@ package ec.uce.propuestas.proyecto.repository;
 
 import ec.uce.propuestas.proyecto.entity.EstadoProyecto;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Parameters;
@@ -9,6 +10,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.Session;
 
 /**
  * Acceso a {@code proyecto}. Las consultas de negocio (listado por propietario,
@@ -17,14 +19,17 @@ import java.util.UUID;
 @ApplicationScoped
 public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long> {
 
-    public List<Proyecto> listarDePropietario(Long usuarioId, int pageIndex, int pageSize) {
-        return find("usuarioId = :usuarioId order by updatedAt desc", Parameters.with("usuarioId", usuarioId))
-                .page(Page.of(pageIndex, pageSize))
-                .list();
-    }
-
+    /** Los del usuario; sin {@code q} ni {@code estado}, todos. */
     public List<Proyecto> buscarDePropietario(
             Long usuarioId, String q, EstadoProyecto estado, int pageIndex, int pageSize) {
+        return filtrar(usuarioId, q, estado).page(Page.of(pageIndex, pageSize)).list();
+    }
+
+    public long contarDePropietario(Long usuarioId, String q, EstadoProyecto estado) {
+        return filtrar(usuarioId, q, estado).count();
+    }
+
+    private PanacheQuery<Proyecto> filtrar(Long usuarioId, String q, EstadoProyecto estado) {
         StringBuilder ql = new StringBuilder("usuarioId = :usuarioId");
         Parameters params = Parameters.with("usuarioId", usuarioId);
         if (estado != null) {
@@ -35,31 +40,21 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
             ql.append(" and (lower(str(nombreProyecto)) like :q or lower(str(codigo)) like :q)");
             params = params.and("q", "%" + q.toLowerCase() + "%");
         }
-        ql.append(" order by updatedAt desc");
-        return find(ql.toString(), params).page(Page.of(pageIndex, pageSize)).list();
-    }
-
-    public long contarDePropietario(Long usuarioId) {
-        return count("usuarioId = :usuarioId", Parameters.with("usuarioId", usuarioId));
+        return find(ql.append(" order by updatedAt desc, id desc").toString(), params);
     }
 
     /**
      * Borra el proyecto con todas sus versiones, cronogramas e insumos propios.
      * {@code rubro.apu_id} y {@code apu_detalle.insumo_id} son RESTRICT, así que la
      * cascada desde {@code proyecto} falla: los capítulos (con sus rubros) salen antes
-     * que los APUs y las versiones antes que la base de insumos. El bloqueo inicial es
-     * el mismo que toman las ediciones del presupuesto.
-     *
-     * @return {@code false} si otra transacción ya lo había borrado.
+     * que los APUs y las versiones antes que la base de insumos. Los bloqueos iniciales son
+     * los de las ediciones: el proyecto, que ya trae bloqueado quien llama, y después sus presupuestos, por id (plan 053).
      */
-    public boolean eliminarConContenido(Long proyectoId) {
+    public void eliminarConContenido(Long proyectoId) {
         var em = getEntityManager();
-        if (em.createNativeQuery("select id from proyecto where id = ?1 for update")
+        em.createNativeQuery("select id from presupuesto where proyecto_id = ?1 order by id for update")
                 .setParameter(1, proyectoId)
-                .getResultList()
-                .isEmpty()) {
-            return false;
-        }
+                .getResultList();
         for (String sql : List.of(
                 "delete from capitulo where presupuesto_id in (select id from presupuesto where proyecto_id = ?1)",
                 "delete from presupuesto where proyecto_id = ?1",
@@ -67,7 +62,18 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
             em.createNativeQuery(sql).setParameter(1, proyectoId).executeUpdate();
         }
         em.clear();
-        return true;
+    }
+
+    /** Espera a las copias en marcha. {@code false} si el proyecto no es del usuario. */
+    public boolean marcarDisponibleParaCopiar(UUID publicId, Long usuarioId, boolean disponible) {
+        return getEntityManager()
+                        .createNativeQuery("update proyecto set disponible_para_copiar = ?3, updated_at = now() "
+                                + "where public_id = ?1 and usuario_id = ?2")
+                        .setParameter(1, publicId)
+                        .setParameter(2, usuarioId)
+                        .setParameter(3, disponible)
+                        .executeUpdate()
+                == 1;
     }
 
     /** Valida propiedad (RNF-05): devuelve vacío si el proyecto no es del usuario. */
@@ -76,6 +82,26 @@ public class ProyectoRepository implements PanacheRepositoryBase<Proyecto, Long>
                         "id = :id and usuarioId = :usuarioId",
                         Parameters.with("id", id).and("usuarioId", usuarioId))
                 .firstResultOptional();
+    }
+
+    /**
+     * El proyecto con lo último guardado, bloqueado hasta el final de la transacción: quien lo lee para cambiarlo no
+     * pisa lo que otra confirmó mientras esperaba. Es el mismo bloqueo, y el primero, que toman recálculo, importación
+     * y copias. Vacío si no es del usuario o lo acaban de borrar.
+     */
+    public Optional<Proyecto> bloquearDePropietario(UUID publicId, Long usuarioId) {
+        Session sesion = getEntityManager().unwrap(Session.class);
+        // De un proyecto que la sesión ya tenía, la consulta devuelve la copia anterior: se relee. Con la sesión
+        // vacía, como llegan editar y eliminar, sobra.
+        boolean conDatos = sesion.getStatistics().getEntityCount() > 0;
+        Optional<Proyecto> proyecto = sesion.createNativeQuery(
+                        "select * from proyecto where public_id = ?1 and usuario_id = ?2 for update", Proyecto.class)
+                .setParameter(1, publicId)
+                .setParameter(2, usuarioId)
+                .getResultStream()
+                .findFirst();
+        if (conDatos) proyecto.ifPresent(sesion::refresh);
+        return proyecto;
     }
 
     /**

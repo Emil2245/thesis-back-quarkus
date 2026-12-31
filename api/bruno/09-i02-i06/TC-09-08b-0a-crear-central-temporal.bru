@@ -1,7 +1,7 @@
 meta {
   name: TC-09-08b-0a — Crear base CENTRAL temporal (helper)
   type: http
-  seq: 22
+  seq: 24
 }
 
 post {
@@ -55,18 +55,17 @@ tests {
 docs {
   Helper de Plan 08 — paso 1/4 del flujo admin autocontenido de los
   casos TC-09-08b/c/d. **Crea una base CENTRAL nueva con sufijo
-  aleatorio** en lugar de operar sobre la base CENTRAL IESS del seed
-  V003 (`0192f6c4-7c8a-7abc-8000-000000000001`). La razón: el flujo
-  admin ahora termina con un DELETE físico (TC-09-08c), y el seed
+  aleatorio** en lugar de operar sobre la base de Tulcán de `semillas/catalogo/`
+  (`0192f6c4-7c8a-7abc-8101-010000000001`). La razón: el flujo
+  admin ahora termina con un DELETE físico (TC-09-08c), y el catálogo
   nunca debe destruirse. Captura `tempCentralId` UUIDv7 para que los
   casos 08d (409), 08b (archivar) y 08c (DELETE 204) operen sobre
   una base efímera.
 
   **Requisito:** las variables `adminEmail` y `adminPassword` en
   `dev.bru` deben contener credenciales válidas de un usuario con rol
-  SUPER_ADMIN. El backend **no** siembra ningún SUPER_ADMIN (el seed
-  V002 fija solo usuarios titulares). Sin credenciales válidas este
-  helper devuelve 401 y los siguientes casos fallan con 401/403 — esa
+  SUPER_ADMIN. Lo crea `scripts/cuentas-de-prueba.sh`; las migraciones
+  no crean cuentas. Sin credenciales válidas este helper devuelve 401 y los siguientes casos fallan con 401/403 — esa
   es la semántica esperada y se documenta en
   `docs/modulos/planes-para-estar-al-dia/08-...md`.
 }

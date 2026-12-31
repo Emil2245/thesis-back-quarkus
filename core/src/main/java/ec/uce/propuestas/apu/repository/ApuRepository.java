@@ -1,12 +1,16 @@
 package ec.uce.propuestas.apu.repository;
 
 import ec.uce.propuestas.apu.entity.Apu;
+import ec.uce.propuestas.common.ItemJerarquico;
+import ec.uce.propuestas.common.ProblemaException;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Acceso a {@code apu}. Reglas de negocio en los services. */
@@ -38,17 +42,22 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                 .list();
     }
 
+    /** APU de una versión en el orden del presupuesto (ítem de su rubro); los que no tienen rubro, al final. */
+    @SuppressWarnings("unchecked")
     public List<Apu> listarDePresupuesto(Long presupuestoId, String q, int pageIndex, int pageSize) {
-        StringBuilder ql = new StringBuilder("presupuestoId = ?1");
-        if (q != null && !q.isBlank()) {
-            ql.append(" and (lower(codigo) like ?2 or lower(descripcion) like ?2)");
-            return find(ql.toString(), presupuestoId, "%" + q.toLowerCase() + "%")
-                    .page(Page.of(pageIndex, pageSize))
-                    .list();
-        }
-        return find(ql.toString(), presupuestoId)
-                .page(Page.of(pageIndex, pageSize))
-                .list();
+        boolean filtrar = q != null && !q.isBlank();
+        Page pagina = Page.of(pageIndex, pageSize);
+        var query = getEntityManager()
+                .createNativeQuery(
+                        "select a.* from apu a left join rubro r on r.apu_id = a.id where a.presupuesto_id = :presupuestoId "
+                                + (filtrar ? "and (lower(a.codigo) like :q or lower(a.descripcion) like :q) " : "")
+                                + "order by " + ItemJerarquico.ordenSql("r.item") + ", a.id",
+                        Apu.class)
+                .setParameter("presupuestoId", presupuestoId)
+                .setFirstResult(pagina.index * pagina.size)
+                .setMaxResults(pagina.size);
+        if (filtrar) query.setParameter("q", "%" + q.toLowerCase() + "%");
+        return query.getResultList();
     }
 
     public long contarDePresupuesto(Long presupuestoId, String q) {
@@ -70,12 +79,22 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
         return n != null && n > 0;
     }
 
+    /** De los APU dados, los que tienen rubro (D-09), en una sola consulta. */
+    public Set<Long> idsVinculados(Collection<Long> apuIds) {
+        if (apuIds.isEmpty()) return Set.of();
+        return new HashSet<>(getEntityManager()
+                .createQuery("select r.apuId from Rubro r where r.apuId in :ids", Long.class)
+                .setParameter("ids", apuIds)
+                .getResultList());
+    }
+
     /** Resuelve el proyecto dueño de una versión de presupuesto (RNF-05). */
     public Optional<Long> proyectoDePresupuesto(Long presupuestoId) {
         return getEntityManager()
                 .createNativeQuery("select proyecto_id from presupuesto where id = ?1")
                 .setParameter(1, presupuestoId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
     }
@@ -88,7 +107,8 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                         + "where p.public_id = ?1 and pr.usuario_id = ?2")
                 .setParameter(1, presupuestoPublicId)
                 .setParameter(2, callerUsuarioId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
     }
@@ -107,12 +127,14 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                 .getResultList();
     }
 
-    /** Serializes project CI saves and individual-APU CI changes on the project row. */
+    /** Serializes project CI saves and individual-APU CI changes on the project row; 404 if it was just deleted. */
     public void lockProyectoCi(Long proyectoId) {
-        getEntityManager()
+        boolean borrado = getEntityManager()
                 .createNativeQuery("select id from proyecto where id = ?1 for update")
                 .setParameter(1, proyectoId)
-                .getSingleResult();
+                .getResultList()
+                .isEmpty();
+        if (borrado) throw ProblemaException.noEncontrado("Proyecto no encontrado");
     }
 
     /** Counts APUs with an explicit CI override in a project. */
@@ -142,18 +164,10 @@ public class ApuRepository implements PanacheRepositoryBase<Apu, Long> {
                 .createNativeQuery(
                         "select p.proyecto_id from apu a join presupuesto p on p.id = a.presupuesto_id where a.id = ?1")
                 .setParameter(1, apuId)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(o -> ((Number) o).longValue())
                 .findFirst();
-    }
-
-    /**
-     * Plan 036 — Resolución administrativa por {@code public_id} UUIDv7 sin owner-scope.
-     * El caller debe haber superado {@code @RolesAllowed("SUPER_ADMIN")}; este método no
-     * debe usarse desde recursos de usuario.
-     */
-    public Optional<Apu> findByPublicId(UUID publicId) {
-        return find("publicId", publicId).firstResultOptional();
     }
 
     /**

@@ -129,7 +129,7 @@ public class RubroResource {
 
     /**
      * Elimina un rubro. {@code 200 OK} + árbol recalculado tras la
-     * compactación de items hermanos. El APU sobrevive (D-09 + V001 §3).
+     * compactación de items hermanos. El APU sobrevive (D-09 + V001).
      */
     @DELETE
     @Path("/capitulos/{capituloId}/rubros/{rubroId}")

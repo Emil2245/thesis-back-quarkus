@@ -28,8 +28,8 @@ class PlantillaApuSinJsonbClienteTest {
 
     @Test
     void cliente_no_puede_enviar_snapshot_ni_tipo_server_authored() throws Exception {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-jsonb@ex.com", "P40-J");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-jsonb@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-J");
         long plantillasAntes = contarPlantillas();
 
         given().contentType(JSON)
@@ -54,8 +54,8 @@ class PlantillaApuSinJsonbClienteTest {
 
     @Test
     void editar_rechaza_campos_server_authored_sin_mutar() throws Exception {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-put-extra@ex.com", "P40-E");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-put-extra@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-E");
         String plantillaId = PlantillaApuAdminTestSupport.crearPlantilla(adminToken, apuId, "Original");
         long logsAntes = contarLogs();
 

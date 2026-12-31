@@ -60,7 +60,8 @@ public final class CronogramaProjectionMapper {
                         hoja.precisionPorcentaje(),
                         rows,
                         chapters,
-                        totals),
+                        totals,
+                        hoja.precisionPrecioUnitario()),
                 null);
     }
 

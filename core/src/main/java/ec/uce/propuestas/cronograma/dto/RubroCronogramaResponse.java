@@ -27,7 +27,7 @@ import java.util.UUID;
  * </pre>
  *
  * <p>Los campos de rubro son inmutables (derivados del presupuesto; nunca se
- * duplican como columnas editables en actividad, V001 §2.13 + D-09). La
+ * duplican como columnas editables en actividad, V001 + D-09). La
  * actividad embebida puede ser {@code null} únicamente cuando el rubro aún
  * no tiene actividad en su cronograma (presupuesto sin cronograma creado). En
  * un cronograma vigente, cada rubro de la versión tiene exactamente una

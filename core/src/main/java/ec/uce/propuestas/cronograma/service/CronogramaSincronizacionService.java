@@ -39,7 +39,7 @@ import java.util.Map;
  * <p>Reglas operativas:
  * <ul>
  *   <li>No-op si el presupuesto no tiene cronograma (P-32 + I-08).</li>
- *   <li>Eliminación de actividades huérfanas: V001 §2.13 fija
+ *   <li>Eliminación de actividades huérfanas: V001 fija
  *       {@code actividad.rubro_id} con {@code ON DELETE CASCADE}, por lo que
  *       borrar un rubro ya borra su actividad. Esta clase NO invoca
  *       {@code actividadRepository.delete} explícitamente; <em>confía en la
@@ -49,7 +49,8 @@ import java.util.Map;
  *   <li>Recalcular pesos re-escalando el mapa (Plan 021): cuando cambia
  *       {@code peso_ponderado}, el mapa se re-escala proporcionalmente
  *       ({@link AvancePatchCalculos#reescalar}) para que su suma siga igualando
- *       el peso; nunca se borra silenciosamente.</li>
+ *       el peso; nunca se borra silenciosamente. Se escala desde el reparto de
+ *       partida, no desde el recálculo anterior ({@link RepartoAvance}).</li>
  *   <li>Lock concurrente: adquiere {@code lockPresupuestoRow} antes de iterar;
  *       ordena por {@code item + codigo + precioTotal DESC} (orden canónico
  *       presupuestario).</li>
@@ -123,8 +124,11 @@ public class CronogramaSincronizacionService {
 
         // Mapa rubroId → actividad existente.
         List<Actividad> actuales = actividadRepository.listarPorCronograma(cronograma.id);
+        int numeroPeriodos = cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos;
         Map<Long, Actividad> porRubro = new LinkedHashMap<>();
         for (Actividad a : actuales) {
+            // Un avance dañado detiene el recálculo entero: la transacción se deshace y no cambia ningún total.
+            AvancePatchParser.validarGuardado(a.avancePorPeriodo, numeroPeriodos);
             porRubro.put(a.rubroId, a);
         }
 
@@ -140,16 +144,11 @@ public class CronogramaSincronizacionService {
                 creada.cronogramaId = cronograma.id;
                 creada.rubroId = r.id;
                 creada.pesoPonderado = nuevoPeso;
-                creada.avancePorPeriodo = CronogramaMapper.escribirMapa(AvancePatchCalculos.distribucionPorDefecto(
-                        nuevoPeso, cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos));
+                creada.avancePorPeriodo = CronogramaMapper.escribirMapa(
+                        AvancePatchCalculos.distribucionPorDefecto(nuevoPeso, numeroPeriodos));
                 actividadRepository.persist(creada);
-            } else if (existente.pesoPonderado == null || existente.pesoPonderado.compareTo(nuevoPeso) != 0) {
-                Map<String, String> mapa = CronogramaMapper.leerMapa(existente.avancePorPeriodo);
-                if (!mapa.isEmpty()) {
-                    existente.avancePorPeriodo = CronogramaMapper.escribirMapa(
-                            AvancePatchCalculos.reescalar(mapa, existente.pesoPonderado, nuevoPeso));
-                }
-                existente.pesoPonderado = nuevoPeso;
+            } else if (existente.pesoPonderado.compareTo(nuevoPeso) != 0) {
+                RepartoAvance.cambiarPeso(existente, nuevoPeso);
                 actividadRepository.persist(existente);
             }
         }

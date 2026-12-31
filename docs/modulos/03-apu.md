@@ -49,8 +49,7 @@ En alcance (endpoints implementados en esta iteración):
 Fuera de alcance (I-06 — `planes-para-estar-al-dia/04-plantillas-apu.md`,
 planes 04–07):
 `porcentajeIndirecto` override (P-23), **`/apus/{id}/descuento` (P-24) — WITHDRAWN 2026-09-01, ver Plan 015 (`../../plans/015-retirar-descuento-apu.md`); sólo sobreviven FORMA 1 (mutación de insumos PROYECTO, MO exenta) y FORMA 2 (edición atómica)**,
-plantillas (P-26 — con fallback N04 §B.4), plantilla de proyecto
-(P-46 — N04 §A8, NUEVA), `POST /apus/{id}/duplicar`, **módulo `recalculo`**,
+plantillas (P-26 — con fallback N04 §B.4), `POST /apus/{id}/duplicar`, **módulo `recalculo`**,
 `/apus/{id}/calculo` (desglose P-27) **cerrado por Plan 03 2026-08-28** (orden
 persistido, lineas en orden `orden` ascendente, sin HM-primero; display a
 `precisionDinero` desde config global), Especificaciones Técnicas (P-45 —
@@ -58,16 +57,10 @@ N04 §ESP, NUEVA),
 base PERSONAL (N04 §A9), rangos parametrizables (N04 §A6),
 **display config global** (`precisionDinero=2` / `precisionPorcentaje=4`,
 endpoint `GET /api/v1/config/display`) **DONE 2026-08-28 (Plan 014 T3)**,
-y la **única rounding del motor** en
-`internal/Consolidador.java` con la regla **workbook-consistent**
-(corrección 2026-08-28, **DONE**, residual IESS aceptado):
-`RoundingMode.DOWN` 2 dp **solo** en
-`precioUnitario`; `precioTotal = cantidad × PU_2dp` se retiene a la
-escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP` (sin truncar
-cada PT a 2 dp); capítulo y `totalGeneral` agregan esos `precioTotal` a
-escala 6; display/assertion canónico a 2 dp `HALF_UP` ocurre solo en
-presentación. Autorizada por
-[`plans/014-motor-precision-no-links.md`](../../plans/014-motor-precision-no-links.md).
+y la **regla de redondeo**, que elige cada proyecto (2026-12-22,
+[`plans/048`](../../plans/048-redondeo-configurable.md)); por defecto, costo de cada fila, herramienta
+menor, costo indirecto y precio a 2 decimales `HALF_UP`. El APU guarda `precioUnitario` aparte de
+`costoTotal`; `precioTotal` va a escala 6.
 La propagación a rubro/capítulo/presupuesto (RNF-02) es del
 módulo presupuesto (I-07): aquí se persiste write-through **a nivel APU**
 (sus propias columnas de costo).
@@ -172,7 +165,7 @@ ec/uce/propuestas/apu/
 **`ApuSeccion`**: `id`, `apuId`, `tipo` (`SeccionTipo` de `motor`), `subtotal`
 (write-through), `orden` (fijo EQUIPO=1…TRANSPORTE=4). UNIQUE `(apu_id, tipo)`.
 
-**`ApuDetalle`**: `id`, `seccionId`, `insumoId` (nullable), `descripcion` (copia del Insumo al crear fila),
+**`ApuDetalle`**: `id`, `seccionId`, `insumoId` (nullable), `descripcion` (copia del Insumo; editar el insumo la cambia, igual que `unidad`),
 `orden` (dentro de la sección), `esHerramientaMenor`, `cantidad` (nullable),
 `tarifaJornal` (override E/MO), `costoHora` (write-through), `rendimiento`
 (nullable), `unidad` (copia del Insumo, M/T), `precioUnitarioTarifa` (override
@@ -201,7 +194,7 @@ padre, no por columna propia.
   `apu-referenciado` (D-09); si no, DELETE (cascada a secciones/detalles vía FK).
 - `agregarDetalle(apuId, ApuDetalleCrearRequest)`:
   - valida `insumoId` obligatorio (I-05 no tiene auxiliares) y que exista;
-  - `cantidad` > 0; `rendimiento` obligatorio solo EQUIPO/MANO_OBRA (> 0);
+  - `cantidad` > 0; `rendimiento` obligatorio solo EQUIPO/MANO_OBRA (> 0); los dos, con 6 decimales como máximo;
   - en MATERIAL/TRANSPORTE el precio efectivo proviene del insumo (sin
     rendimiento — fórmula DM §16);
   - copia `descripcion`/`unidad` del insumo; al añadir EQUIPO (no HM) la fila
@@ -353,23 +346,13 @@ Expected: nuevas suites verdes; baseline 63 tests (2 rojos GM-19/20 conocidos,
 - desglose (P-27).
 - **`POST /apus/{id}/duplicar`** — pasa a `04-apu-avanzado.md` §2.3.
 - **Especificaciones Técnicas** (P-45 — N04 §ESP, NUEVA).
-- **Plantilla de proyecto completo** (P-46 — N04 §A8, NUEVA).
 - **base PERSONAL** (N04 §A9 — ampliación de `tipo_base`).
 - **rangos parametrizables globalmente** (N04 §A6).
 - **`CALC_PRECISION=3`/`DISPLAY_PRECISION=2`** (N04 §#7 — **WITHDRAWN 2026-08-28**:
-  el motor opera con la precisión natural de `BigDecimal`; ya no aplica
-  `HALF_UP` por operación. La única rounding del motor vive en
-  `internal/Consolidador.java` con la regla **workbook-consistent**
-  (corrección 2026-08-28, **DONE**): `RoundingMode.DOWN` 2 dp **solo** en
-  `precioUnitario`; `precioTotal = cantidad × PU_2dp` se retiene a la
-  escala de persistencia 6 (`NUMERIC(14,6)`) con `HALF_UP` (sin truncar
-  cada PT a 2 dp); capítulo y `totalGeneral` agregan esos `precioTotal`
-  a escala 6; display/assertion canónico a 2 dp `HALF_UP` ocurre solo
-  en la capa de presentación. El display se rige por la config global
-  `precisionDinero=2` / `precisionPorcentaje=4` vía `app.display.*` y
-  `GET /api/v1/config/display` (**DONE 2026-08-28, Plan 014 T3**). Ver
-  [`plans/014`](../../plans/014-motor-precision-no-links.md)
-  y `docs/modulos/planes-para-estar-al-dia/02`).
+  retirada). Desde el [`plans/048`](../../plans/048-redondeo-configurable.md) (2026-12-22) los
+  decimales de cada paso son un parámetro del proyecto.
+  La presentación se rige por `precisionDinero=2` / `precisionPorcentaje=4`
+  (`app.display.*`, `GET /api/v1/config/display`).
 - **módulo `recalculo`** (N04 dossier §B.6 — write-through de parámetros,
   edición atómica, descuento global) — **DEFERRED**: no se crea ningún
   módulo nuevo de primer nivel en esta etapa. El write-through local por

@@ -4,6 +4,7 @@ import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1;
 import ec.uce.propuestas.documentos.contract.CronogramaProjectionV1.MspdiRow;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -170,7 +171,7 @@ public final class CronogramaMspdiRenderer {
                         "Notes",
                         "Codigo: " + safe(row.code()) + "\nUnidad: " + safe(row.unit())
                                 + "\nCantidad: " + decimal(row.quantity(), "") + "\nPeso (%): "
-                                + decimal(row.weight(), "")
+                                + puntos(row.weight(), "")
                                 + "\nPeriodo unidad: " + safe(p.timeUnit()) + "\nNumero periodos: " + p.periodCount()
                                 + "\nPeriodos activos: " + periods);
                 put(task, "EarnedValueMethod", "0");
@@ -179,7 +180,7 @@ public final class CronogramaMspdiRenderer {
                 attribute(task, "188743734", row.unit());
                 attribute(task, "188743737", row.item());
                 attribute(task, "188743740", periods);
-                attribute(task, "188743767", decimal(row.weight(), ""));
+                attribute(task, "188743767", puntos(row.weight(), ""));
                 attribute(task, "188743768", decimal(row.quantity(), ""));
                 attribute(task, "188743786", importe(row.unitPrice()));
             }
@@ -225,9 +226,16 @@ public final class CronogramaMspdiRenderer {
             if (i > 0) result.append(';');
             result.append(row.activePeriods().get(i))
                     .append(':')
-                    .append(decimal(row.percentages().get(i), "0.0000"));
+                    .append(puntos(row.percentages().get(i), "0.0000"));
         }
         return result.toString();
+    }
+
+    /** 4 decimales: los campos de texto de Project admiten 255 caracteres y llevan todos los períodos. */
+    private static String puntos(String value, String fallback) {
+        return value == null
+                ? fallback
+                : new BigDecimal(value).setScale(4, RoundingMode.HALF_UP).toPlainString();
     }
 
     private static String decimal(String value, String fallback) {

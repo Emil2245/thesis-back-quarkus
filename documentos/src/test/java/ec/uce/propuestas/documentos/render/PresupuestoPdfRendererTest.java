@@ -50,19 +50,18 @@ class PresupuestoPdfRendererTest {
                             "Proyecto histórico ñ",
                             "2025",
                             "Versión: 7",
-                            projection.snapshot().presupuestoId().toString(),
                             "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                             "ñ m² m³",
                             "=COD",
                             "TOTAL",
-                            "Nota: los precios no incluyen IVA",
+                            "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "123.12" : "123.1235") + ", sin IVA",
                             "Nota propia",
                             "Legal ñ",
                             "Técnico ñ",
                             "Pie final",
-                            precision == 2 ? "4321.99" : "4321.9877",
-                            precision == 2 ? "12.35" : "12.3457",
-                            precision == 2 ? "98.77" : "98.7654",
+                            "4321.98765",
+                            "12.34567",
+                            "98.7654",
                             precision == 2 ? "123.12" : "123.1235")) {
                         assertTrue(text.contains(marker), marker + " missing: " + text);
                     }

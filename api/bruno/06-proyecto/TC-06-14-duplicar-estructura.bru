@@ -1,0 +1,45 @@
+meta {
+  name: TC-06-14 — Duplicar solo la estructura (de una copia)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/proyectos/{{proyectoCopiaId}}/copias
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+body:json {
+  {
+    "contenido": "ESTRUCTURA"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("proyectoEstructuraId", res.body.proyecto.id);
+  }
+}
+
+tests {
+  test("Status 201 Created", function() {
+    expect(res.status).to.equal(201);
+  });
+
+  test("Sin nombre, lleva el del original", function() {
+    expect(res.body.proyecto.nombreProyecto).to.equal("Puente Tulcán, segunda oferta");
+  });
+}
+
+docs {
+  Plan 061. Copia la versión vigente como versión 1, con las cantidades en cero y sin cronograma.
+}

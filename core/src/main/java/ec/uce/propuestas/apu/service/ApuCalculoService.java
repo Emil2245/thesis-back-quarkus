@@ -1,5 +1,7 @@
 package ec.uce.propuestas.apu.service;
 
+import static ec.uce.propuestas.common.ImporteGuardado.conservar;
+
 import ec.uce.propuestas.apu.dto.ApuCalculoLinea;
 import ec.uce.propuestas.apu.dto.ApuCalculoParametros;
 import ec.uce.propuestas.apu.dto.ApuCalculoResponse;
@@ -23,11 +25,16 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * Cálculo de un APU (RNF-02 a nivel APU). Plan 023 introduce el seam
@@ -35,10 +42,10 @@ import java.util.Map;
  * desde la BD, llama a {@link Motor#calcularApu} y devuelve el
  * {@link ApuCalculado} <b>sin</b> persistir derivados — para alimentar el
  * resumen por componente (P-30) y otros consumidores on-demand sin tocar
- * la BD. {@link #recalcular(Apu)} delega en {@link #calcular(Apu)} y
- * luego persiste los derivados (totales del APU, subtotales de sección,
- * costo/costo_hora por fila), preservando exactamente el comportamiento
- * previo del write-through.
+ * la BD. {@link #recalcular(Apu)} calcula igual y guarda los derivados
+ * (totales del APU, subtotales de sección, costo/costo_hora por fila).
+ * Las variantes «Todos» son las que se usan con más de un APU: llamar a
+ * las individuales en un bucle multiplica las consultas (plan 054).
  *
  * <p>No toca nada dentro de {@code motor/}.</p>
  */
@@ -73,24 +80,70 @@ public class ApuCalculoService {
      * contexto transaccional propio.</p>
      */
     public ApuCalculado calcular(Apu apu) {
-        Long proyectoId = apuRepository
-                .proyectoDePresupuesto(apu.presupuestoId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
-        ParametrosProyecto params = parametrosService.obtenerEfectivosSinCrear(proyectoId);
+        return calcularTodos(List.of(apu)).get(apu.id);
+    }
 
-        List<ApuSeccion> secciones = seccionRepository.listarDeApu(apu.id);
-        secciones.sort(Comparator.comparingInt(s -> s.tipo.ordinal()));
-
-        Map<Long, List<ApuDetalle>> detalles = new HashMap<>();
-        Map<Long, Insumo> insumos = new HashMap<>();
-        for (ApuSeccion seccion : secciones) {
-            var rows = detalleRepository.listarDeSeccion(seccion.id);
-            detalles.put(seccion.id, rows);
-            for (ApuDetalle d : rows) {
-                if (d.insumoId != null) insumos.put(d.insumoId, insumoRepository.findById(d.insumoId));
+    /**
+     * Calcula varios APU sin guardar nada (plan 054). Las consultas no dependen de cuántos APU sean, solo
+     * de a cuántas versiones pertenecen. Devuelve cada resultado por el id de su APU.
+     */
+    public Map<Long, ApuCalculado> calcularTodos(Collection<Apu> apus) {
+        Map<Long, ApuCalculado> calculados = new HashMap<>();
+        porVersion(apus).forEach((presupuestoId, propios) -> {
+            ParametrosProyecto params = parametrosService.obtenerEfectivosSinCrear(proyectoDe(presupuestoId));
+            FilasDeApus filas = leerFilas(propios);
+            for (Apu apu : propios) {
+                calculados.put(apu.id, calcular(apu, filas.secciones(apu), filas.detalles(), filas.insumos(), params));
             }
+        });
+        return calculados;
+    }
+
+    /** Secciones y filas de varios APU, con los insumos que usan. */
+    private record FilasDeApus(
+            Map<Long, List<ApuSeccion>> seccionesPorApu,
+            Map<Long, List<ApuDetalle>> detalles,
+            Map<Long, Insumo> insumos) {
+
+        /** Secciones del APU en orden M, N, O, P. */
+        List<ApuSeccion> secciones(Apu apu) {
+            return seccionesPorApu.getOrDefault(apu.id, List.of());
         }
-        return calcular(apu, secciones, detalles, insumos, params);
+    }
+
+    /** Tres consultas para todos los APU: secciones, filas (en su orden) e insumos. */
+    private FilasDeApus leerFilas(Collection<Apu> apus) {
+        Map<Long, List<ApuSeccion>> seccionesPorApu = new HashMap<>();
+        Map<Long, List<ApuDetalle>> detalles = new HashMap<>();
+        for (ApuSeccion s :
+                seccionRepository.listarPorApus(apus.stream().map(a -> a.id).toList())) {
+            seccionesPorApu.computeIfAbsent(s.apuId, id -> new ArrayList<>()).add(s);
+            detalles.put(s.id, new ArrayList<>());
+        }
+        seccionesPorApu.values().forEach(propias -> propias.sort(Comparator.comparingInt(s -> s.tipo.ordinal())));
+        Set<Long> insumoIds = new HashSet<>();
+        for (ApuDetalle d : detalleRepository.listarPorSecciones(List.copyOf(detalles.keySet()))) {
+            detalles.get(d.seccionId).add(d);
+            if (d.insumoId != null) insumoIds.add(d.insumoId);
+        }
+        Map<Long, Insumo> insumos = new HashMap<>();
+        for (Insumo i : insumoRepository.listarPorIds(insumoIds)) insumos.put(i.id, i);
+        return new FilasDeApus(seccionesPorApu, detalles, insumos);
+    }
+
+    /** Agrupa por versión, en orden, para que las listas de ids de cada consulta no crezcan con el proyecto. */
+    private static SortedMap<Long, List<Apu>> porVersion(Collection<Apu> apus) {
+        SortedMap<Long, List<Apu>> grupos = new TreeMap<>();
+        for (Apu apu : apus) {
+            grupos.computeIfAbsent(apu.presupuestoId, id -> new ArrayList<>()).add(apu);
+        }
+        return grupos;
+    }
+
+    private Long proyectoDe(Long presupuestoId) {
+        return apuRepository
+                .proyectoDePresupuesto(presupuestoId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
     }
 
     /**
@@ -110,32 +163,52 @@ public class ApuCalculoService {
                 .toList()) {
             for (ApuDetalle d : detalles.get(seccion.id)) {
                 Insumo insumo = d.insumoId == null ? null : insumos.get(d.insumoId);
-                filas.add(snapshotDeDetalle(d, seccion.tipo, insumo, params.porcentajeHerramientaMenor));
+                filas.add(snapshotDeDetalle(
+                        d,
+                        seccion.tipo,
+                        insumo,
+                        apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor)));
             }
         }
         return Motor.calcularApu(
-                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, filas),
-                new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
+                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
+                params.paraMotor());
+    }
+
+    /** Calcula un APU y guarda sus importes, los de sus secciones y los de sus filas. */
+    @Transactional
+    public ApuCalculado recalcular(Apu apu) {
+        return recalcularTodos(List.of(apu)).get(apu.id);
     }
 
     /**
-     * Write-through del cálculo de un APU (RNF-02, a nivel APU). Plan 023
-     * refactor: delega en {@link #calcular(Apu)} (read-only, recién
-     * introducido) y luego persiste los derivados sobre la salida del motor.
-     * Comportamiento y semántica idénticos al release previo (Plan 013).
+     * Igual que {@link #recalcular} para varios APU (plan 054): lee todo, calcula y escribe en las
+     * entidades, sin consultas dentro del bucle. Solo se guarda lo que cambia de valor.
      */
     @Transactional
-    public ApuCalculado recalcular(Apu apu) {
-        ApuCalculado out = calcular(apu);
+    public Map<Long, ApuCalculado> recalcularTodos(Collection<Apu> apus) {
+        Map<Long, ApuCalculado> calculados = new HashMap<>();
+        porVersion(apus).forEach((presupuestoId, propios) -> {
+            ParametrosProyecto params = parametrosService.obtenerOCrear(proyectoDe(presupuestoId));
+            FilasDeApus filas = leerFilas(propios);
+            for (Apu apu : propios) {
+                List<ApuSeccion> secciones = filas.secciones(apu);
+                ApuCalculado out = calcular(apu, secciones, filas.detalles(), filas.insumos(), params);
+                guardar(apu, secciones, filas.detalles(), out, params);
+                calculados.put(apu.id, out);
+            }
+        });
+        return calculados;
+    }
 
-        List<ApuSeccion> secciones = seccionRepository.listarDeApu(apu.id);
-        secciones.sort(Comparator.comparingInt(s -> s.tipo.ordinal()));
-
-        List<ApuDetalle> entidades = new ArrayList<>();
-        for (ApuSeccion seccion : secciones) {
-            entidades.addAll(detalleRepository.listarDeSeccion(seccion.id));
-        }
-
+    private void guardar(
+            Apu apu,
+            List<ApuSeccion> secciones,
+            Map<Long, List<ApuDetalle>> detalles,
+            ApuCalculado out,
+            ParametrosProyecto params) {
+        List<ApuDetalle> entidades =
+                secciones.stream().flatMap(s -> detalles.get(s.id).stream()).toList();
         List<FilaCalculada> calc = out.filas();
         // Layout de out.filas() = [M (HM primero si existe), N, O, P]. Las
         // entidades vienen en orden persistido (orden ascendente por sección,
@@ -143,35 +216,28 @@ public class ApuCalculoService {
         // compartido para NO asumir índices paralelos — sin esto, mover el HM
         // a un orden no primero mezclaría su costo con el de las filas no-HM.
         Map<Long, Integer> calcIdx = mapearDetallesACalc(entidades, secciones);
-        Long proyectoId = apuRepository
-                .proyectoDePresupuesto(apu.presupuestoId)
-                .orElseThrow(() -> ProblemaException.noEncontrado("Presupuesto no encontrado"));
-        ParametrosProyecto params = parametrosService.obtenerOCrear(proyectoId);
         for (ApuDetalle d : entidades) {
             FilaCalculada fc = calc.get(calcIdx.get(d.id));
-            d.costo = fc.costoFila();
-            if (fc.costoHora() != null) d.costoHora = fc.costoHora();
+            d.costo = conservar(d.costo, guardable(fc.costoFila()));
+            if (fc.costoHora() != null) d.costoHora = conservar(d.costoHora, guardable(fc.costoHora()));
             if (d.esHerramientaMenor) {
-                d.descripcion = descripcionHm(params.porcentajeHerramientaMenor);
+                d.descripcion =
+                        descripcionHm(apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor));
             }
-            detalleRepository.persist(d);
         }
-
         for (ApuSeccion s : secciones) {
-            s.subtotal = switch (s.tipo) {
-                case EQUIPO -> out.subtotalM();
-                case MANO_OBRA -> out.subtotalN();
-                case MATERIAL -> out.subtotalO();
-                case TRANSPORTE -> out.subtotalP();
-            };
-            seccionRepository.persist(s);
+            s.subtotal = conservar(s.subtotal, guardable(subtotalDeSeccion(out, s.tipo)));
         }
-
-        apu.costoDirecto = out.costoDirecto();
-        apu.costoIndirecto = out.costoIndirecto();
-        apu.costoTotal = out.costoTotal();
+        apu.costoDirecto = conservar(apu.costoDirecto, guardable(out.costoDirecto()));
+        apu.costoIndirecto = conservar(apu.costoIndirecto, guardable(out.costoIndirecto()));
+        apu.costoTotal = conservar(apu.costoTotal, guardable(out.costoTotal()));
+        apu.precioUnitario = conservar(apu.precioUnitario, out.precioUnitario());
         apuRepository.persist(apu);
-        return out;
+    }
+
+    /** Un costo sin redondear puede traer más de 6 decimales; se recorta aquí a lo que cabe en la base. */
+    private static BigDecimal guardable(BigDecimal exacto) {
+        return exacto.scale() > 6 ? escala6(exacto) : exacto;
     }
 
     /** Resuelve el precio efectivo de una fila: COALESCE(override, Insumo.precio). */
@@ -249,20 +315,24 @@ public class ApuCalculoService {
             List<ApuDetalle> detalles = detalleRepository.listarDeSeccion(seccion.id);
             for (ApuDetalle d : detalles) {
                 Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-                filas.add(snapshotDeDetalle(d, seccion.tipo, insumo, params.porcentajeHerramientaMenor));
+                filas.add(snapshotDeDetalle(
+                        d,
+                        seccion.tipo,
+                        insumo,
+                        apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor)));
                 entidades.add(d);
             }
         }
 
         ApuCalculado out = Motor.calcularApu(
-                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, filas),
-                new ParametrosCalculo(params.porcentajeHerramientaMenor, params.porcentajeIndirecto));
+                new ApuSnapshot(apu.codigo, apu.porcentajeIndirecto, apu.porcentajeHerramientaMenor, filas),
+                params.paraMotor());
 
         return new ApuCalculoResponse(
                 apu.publicId,
                 apu.codigo,
                 buildParametros(params, apu),
-                buildSecciones(secciones, entidades, out),
+                buildSecciones(secciones, entidades, out, params.reglaRedondeo().costoHora() != null),
                 buildResumen(out, apu));
     }
 
@@ -272,11 +342,12 @@ public class ApuCalculoService {
                 ? apu.porcentajeIndirecto
                 : (ciDefault != null ? ciDefault : BigDecimal.ZERO);
         // Plan 015: descuento por APU retirado. La DTO ya no expone `descuento`.
-        return new ApuCalculoParametros(params.porcentajeHerramientaMenor, ciDefault, ciAplicado);
+        return new ApuCalculoParametros(
+                apu.porcentajeHerramientaMenorEfectivo(params.porcentajeHerramientaMenor), ciDefault, ciAplicado);
     }
 
     private List<ApuCalculoSeccion> buildSecciones(
-            List<ApuSeccion> secciones, List<ApuDetalle> entidades, ApuCalculado out) {
+            List<ApuSeccion> secciones, List<ApuDetalle> entidades, ApuCalculado out, boolean costoHoraRedondeado) {
         // ApuCalculado.todasFilas está en orden M (HM primero, luego resto de Equipo), N, O, P.
         // entidades está en orden persistido (orden ascendente dentro de sección).
         // Hay que casar cada entidad con su FilaCalculada por sección/posición/HM;
@@ -294,7 +365,7 @@ public class ApuCalculoService {
             ApuSeccion seccion = seccionById.get(d.seccionId);
             FilaCalculada fc = calc.get(calcIdxByDetalleId.get(d.id));
             Insumo insumo = d.insumoId == null ? null : insumoRepository.findById(d.insumoId);
-            porSeccion.get(seccion.tipo).add(buildLinea(d, fc, out, insumo));
+            porSeccion.get(seccion.tipo).add(buildLinea(d, fc, out, insumo, costoHoraRedondeado));
         }
         // Plan 03 — el response sale en orden persistido (orden ascendente), nunca HM-primero.
         for (List<ApuCalculoLinea> ls : porSeccion.values()) {
@@ -340,7 +411,9 @@ public class ApuCalculoService {
         int pStart = oStart + totalByTipo.get(SeccionTipo.MATERIAL);
 
         Map<Long, Integer> out = new HashMap<>();
-        int mNonHmCursor = mStart + 1; // salta el slot HM
+        // El motor solo reserva el primer lugar de M cuando el APU tiene fila de herramienta menor.
+        boolean tieneHm = entidades.stream().anyMatch(e -> e.esHerramientaMenor);
+        int mNonHmCursor = tieneHm ? mStart + 1 : mStart;
         int nCursor = nStart;
         int oCursor = oStart;
         int pCursor = pStart;
@@ -359,7 +432,8 @@ public class ApuCalculoService {
         return out;
     }
 
-    private ApuCalculoLinea buildLinea(ApuDetalle d, FilaCalculada fc, ApuCalculado out, Insumo insumo) {
+    private ApuCalculoLinea buildLinea(
+            ApuDetalle d, FilaCalculada fc, ApuCalculado out, Insumo insumo, boolean costoHoraRedondeado) {
         String operacion;
         BigDecimal resultado = escala6(fc.costoFila());
         if (fc.esHerramientaMenor()) {
@@ -369,8 +443,11 @@ public class ApuCalculoService {
             operacion = pctDecimal.toPlainString() + " × "
                     + escala6(out.subtotalN()).toPlainString();
         } else if (fc.seccion() == SeccionTipo.EQUIPO || fc.seccion() == SeccionTipo.MANO_OBRA) {
-            operacion = escala6(fc.cantidad()).toPlainString()
-                    + " × " + escala6(fc.precioUnitarioEfectivo()).toPlainString()
+            // Con el costo hora redondeado, la fila parte de él y no de cantidad × tarifa.
+            operacion = (costoHoraRedondeado
+                            ? fc.costoHora().toPlainString()
+                            : escala6(fc.cantidad()).toPlainString() + " × "
+                                    + escala6(fc.precioUnitarioEfectivo()).toPlainString())
                     + " × " + escala6(fc.rendimiento()).toPlainString();
         } else {
             // MATERIAL / TRANSPORTE
@@ -408,8 +485,8 @@ public class ApuCalculoService {
         BigDecimal ci = escala6(out.costoIndirecto());
         BigDecimal ct = escala6(out.costoTotal());
         // Plan 015: P-24/S-24 withdrawn — DTO ya no expone cdAjustado ni
-        // operacionCdAjustado. Queda {cd, ci, ct} únicamente.
-        return new ApuCalculoResumen(cd, ci, ct);
+        // operacionCdAjustado. Queda {cd, ci, ct, pu}.
+        return new ApuCalculoResumen(cd, ci, ct, escala6(out.precioUnitario()));
     }
 
     private static BigDecimal subtotalDeSeccion(ApuCalculado out, SeccionTipo tipo) {

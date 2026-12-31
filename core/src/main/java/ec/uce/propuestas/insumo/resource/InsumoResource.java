@@ -8,6 +8,7 @@ import ec.uce.propuestas.insumo.dto.*;
 import ec.uce.propuestas.insumo.entity.BaseInsumos;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.entity.TipoInsumo;
+import ec.uce.propuestas.insumo.mapper.InsumoMapper;
 import ec.uce.propuestas.insumo.repository.InsumoRepository;
 import ec.uce.propuestas.insumo.service.*;
 import ec.uce.propuestas.proyecto.entity.Proyecto;
@@ -117,6 +118,19 @@ public class InsumoResource {
         return Response.status(Response.Status.CREATED)
                 .entity(crud.crear(contexto.base().id, req))
                 .build();
+    }
+
+    /** Plan 058: un insumo del proyecto, para editarlo desde un APU sin recorrer el catálogo. */
+    @GET
+    @Path("/{insumoId}")
+    @Consumes(MediaType.WILDCARD)
+    public InsumoResponse obtener(@PathParam("proyectoId") String proyectoId, @PathParam("insumoId") String insumoId) {
+        UUID insumoPublicId = UuidV7.parse(insumoId);
+        ProyectoYBase contexto = resolverProyectoYBase(proyectoId);
+        return insumoRepository
+                .findByPublicIdAndBase(insumoPublicId, contexto.base().id)
+                .map(InsumoMapper::toResponse)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Insumo no encontrado en esta base"));
     }
 
     @PUT

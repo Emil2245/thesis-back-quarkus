@@ -6,8 +6,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.support.AuthSupport;
+import ec.uce.propuestas.support.ColaDeBloqueos;
+import ec.uce.propuestas.support.ObraApi;
 import ec.uce.propuestas.usuario.auth.RecordingEnviadorCorreo;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -130,6 +134,106 @@ class ImportacionInsumoCsvIT {
                 .post("/api/v1/auth/login");
         login.then().statusCode(200);
         return login.path("accessToken");
+    }
+
+    /** La segunda fila recalcula un APU cuyo cronograma tiene un avance inválido: no se guarda ninguna. */
+    @Test
+    void si_el_recalculo_de_una_fila_falla_no_dice_que_importo() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-recalculo@ex.com");
+        String insumo = obra.insumo("MO-1", "MANO_OBRA", "10");
+        String apu = obra.apu("A1");
+        obra.fila(apu, "MANO_OBRA", insumo, "1", "1");
+        obra.rubro(obra.capitulo("Obra"), apu, "1");
+        obra.cronograma(2);
+        try (Connection con = ds.getConnection();
+                Statement st = con.createStatement()) {
+            assertEquals(1, st.executeUpdate("UPDATE actividad SET avance_por_periodo = '{\"x\": 1}'"));
+        }
+
+        Response r = obra.importarInsumos("codigo,tipo,descripcion,unidad,precio\n"
+                + "M-1,MATERIAL,Cemento,kg,1.50\n"
+                + "MO-1,MANO_OBRA,Insumo MO-1,h,11.00\n"
+                + "M-2,MATERIAL,Arena,m3,2.50\n");
+
+        assertEquals(400, r.statusCode(), r.asString());
+        assertTrue(
+                r.jsonPath().getString("mensaje").startsWith("No se importó ninguna fila: la fila 3 cambia un insumo"),
+                r.asString());
+        assertEquals("10.000000", campo("MO-1", "precio_unitario"));
+        obra.req()
+                .get("/api/v1/proyectos/" + obra.proyectoId + "/insumos")
+                .then()
+                .statusCode(200)
+                .body("total", equalTo(1));
+    }
+
+    /** El importe que no cabe es de un APU: el mensaje dice qué filas cambiaron algo y no se guarda ninguna. */
+    @Test
+    void si_un_importe_no_cabe_dice_que_filas_cambiaron_y_no_guarda_ninguna() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-importe@ex.com");
+        String apu = obra.apu("A1");
+        obra.fila(apu, "MATERIAL", obra.insumo("M-1", "MATERIAL", "10"), "500", null);
+        obra.fila(apu, "MATERIAL", obra.insumo("M-2", "MATERIAL", "10"), "1", null);
+
+        Response r = obra.importarInsumos("codigo,tipo,descripcion,unidad,precio\n"
+                + "M-2,MATERIAL,Insumo M-2,kg,12.00\n"
+                + "M-3,MATERIAL,Nuevo,kg,1.00\n"
+                + "M-1,MATERIAL,Insumo M-1,kg,99999999\n");
+
+        assertEquals(400, r.statusCode(), r.asString());
+        assertEquals(
+                "No se importó ninguna fila: las filas 2, 4 cambian insumos y no se pudieron recalcular los APU "
+                        + "que los usan. " + LimitesNumericos.MENSAJE_IMPORTE,
+                r.path("mensaje"));
+        assertEquals("10.000000", campo("M-1", "precio_unitario"));
+        assertEquals("10.000000", campo("M-2", "precio_unitario"));
+    }
+
+    /** El archivo estaba bien: hay que pedir que se intente de nuevo, no culpar a una fila. */
+    @Test
+    void si_se_cruza_con_otra_operacion_pide_intentarlo_de_nuevo() throws Exception {
+        ObraApi obra = ObraApi.nueva(mailbox, "csv-cruce@ex.com");
+        obra.insumo("M-1", "MATERIAL", "10");
+        String csv = "codigo,tipo,descripcion,unidad,precio\nM-1,MATERIAL,Insumo M-1,h,11.00\n";
+
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "UPDATE insumo SET precio_unitario = 12 WHERE codigo = 'M-1'",
+                "SELECT 1 FROM proyecto FOR UPDATE",
+                () -> obra.importarInsumos(csv));
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
+        assertEquals("10.000000", campo("M-1", "precio_unitario"));
+        assertEquals(1, obra.importarInsumos(csv).<Integer>path("actualizados"));
+    }
+
+    /** Las bases personales no se bloquean: otra petición puede crear el mismo código mientras se importa. */
+    @Test
+    void si_otra_operacion_crea_el_mismo_codigo_pide_intentarlo_de_nuevo() throws Exception {
+        String token = AuthSupport.registrarConToken(mailbox, "csv-codigo@ex.com");
+        String base = given().header("Authorization", "Bearer " + token)
+                .contentType(JSON)
+                .body(Map.of("nombre", "Mi base"))
+                .post("/api/v1/bases-personales")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        // La otra operación confirma su insumo cuando la importación ya espera por el mismo código.
+        Response r = ColaDeBloqueos.interbloqueada(
+                ds,
+                "INSERT INTO insumo (base_id, codigo, tipo, descripcion, unidad, precio_unitario) "
+                        + "SELECT id, 'M-1', 'MATERIAL', 'De otra petición', 'kg', 5 FROM base_insumos "
+                        + "WHERE public_id = '" + base + "'",
+                "COMMIT",
+                () -> given().header("Authorization", "Bearer " + token)
+                        .multiPart("archivo", "insumos.csv", CSV_INICIAL.getBytes(UTF_8), "text/csv")
+                        .post("/api/v1/bases-personales/" + base + "/insumos/importar"));
+
+        assertEquals(409, r.statusCode(), r.asString());
+        assertEquals("operacion-simultanea", r.path("codigo"));
     }
 
     /** Un archivo ilegible es culpa del archivo: 400 con el motivo, nunca 500, en las tres rutas de importación. */

@@ -119,13 +119,12 @@ class ApuPdfFormatTest {
             assertEquals(2, pdf.getNumberOfPages());
             for (int i = 0; i < 2; i++) {
                 String text = page(pdf, i + 1);
-                assertTrue(text.contains(apus.get(i).id().toString()));
                 assertTrue(text.contains("Código: " + (i + 1) + " COD" + i));
                 assertTrue(text.contains("ANÁLISIS DE PRECIOS UNITARIOS"));
                 assertTrue(text.contains("ñ m² m³ á é í ó ú ü ¿ ¡ Ω"));
                 assertTrue(text.contains("=<script> @SUM(A1) https://example.org"));
                 assertTrue(text.contains("Página " + (i + 1) + " de 2"));
-                assertFalse(text.contains(apus.get(1 - i).id().toString()));
+                for (var apu : apus) assertFalse(text.contains(apu.id().toString()));
             }
             geometryAndSafety(pdf);
         }
@@ -145,16 +144,16 @@ class ApuPdfFormatTest {
                     "10.00",
                     "2.000001",
                     "0.000123456",
-                    "18.0000%",
-                    "7.3000%MO")) assertTrue(text.contains(value), value + " missing: " + text);
+                    "18 %",
+                    "7.3 % MO")) assertTrue(text.contains(value), value + " missing: " + text);
             assertTrue(text.indexOf("Descripción") < text.indexOf("Herramienta Menor"));
             assertTrue(text.indexOf("@SUM(A1)") < text.indexOf("Herramienta Menor"));
             assertTrue(text.indexOf("EQUIPOS (M)") < text.indexOf("MANO DE OBRA (N)"));
             assertTrue(text.indexOf("MANO DE OBRA (N)") < text.indexOf("MATERIALES (O)"));
             assertTrue(text.indexOf("MATERIALES (O)") < text.indexOf("TRANSPORTE (P)"));
-            assertEquals(2, occurrences(text, "Subtotal EQUIPOS (M)"));
-            assertTrue(text.contains("Costo total 123.12"));
-            assertTrue(text.contains("Valor ofertado 123.12"));
+            assertEquals(2, occurrences(text, "SUBTOTAL M"));
+            assertTrue(text.contains("COSTO TOTAL DEL RUBRO 123.12"));
+            assertTrue(text.contains("VALOR OFERTADO 123.12"));
             assertTrue(text.indexOf("Legal ñ") < text.indexOf("Técnico ñ"));
             assertFalse(text.contains("999999"));
             assertFalse(text.contains("Costo directo ajustado"));
@@ -182,7 +181,7 @@ class ApuPdfFormatTest {
             String text = new PDFTextStripper().getText(pdf);
             for (String absent : List.of(
                     "Proyecto:",
-                    "Subtotal",
+                    "SUBTOTAL",
                     "MANO DE OBRA",
                     "TRANSPORTE",
                     "Legal ñ",
@@ -192,7 +191,7 @@ class ApuPdfFormatTest {
                     "Código: 1")) assertFalse(text.contains(absent), absent);
             assertTrue(text.contains("EQUIPOS"));
             assertTrue(text.contains("MATERIALES"));
-            assertTrue(text.contains("18.0%"));
+            assertTrue(text.contains("18 %"));
         }
     }
 
@@ -212,10 +211,10 @@ class ApuPdfFormatTest {
             d = ApuFixtures.apus(d, List.of(copy(a, a.codigo(), a.descripcion(), a.bloques(), pie)));
             try (var pdf = Loader.loadPDF(render(d))) {
                 String text = new PDFTextStripper().getText(pdf);
-                assertTrue(text.contains(precision == 0 ? "Costo directo 2" : "2.35"), text);
+                assertTrue(text.contains(precision == 0 ? "TOTAL COSTO DIRECTO (M+N+O+P) 2" : "2.35"), text);
                 assertTrue(text.contains(precision == 0 ? "-2" : "-2.36"), text);
-                assertTrue(text.contains(precision == 0 ? "Valor ofertado 3" : "2.50"), text);
-                assertTrue(text.contains("12.346%"));
+                assertTrue(text.contains(precision == 0 ? "VALOR OFERTADO 3" : "2.50"), text);
+                assertTrue(text.contains("12.346 %"));
                 assertTrue(text.contains("2.000001"));
                 assertTrue(text.contains("0.000123456"));
             }
@@ -255,12 +254,13 @@ class ApuPdfFormatTest {
             String all = new PDFTextStripper().getText(pdf);
             assertEquals(125, occurrences(all, "98765.43"));
             assertEquals(650 + 124 * 3, occurrences(all, "descripción"));
-            assertTrue(all.indexOf("FIN124") < all.indexOf("Costo directo"));
+            assertTrue(all.indexOf("FIN124") < all.indexOf("TOTAL COSTO DIRECTO"));
             for (int i = 0; i < 125; i++) assertTrue(all.contains("FIN" + i), "FIN" + i);
             int last = pdf.getNumberOfPages();
             for (int p = 1; p < last; p++) {
                 String text = page(pdf, p);
-                assertTrue(text.contains(a.id().toString()));
+                // La primera página lo lleva en el encabezado, con su número; las demás, arriba.
+                assertTrue(text.contains("Código: " + (p == 1 ? a.etiquetaCodigo() : a.codigo())), text);
                 assertFalse(text.contains("COD1"));
                 if (text.contains("descripción") || text.contains("FILA")) {
                     for (String header :
@@ -271,7 +271,7 @@ class ApuPdfFormatTest {
                 assertTrue(text.contains("Página " + p + " de " + last));
             }
             assertTrue(page(pdf, last).contains("Código: 2 COD1"));
-            assertTrue(page(pdf, last).contains("Costo total"));
+            assertTrue(page(pdf, last).contains("COSTO TOTAL DEL RUBRO"));
             geometryAndSafety(pdf);
         }
     }
@@ -387,8 +387,8 @@ class ApuPdfFormatTest {
                 d, List.of(copy(a, "C".repeat(2000), "IDENTIFICADOR", List.of(equipo, longMaterial), a.pie())));
         try (var pdf = Loader.loadPDF(render(d))) {
             String text = new PDFTextStripper().getText(pdf);
-            assertTrue(text.indexOf("Herramienta Menor 7.3000%MO") < text.indexOf("DESPUESHM"));
-            assertTrue(text.contains("Costo indirecto 12.3456% 4.99"));
+            assertTrue(text.indexOf("Herramienta Menor 7.3 % MO") < text.indexOf("DESPUESHM"));
+            assertTrue(text.contains("INDIRECTOS Y UTILIDAD % 12.3456 % 4.99"));
             assertEquals(1, occurrences(text, "87654.32"));
             assertEquals(2000, text.chars().filter(c -> c == 'W').count());
             assertEquals(2000, text.chars().filter(c -> c == 'w').count());
@@ -431,32 +431,51 @@ class ApuPdfFormatTest {
         }
     }
 
-    // ---- L4 (ApuDocumentoEvidenceIT): "APU " + id on every page in order; labeled footer at display HALF_UP ----
+    // ---- L4 (ApuDocumentoEvidenceIT): code on every page in order; labeled footer at display HALF_UP ----
+
+    /** Sin espacios ni saltos, que dependen del ancho, ni emojis, que la letra embebida no tiene. */
+    private static String flat(String text) {
+        return text.replaceAll("\\s+|[^\\x{0}-\\x{FFFF}]", "");
+    }
 
     private static void identityAndFooterParity(DocumentProjectionV1 projection) throws Exception {
         var apus = projection.snapshot().apuRender();
         int precision = projection.snapshot().display().precision();
         try (var pdf = Loader.loadPDF(render(projection))) {
             var textById = new LinkedHashMap<UUID, StringBuilder>();
+            int actual = -1;
             for (int i = 1; i <= pdf.getNumberOfPages(); i++) {
                 String text = page(pdf, i);
-                var id = apus.stream()
-                        .map(ApuView::id)
-                        .filter(uuid -> text.contains("APU " + uuid))
-                        .findFirst()
-                        .orElseThrow(() -> new AssertionError("page without APU identity"));
-                textById.computeIfAbsent(id, ignored -> new StringBuilder()).append(text);
+                // Cada APU abre página con el título; las demás llevan arriba su código y ninguna su identificador.
+                boolean first = text.contains("ANÁLISIS DE PRECIOS UNITARIOS");
+                if (first) actual++;
+                var apu = apus.get(actual);
+                if (!first)
+                    assertTrue(
+                            text.contains("Código: " + apu.codigo())
+                                    || text.contains("Código extenso (ver encabezado)"),
+                            text);
+                assertFalse(text.contains(apu.id().toString()), text);
+                textById.computeIfAbsent(apu.id(), ignored -> new StringBuilder())
+                        .append(text);
                 assertTrue(pdf.getPage(i - 1).getMediaBox().getWidth() > 0);
             }
             assertEquals(apus.stream().map(ApuView::id).toList(), new ArrayList<>(textById.keySet()));
             for (var a : apus) {
                 String text = textById.get(a.id()).toString();
+                // El encabezado lleva el código con su número; basta el comienzo, que uno enorme cambia de página.
+                String code = flat("Código: " + a.etiquetaCodigo());
+                assertTrue(flat(text).contains(code.substring(0, Math.min(60, code.length()))), text);
                 var values = List.of(
                         a.pie().costoDirecto(),
                         a.pie().costoIndirecto(),
                         a.pie().costoTotal(),
                         a.pie().valorOfertado());
-                var labels = List.of("Costo directo", "Costo indirecto", "Costo total", "Valor ofertado");
+                var labels = List.of(
+                        "TOTAL COSTO DIRECTO (M+N+O+P)",
+                        "INDIRECTOS Y UTILIDAD %",
+                        "COSTO TOTAL DEL RUBRO",
+                        "VALOR OFERTADO");
                 for (int i = 0; i < labels.size(); i++) {
                     String money = values.get(i)
                             .setScale(precision, RoundingMode.HALF_UP)

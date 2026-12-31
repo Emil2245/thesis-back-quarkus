@@ -25,6 +25,9 @@ public class BaseInsumosService {
     public static final int PAGE_SIZE_DEFAULT = 25;
     public static final long DESACTUALIZADO_DAYS = 90;
 
+    /** Seguido del id interno del proyecto. */
+    public static final String NOMBRE_BASE_PROYECTO = "Insumos del proyecto #";
+
     @Inject
     BaseInsumosRepository baseInsumosRepository;
 
@@ -34,17 +37,15 @@ public class BaseInsumosService {
     @Inject
     ProyectoRepository proyectoRepository;
 
-    /** Base PROYECTO del proyecto; la crea si no existe (cada proyecto tiene una). */
+    /**
+     * Base PROYECTO del proyecto. Nace con él y es una sola; si faltara la crea, y dos peticiones simultáneas
+     * acaban con la misma.
+     */
     @Transactional
     public BaseInsumos asegurarBaseProyecto(Long proyectoId) {
         return baseInsumosRepository.findByProyecto(proyectoId).orElseGet(() -> {
-            BaseInsumos base = new BaseInsumos();
-            base.nombre = "Insumos del proyecto #" + proyectoId;
-            base.tipo = TipoBase.PROYECTO;
-            base.proyectoId = proyectoId;
-            base.archivada = false;
-            baseInsumosRepository.persist(base);
-            return base;
+            baseInsumosRepository.crearDeProyectoSiFalta(proyectoId, NOMBRE_BASE_PROYECTO + proyectoId);
+            return obtenerBaseProyecto(proyectoId);
         });
     }
 
@@ -164,6 +165,13 @@ public class BaseInsumosService {
     public BaseInsumos obtenerCentralPorPublicId(UUID publicId) {
         return baseInsumosRepository
                 .findCentralByPublicId(publicId)
+                .orElseThrow(() -> ProblemaException.noEncontrado("Base central no encontrada"));
+    }
+
+    /** La que ve un usuario: una archivada es un 404. */
+    public BaseInsumos obtenerCentralActivaPorPublicId(UUID publicId) {
+        return baseInsumosRepository
+                .findCentralActivaByPublicId(publicId)
                 .orElseThrow(() -> ProblemaException.noEncontrado("Base central no encontrada"));
     }
 

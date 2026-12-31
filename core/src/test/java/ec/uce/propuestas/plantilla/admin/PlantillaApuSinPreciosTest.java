@@ -30,8 +30,8 @@ class PlantillaApuSinPreciosTest {
 
     @Test
     void snapshot_admin_reutiliza_writer_price_free() throws Exception {
-        String apuId = PlantillaApuAdminTestSupport.crearApuDeUsuario(mailbox, "owner-pricefree@ex.com", "P40-P");
         String adminToken = PlantillaApuAdminTestSupport.registrarSuperAdmin(ds, mailbox, "admin-pricefree@ex.com");
+        String apuId = PlantillaApuAdminTestSupport.crearApu(adminToken, "P40-P");
         String plantillaId = PlantillaApuAdminTestSupport.crearPlantilla(adminToken, apuId, "Price free");
 
         String snapshot = PlantillaApuAdminTestSupport.snapshotCrudo(ds, plantillaId);

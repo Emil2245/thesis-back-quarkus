@@ -1,0 +1,30 @@
+meta {
+  name: TC-08-00b2 — Capturar la versión 1 del proyecto (helper)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/proyectos/{{proyectoId}}/presupuestos
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{u1_access_token}}
+}
+
+script:post-response {
+  if (res.status === 200 && Array.isArray(res.body) && res.body.length > 0) {
+    bru.setVar("presupuestoId", res.body[0].presupuestoId);
+  }
+}
+
+tests {
+  test("Status 200 OK", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("El proyecto nace con una versión", function() {
+    expect(res.body.length).to.equal(1);
+  });
+}

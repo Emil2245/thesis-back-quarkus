@@ -1,4 +1,8 @@
 # 014 — Motor de cálculo: precisión natural, no-links, display global
+
+> **Sustituido en su regla de redondeo por el [plan 046](046-redondeo-oficial.md) (2026-12-22).**
+> El precio unitario ya no se trunca y no queda residual en GM-19 ni GM-20.
+
 - **Status (2026-08-28, cierre de implementación; cierre parcial GM-21):**
   **PARTIAL — IMPLEMENTATION COMPLETE, GM-21 CLEANUP DEFERRED.**
   T1 (workbook-consistent) + T2 (no-links estructural) + T3

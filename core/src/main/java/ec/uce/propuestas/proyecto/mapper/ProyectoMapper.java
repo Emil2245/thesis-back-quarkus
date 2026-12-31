@@ -26,6 +26,7 @@ public final class ProyectoMapper {
                 p.direccionInstitucional,
                 p.subdireccionInstitucional,
                 p.logo != null && p.logo.length > 0,
+                p.disponibleParaCopiar,
                 p.updatedAt);
     }
 }

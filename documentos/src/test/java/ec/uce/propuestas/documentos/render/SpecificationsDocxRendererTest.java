@@ -43,4 +43,35 @@ class SpecificationsDocxRendererTest {
             assertFalse(text.contains("costo_directo"), text);
         }
     }
+
+    @Test
+    void cadaLineaDeLaEspecificacionEsUnParrafoYLaHojaEsA4() throws Exception {
+        String texto = "1. DESCRIPCIÓN\r\nHormigón\u0000 de\u0008 210\n\n2. MEDICIÓN\rPor m3 \uD83D\uDE00\uD83D";
+        var projection = new SpecificationProjectionV1(
+                1,
+                UUID.fromString("01900000-0000-7000-8000-000000000001"),
+                "Hospital\u000B Solanda",
+                (short) 2027,
+                "Título\u0001",
+                "Subtítulo",
+                "2026-11-07",
+                List.of(new Specification("A-1", "Lo\u0002sa", "m2", texto)));
+
+        try (var document =
+                new XWPFDocument(new ByteArrayInputStream(SpecificationsDocxRenderer.renderizar(projection)))) {
+            var parrafos =
+                    document.getParagraphs().stream().map(p -> p.getText()).toList();
+            int titulo = parrafos.indexOf("1. A-1 — Losa [m2]");
+            assertEquals(
+                    List.of("1. DESCRIPCIÓN", "Hormigón de 210", "", "2. MEDICIÓN", "Por m3 \uD83D\uDE00"),
+                    parrafos.subList(titulo + 1, titulo + 6));
+            assertEquals("Título", parrafos.getFirst());
+            assertTrue(parrafos.get(2).startsWith("Proyecto: Hospital Solanda"), parrafos.get(2));
+
+            var seccion = document.getDocument().getBody().getSectPr();
+            assertEquals("11906", seccion.getPgSz().getW().toString());
+            assertEquals("16838", seccion.getPgSz().getH().toString());
+            assertEquals("1417", seccion.getPgMar().getLeft().toString());
+        }
+    }
 }

@@ -1,6 +1,5 @@
 package ec.uce.propuestas.presupuesto.service;
 
-import ec.uce.propuestas.common.ItemJerarquico;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.presupuesto.dto.CapituloCrearRequest;
 import ec.uce.propuestas.presupuesto.dto.CapituloEditarRequest;
@@ -58,10 +57,8 @@ import java.util.UUID;
  *       huecos ni empates),</li>
  *   <li>recomputa recursivamente el {@code item} de TODO el árbol
  *       ({@code padre.item + "." + orden}; raíz = {@code orden}), y</li>
- *   <li>Plan 023 — normaliza los {@code item} de los rubros directos de cada
- *       capítulo a {@code capitulo.item + "." + 1..n}, ordenando por {@code item}
- *       y desempate por {@code id}. Cierra el riesgo Plan 022 de un rubro con
- *       prefijo stale heredado de un capítulo que cambió de posición.</li>
+ *   <li>renumera los rubros directos de cada capítulo después de sus
+ *       subcapítulos ({@link NumeracionRubros}).</li>
  * </ol>
  *
  * <p>La escritura de los {@code item} se hace en <strong>dos pasadas</strong>
@@ -94,7 +91,7 @@ import java.util.UUID;
  *
  * <p>Decisión de seam: este servicio <strong>no</strong> introduce variantes
  * nuevas de {@link Alcance} (D-08 + DM §17 #17). Los APUs sobreviven al borrado
- * de un capítulo (D-09 + V001 §3): la cascade borra los rubros del subárbol y
+ * de un capítulo (D-09 + V001): la cascade borra los rubros del subárbol y
  * deja intacto el catálogo de APUs.</p>
  */
 @ApplicationScoped
@@ -119,6 +116,9 @@ public class CapituloService {
 
     @Inject
     RecalculoService recalculoService;
+
+    @Inject
+    NumeracionRubros numeracionRubros;
 
     /**
      * Plan 022 — crea un capítulo (raíz o sub) y devuelve el árbol recalculado
@@ -232,7 +232,7 @@ public class CapituloService {
      * Plan 022 — elimina un capítulo y todo su subárbol. Las FK
      * {@code capitulo.parent_id} y {@code rubro.capitulo_id} son
      * {@code ON DELETE CASCADE}, así que Postgres —no Hibernate— borra
-     * descendientes y rubros. Los APUs sobreviven (D-09 + V001 §3: la FK
+     * descendientes y rubros. Los APUs sobreviven (D-09 + V001: la FK
      * {@code rubro.apu_id → apu.id} es {@code ON DELETE RESTRICT}, y al
      * desaparecer los rubros el catálogo de APUs queda intacto y reutilizable).
      *
@@ -319,59 +319,9 @@ public class CapituloService {
         }
         capituloRepository.getEntityManager().flush();
 
-        // Plan 023 — tras renumerar el árbol de capítulos, los rubros
-        // directos de cada capítulo heredan un prefijo que puede quedar
-        // stale (p. ej. un rubro "1.1" bajo un capítulo que pasó a ser
-        // "3"). Se normaliza cada capítulo a
-        // {@code capitulo.item + "." + 1..n}, ordenando los rubros por
-        // {@code item} y desempate por {@code id}. Idempotente.
-        normalizarItemsDeRubros(todos);
-    }
-
-    /**
-     * Plan 023 (§6) — Normaliza los {@code item} de los rubros directos de
-     * cada capítulo a la forma contigua {@code capitulo.item + "." + 1..n}.
-     *
-     * <p>Reglas:
-     * <ul>
-     *   <li>Sort estable: {@code item} ascendente en orden <b>natural</b>
-     *       ({@link ec.uce.propuestas.common.ItemJerarquico}), desempata por
-     *       {@code id}. Plan 043 — antes se ordenaba como texto, y como el
-     *       bucle reasigna y persiste {@code item} según la posición en esta
-     *       lista, un capítulo con diez o más rubros quedaba barajado en la
-     *       base ("1.10" pasaba a ser "1.2").</li>
-     *   <li>Sólo se reescribe el campo {@code item}; precios, cantidades y
-     *       totales quedan intactos (el write-through del {@code recalcular}
-     *       posterior los propaga).</li>
-     *   <li>No se abre transacción propia (hereda la del caller).</li>
-     * </ul>
-     *
-     * <p>Se accede directamente a {@link RubroRepository} en lugar de
-     * delegar en {@code RubroService.compactarRubrosDelCapitulo} para no
-     * introducir un seam Plan023 → Plan022 desde este servicio: la
-     * determinación del prefijo vigente vive aquí porque este método
-     * corre justo después de fijar el {@code item} de los capítulos.</p>
-     */
-    private void normalizarItemsDeRubros(List<Capitulo> capitulos) {
-        boolean cambios = false;
-        for (Capitulo c : capitulos) {
-            List<Rubro> rubros = rubroRepository.listarPorCapitulo(c.id);
-            if (rubros.isEmpty()) {
-                continue;
-            }
-            rubros.sort(Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN)
-                    .thenComparing(r -> r.id));
-            for (int i = 0; i < rubros.size(); i++) {
-                String objetivo = c.item + "." + (i + 1);
-                if (!objetivo.equals(rubros.get(i).item)) {
-                    rubros.get(i).item = objetivo;
-                    cambios = true;
-                }
-            }
-        }
-        if (cambios) {
-            rubroRepository.getEntityManager().flush();
-        }
+        // El ítem de un rubro depende del de su capítulo y de cuántos
+        // subcapítulos directos tiene: ambos pueden haber cambiado.
+        numeracionRubros.renumerarPresupuesto(presupuestoId);
     }
 
     /**

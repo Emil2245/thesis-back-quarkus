@@ -22,6 +22,11 @@ quarkus:
       origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
       methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
       headers: accept,authorization,content-type,idempotency-key
+    # Solo JSON, y nunca lo marcado @Uncompressed (tokens y descargas). El nivel 1 ahorra casi lo mismo que el 6 con
+    # un tercio de CPU (plan 056). Queda fijo al compilar: una variable de entorno no lo cambia.
+    enable-compression: true
+    compress-media-types: application/json
+    compression-level: 1
 
   datasource:
     db-kind: postgresql
@@ -31,6 +36,9 @@ quarkus:
     # %dev and %prod override it below.
 
   hibernate-orm:
+    # Un recálculo puede tocar miles de filas: se envían en grupos, no de una en una (plan 054).
+    jdbc:
+      statement-batch-size: 50
     schema-management:
       strategy: validate
     log:
@@ -38,7 +46,6 @@ quarkus:
 
   flyway:
     migrate-at-start: true
-    baseline-on-migrate: true
     locations: db/migration
 
   smallrye-jwt:
@@ -113,10 +120,8 @@ app:
     precision: ${DISPLAY_PRECISION:2}
     precision-porcentaje: ${DISPLAY_PRECISION_PORCENTAJE:4}
   seed:
-    # Claves de las cuentas que siembra V004. Sin clave válida, en %prod la cuenta se desactiva al arrancar.
+    # Reemplaza al arrancar la clave pública de admin@uce.edu.ec, que en %prod no sirve para entrar (plan 059).
     admin-password: ${SEED_ADMIN_PASSWORD:}
-    john-password: ${SEED_JOHN_PASSWORD:}
-    ana-password: ${SEED_ANA_PASSWORD:}
 
 "%dev":
   smallrye:

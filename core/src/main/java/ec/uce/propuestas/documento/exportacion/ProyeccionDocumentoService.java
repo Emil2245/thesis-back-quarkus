@@ -86,7 +86,8 @@ public class ProyeccionDocumentoService {
                 p.mostrarNombreProyectoHeader,
                 p.enumerarApus,
                 p.mensajeFooter,
-                p.modoCodigoRubro.name());
+                p.modoCodigoRubro.name(),
+                p.reglaRedondeo());
         var responsables = firmantes.listarDeProyecto(proyecto.id).stream()
                 .map(f -> {
                     exigir(Objects.equals(f.proyectoId, proyecto.id) && f.publicId != null, "Firmante ilegible");
@@ -146,19 +147,23 @@ public class ProyeccionDocumentoService {
         Map<Long, List<ec.uce.propuestas.apu.entity.ApuDetalle>> detallesPorSeccion = new HashMap<>();
         for (var s : allSections) detallesPorSeccion.put(s.id, new ArrayList<>());
         for (var d : allDetails) detallesPorSeccion.get(d.seccionId).add(d);
+        // Agrupadas una vez: buscarlas en la lista entera por cada APU crece con el cuadrado (plan 054).
+        Map<Long, List<ec.uce.propuestas.apu.entity.ApuSeccion>> seccionesPorApu = new HashMap<>();
+        for (var s : allSections)
+            seccionesPorApu
+                    .computeIfAbsent(s.apuId, ignored -> new ArrayList<>())
+                    .add(s);
         for (Long id : identities) {
             var a = scopedApus.get(id);
             apuIds.put(id, a.publicId);
             List<SnapshotDocumento.Seccion> blocks = new ArrayList<>();
-            var ss = allSections.stream()
-                    .filter(s -> Objects.equals(s.apuId, a.id))
+            var ss = seccionesPorApu.getOrDefault(a.id, List.of()).stream()
                     .sorted(Comparator.comparingInt(s -> s.tipo.ordinal()))
                     .toList();
             for (var s : ss) {
                 exigir(Objects.equals(s.apuId, a.id), "Sección ilegible");
                 List<SnapshotDocumento.Detalle> rows = new ArrayList<>();
-                for (var d : allDetails) {
-                    if (!Objects.equals(d.seccionId, s.id)) continue;
+                for (var d : detallesPorSeccion.get(s.id)) {
                     exigir(Objects.equals(d.seccionId, s.id) && d.publicId != null, "Detalle ilegible");
                     var i = d.insumoId == null ? null : inputs.get(d.insumoId);
                     exigir(d.insumoId == null || i != null, "Insumo ilegible");
@@ -200,6 +205,7 @@ public class ProyeccionDocumentoService {
                     a.unidad,
                     a.especificacionTecnica,
                     a.porcentajeIndirecto,
+                    a.porcentajeHerramientaMenor,
                     a.costoDirecto,
                     a.costoIndirecto,
                     a.costoTotal,

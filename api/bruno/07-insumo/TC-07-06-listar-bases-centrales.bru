@@ -1,7 +1,7 @@
 meta {
   name: TC-07-06 — Listar bases centrales (P-13)
   type: http
-  seq: 7
+  seq: 8
 }
 
 get {
@@ -25,7 +25,7 @@ tests {
     expect(res.status).to.equal(200);
   });
 
-  test("Base central IESS presente", function() {
+  test("Bases centrales presentes", function() {
     expect(res.body).to.be.an("array");
     expect(res.body[0].tipo).to.equal("CENTRAL");
     expect(res.body[0].totalInsumos).to.be.at.least(1);

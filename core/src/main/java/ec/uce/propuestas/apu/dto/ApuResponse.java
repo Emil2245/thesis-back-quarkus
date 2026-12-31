@@ -27,7 +27,10 @@ public record ApuResponse(
         BigDecimal costoDirecto,
         BigDecimal costoIndirecto,
         BigDecimal costoTotal,
+        BigDecimal precioUnitario,
         BigDecimal porcentajeIndirecto,
         BigDecimal porcentajeIndirectoEfectivo,
+        BigDecimal porcentajeHerramientaMenor,
+        BigDecimal porcentajeHerramientaMenorEfectivo,
         List<ApuSeccionResponse> secciones,
         List<AdvertenciaPlantillaResponse> advertencias) {}

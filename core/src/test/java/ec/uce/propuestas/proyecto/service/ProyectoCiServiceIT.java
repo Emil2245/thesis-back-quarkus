@@ -108,8 +108,8 @@ class ProyectoCiServiceIT {
 
     private String ciRate(String proyectoPublicId) throws Exception {
         try (Connection con = ds.getConnection();
-                PreparedStatement ps =
-                        con.prepareStatement("SELECT pp.porcentaje_indirecto::text FROM parametros_proyecto pp "
+                PreparedStatement ps = con.prepareStatement(
+                        "SELECT pp.porcentaje_indirecto::numeric(5,4)::text FROM parametros_proyecto pp "
                                 + "JOIN proyecto pr ON pr.id=pp.proyecto_id WHERE pr.public_id=?::uuid")) {
             ps.setString(1, proyectoPublicId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -171,8 +171,8 @@ class ProyectoCiServiceIT {
 
     private String overrideCi(String apuPublicId) throws Exception {
         try (Connection con = ds.getConnection();
-                PreparedStatement ps =
-                        con.prepareStatement("SELECT porcentaje_indirecto FROM apu WHERE public_id=?::uuid")) {
+                PreparedStatement ps = con.prepareStatement(
+                        "SELECT porcentaje_indirecto::numeric(5,4) FROM apu WHERE public_id=?::uuid")) {
             ps.setString(1, apuPublicId);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -253,8 +253,7 @@ class ProyectoCiServiceIT {
             }
             long insumoId;
             long baseId;
-            try (PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO base_insumos (nombre, tipo, proyecto_id, archivada) VALUES ('CI Base', 'PROYECTO', ?, FALSE) RETURNING id")) {
+            try (PreparedStatement ps = con.prepareStatement("SELECT id FROM base_insumos WHERE proyecto_id = ?")) {
                 ps.setLong(1, proyectoInterno);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
@@ -435,7 +434,7 @@ class ProyectoCiServiceIT {
                         "SELECT total::text FROM presupuesto WHERE version=2 AND proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "100.0000",
+                "100.00000000",
                 value(
                         "SELECT a.peso_ponderado::text FROM actividad a JOIN cronograma c ON c.id=a.cronograma_id JOIN presupuesto p ON p.id=c.presupuesto_id WHERE p.version=2 AND p.proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));
@@ -484,11 +483,11 @@ class ProyectoCiServiceIT {
                 .body("cantidadOverrides", is(0));
         org.junit.jupiter.api.Assertions.assertNull(overrideCi(apuPublicId(apuV2)));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "14.175000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV1, proyectoId));
+                "14.180000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV1, proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "14.175000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV2, proyectoId));
+                "14.180000", value("SELECT costo_total::text FROM apu WHERE id=" + apuV2, proyectoId));
         org.junit.jupiter.api.Assertions.assertEquals(
-                "28.340000",
+                "28.360000",
                 value(
                         "SELECT total::text FROM presupuesto WHERE version=2 AND proyecto_id=(SELECT id FROM proyecto WHERE public_id=?::uuid)",
                         proyectoId));
@@ -763,14 +762,14 @@ class ProyectoCiServiceIT {
     }
 
     @Test
-    void rechaza_porcentaje_indirecto_con_mas_de_cuatro_decimales_sin_redondear() throws Exception {
+    void rechaza_porcentaje_indirecto_con_mas_de_seis_decimales_sin_redondear() throws Exception {
         String token = AuthSupport.registrarConToken(mailbox, "project-ci-scale@ex.com");
         String proyectoId = crearProyecto(token);
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of(
-                        "porcentajeIndirecto", "0.12345",
+                        "porcentajeIndirecto", "0.1234567",
                         "ciIndividualHabilitado", true,
                         "politicaOverrides", "PRESERVAR"))
                 .when()

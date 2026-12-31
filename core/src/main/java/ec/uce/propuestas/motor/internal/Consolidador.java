@@ -12,22 +12,11 @@ import java.util.Map;
 /**
  * Package-private helper. Consolidates a full VersionSnapshot into a VersionCalculada.
  *
- * <p><b>Rounding policy (Plan 014, workbook-consistent 2026-08-28):</b>
- * the motor returns EXACT {@code BigDecimal} values at natural precision.
- * The unico rounding inside the motor es la <b>frontera APU -&gt; Rubro</b>
- * aplicada en {@link #precioTotalFrontera}:
- * <ul>
- *   <li>{@code precioUnitario = apu.costoTotal().setScale(2, RoundingMode.DOWN)}
- *       (unica aplicacion de {@code DOWN}; reproduce el workbook IESS).</li>
- *   <li>{@code precioTotal = cantidad * precioUnitario} retenido a
- *       <b>escala 6 {@code HALF_UP}</b> (escala de persistencia
- *       {@code NUMERIC(14,6)}); <b>no</b> se trunca cada {@code precioTotal}
- *       a 2 dp.</li>
- * </ul>
- * Capitulo y {@code totalGeneral} agregan esos {@code precioTotal} a
- * escala 6 (sin recomputar desde {@code apu.costoTotal} sin redondear); la
- * presentacion/assertion canonica a 2 dp {@code HALF_UP} ocurre solo en
- * display/assertion.
+ * <p><b>Redondeo (plan 048).</b> El precio unitario del rubro es {@link ApuCalculado#precioUnitario()}
+ * tal cual: aquí no se vuelve a redondear. {@code precioTotal = cantidad × precioUnitario} sigue el
+ * punto {@code renglon} de la regla y se conserva a escala 6; los totales de capítulo y el total
+ * general suman esos importes. Los 2 decimales del total son de presentación, como en el presupuesto
+ * publicado de Tulcán (redondear allí cada renglón daría 395 115.36 en lugar de 395 115.32).
  */
 public final class Consolidador {
 
@@ -45,17 +34,17 @@ public final class Consolidador {
         Map<String, ApuCalculado> apusCalculados = new LinkedHashMap<>();
         collectAndComputeApus(v.capitulosRaiz(), params, apusCalculados);
 
-        // 2. Build rubros with computed prices (frontera APU→Rubro DOWN 2dp).
+        // 2. Build rubros with computed prices (PU = precio unitario del APU).
         List<RubroConPrecio> rubros = new ArrayList<>();
-        collectRubros(v.capitulosRaiz(), apusCalculados, rubros);
+        collectRubros(v.capitulosRaiz(), apusCalculados, params.regla(), rubros);
 
         // 3. Compute chapter totals (flat, in-order traversal).
-        //    Aggregate the same already-rounded rubro precioTotal (no recomputation
+        //    Aggregate the same rubro precioTotal (no recomputation
         //    from raw apu.costoTotal).
         List<CapituloConTotal> capitulos = new ArrayList<>();
         BigDecimal totalGeneral = BigDecimal.ZERO;
         for (CapituloSnapshot cap : v.capitulosRaiz()) {
-            BigDecimal capTotal = computeCapituloTotal(cap, apusCalculados, capitulos);
+            BigDecimal capTotal = computeCapituloTotal(cap, apusCalculados, params.regla(), capitulos);
             totalGeneral = totalGeneral.add(capTotal);
         }
         totalGeneral = totalGeneral.setScale(SCALE, RoundingMode.HALF_UP);
@@ -106,70 +95,47 @@ public final class Consolidador {
         }
     }
 
-    /**
-     * Shared helper for the frontera APU → Rubro — regla workbook-consistent
-     * (corrección plan 014, 2026-08-28).
-     *
-     * <ul>
-     *   <li>{@code precioUnitario = apu.costoTotal().setScale(2, RoundingMode.DOWN)}
-     *       (única aplicación de {@code DOWN}; reproduce el workbook IESS donde
-     *       el precio unitario tipeado se trunca a 2 dp).</li>
-     *   <li>{@code precioTotal = cantidad × precioUnitario}, retenido a la escala
-     *       de persistencia 6 ({@code NUMERIC(14,6)}) con {@code HALF_UP} aplicado
-     *       únicamente en esta frontera de resultado. <b>No</b> se trunca cada
-     *       {@code precioTotal} a 2 dp: el workbook IESS multiplica
-     *       {@code cantidad × PU_2dp} a precisión completa y suma a escala
-     *       completa antes de presentar a 2 dp.</li>
-     * </ul>
-     *
-     * <p>Usado por {@link #collectRubros} (para poblar {@code RubroConPrecio})
-     * y por {@link #computeCapituloTotal} (para agregar totales de capítulo),
-     * garantizando que la suma de los totales de capítulo sea exactamente la
-     * suma de los mismos {@code precioTotal} a escala 6.
-     */
-    private static BigDecimal precioTotalFrontera(RubroSnapshot r, ApuCalculado apu) {
-        BigDecimal precioUnitario = apu.costoTotal().setScale(2, RoundingMode.DOWN);
-        return r.cantidad().multiply(precioUnitario, MC).setScale(SCALE, RoundingMode.HALF_UP);
+    private static BigDecimal precioTotal(RubroSnapshot r, ApuCalculado apu, ReglaRedondeo regla) {
+        return regla.redondear(r.cantidad().multiply(apu.precioUnitario()), regla.renglon())
+                .setScale(SCALE, RoundingMode.HALF_UP);
     }
 
     private static void collectRubros(
-            List<CapituloSnapshot> caps, Map<String, ApuCalculado> apus, List<RubroConPrecio> result) {
+            List<CapituloSnapshot> caps,
+            Map<String, ApuCalculado> apus,
+            ReglaRedondeo regla,
+            List<RubroConPrecio> result) {
         for (CapituloSnapshot cap : caps) {
-            collectRubros(cap.subcapitulos(), apus, result);
+            collectRubros(cap.subcapitulos(), apus, regla, result);
             for (RubroSnapshot r : cap.rubros()) {
                 ApuCalculado apu = apus.get(r.apu().codigo());
-                BigDecimal precioUnitario = apu.costoTotal().setScale(2, RoundingMode.DOWN);
-                BigDecimal precioTotal = precioTotalFrontera(r, apu);
-                result.add(new RubroConPrecio(r.codigo(), r.cantidad(), precioUnitario, precioTotal));
+                result.add(
+                        new RubroConPrecio(r.codigo(), r.cantidad(), apu.precioUnitario(), precioTotal(r, apu, regla)));
             }
         }
     }
 
     /**
      * Recursively compute chapter total aggregating the SAME {@code precioTotal}
-     * (derived from the DOWN-rounded unit price and retained at scale 6)
-     * that was produced by the frontera in
-     * {@link #collectRubros}. This guarantees that {@code totalGeneral} = sum of
+     * produced by {@link #precioTotal(RubroSnapshot, ApuCalculado, ReglaRedondeo)}. This guarantees that {@code totalGeneral} = sum of
      * chapter totals = sum of rubro {@code precioTotal}, all at the same scale.
      *
      * <p>Appends this chapter (and sub-chapters) to the flat list.
      */
     private static BigDecimal computeCapituloTotal(
-            CapituloSnapshot cap, Map<String, ApuCalculado> apus, List<CapituloConTotal> result) {
+            CapituloSnapshot cap, Map<String, ApuCalculado> apus, ReglaRedondeo regla, List<CapituloConTotal> result) {
         BigDecimal total = BigDecimal.ZERO;
 
         // Sub-chapters first
         for (CapituloSnapshot sub : cap.subcapitulos()) {
-            BigDecimal subTotal = computeCapituloTotal(sub, apus, result);
+            BigDecimal subTotal = computeCapituloTotal(sub, apus, regla, result);
             total = total.add(subTotal);
         }
 
-        // Direct rubros — use the SAME frontera formula so the sum matches
-        // the per-rubro RubroConPrecio produced by collectRubros.
+        // Direct rubros — same formula as collectRubros, so the sums match.
         for (RubroSnapshot r : cap.rubros()) {
             ApuCalculado apu = apus.get(r.apu().codigo());
-            BigDecimal precioTotal = precioTotalFrontera(r, apu);
-            total = total.add(precioTotal);
+            total = total.add(precioTotal(r, apu, regla));
         }
 
         total = total.setScale(SCALE, RoundingMode.HALF_UP);

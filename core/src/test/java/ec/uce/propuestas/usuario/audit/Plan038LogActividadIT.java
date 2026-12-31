@@ -141,7 +141,7 @@ class Plan038LogActividadIT {
         authService.cambiarPassword("audit@ex.com", new PasswordCambiarRequest("Pass1234", "NewPass99", "NewPass99"));
 
         mailbox.clear();
-        authService.iniciarRecuperacion("audit@ex.com");
+        authService.iniciarRecuperacion("audit@ex.com", java.time.Duration.ofSeconds(60));
         authService.restablecerPassword(
                 new RestablecerPasswordRequest(tokenCorreo("reset", "audit@ex.com"), "ResetPass9", "ResetPass9"));
 
@@ -167,7 +167,7 @@ class Plan038LogActividadIT {
     }
 
     @Test
-    void proyecto_emite_crear_editar_eliminar_y_duplicado_sigue_sin_productor() {
+    void proyecto_emite_crear_editar_y_eliminar_pero_no_duplicado() {
         Usuario usuario = insertarUsuario("proyecto@ex.com");
         var creado = proyectoService.crear(usuario.id, proyectoRequest("Auditoría"));
         proyectoService.actualizar(usuario.id, creado.id(), proyectoEditarRequest("Auditoría editada"));
@@ -239,7 +239,9 @@ class Plan038LogActividadIT {
         var creado = apuCrudService
                 .crear(presupuesto.id, new ApuCrearRequest("APU-AUD", "APU auditoría", "u"), contexto.usuario.id)
                 .apu();
-        Apu apu = apuRepository.findByPublicId(creado.id()).orElseThrow();
+        Apu apu = apuRepository
+                .findByPublicIdAndOwnerScope(creado.id(), contexto.usuario.id)
+                .orElseThrow();
 
         apuCrudService.editarCabecera(
                 apu.id,
@@ -312,10 +314,11 @@ class Plan038LogActividadIT {
                 "AUD-E",
                 "Editado",
                 (short) 2026,
-                LocalDate.of(2026, 1, 2),
+                JsonNullable.of(LocalDate.of(2026, 1, 2)),
                 (short) 31,
                 "MES",
                 "Dirección",
+                null,
                 null);
     }
 

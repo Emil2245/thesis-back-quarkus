@@ -1,6 +1,8 @@
 package ec.uce.propuestas.apu.dto;
 
+import ec.uce.propuestas.common.LimitesNumericos;
 import ec.uce.propuestas.common.ReglaPrecio;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -28,7 +30,10 @@ import org.openapitools.jackson.nullable.JsonNullable;
  * campo editable en HM devuelve 409 {@code fila-protegida}.
  */
 public record ApuDetallePatchRequest(
+        @DecimalMax(value = LimitesNumericos.CANTIDAD_MAX, message = LimitesNumericos.MENSAJE_CANTIDAD)
         JsonNullable<BigDecimal> cantidad,
+
+        @DecimalMax(value = LimitesNumericos.RENDIMIENTO_MAX, message = LimitesNumericos.MENSAJE_RENDIMIENTO)
         JsonNullable<BigDecimal> rendimiento,
 
         @Digits(

@@ -381,9 +381,9 @@ class RecalculoServiceIT {
 
         recalculoService.recalcular(new Alcance.Apu(apuId));
 
-        // 1 MO row + HM 5% × 8 = 0.4 → CD = 8.4; %CI=18 → CI = 1.512; CT = 9.912
+        // 1 MO row + HM 5% × 8 = 0.4 → CD = 8.4; %CI=18 → CI = 1.512 → 1.51; CT = 9.91
         BigDecimal expected =
-                new BigDecimal("8.4").add(new BigDecimal("1.512")).setScale(6, java.math.RoundingMode.HALF_UP);
+                new BigDecimal("8.4").add(new BigDecimal("1.51")).setScale(6, java.math.RoundingMode.HALF_UP);
         assertEquals(
                 0,
                 expected.compareTo(leerApuCostoTotal(apuId).setScale(6, java.math.RoundingMode.HALF_UP)),

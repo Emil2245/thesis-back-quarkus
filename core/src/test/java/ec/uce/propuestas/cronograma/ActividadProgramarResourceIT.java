@@ -262,9 +262,9 @@ class ActividadProgramarResourceIT {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("operacion", "REEMPLAZAR_AVANCES");
         Map<String, String> mapa = new LinkedHashMap<>();
-        mapa.put("1", "30.0000");
-        mapa.put("3", "20.0000");
-        mapa.put("5", "50.0000");
+        mapa.put("1", "30.00000000");
+        mapa.put("3", "20.00000000");
+        mapa.put("5", "50.00000000");
         body.put("avancePorPeriodo", mapa);
 
         given().contentType(JSON)
@@ -274,12 +274,12 @@ class ActividadProgramarResourceIT {
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.1", equalTo("30.0000"))
-                .body("actividades[0].avancePorPeriodo.3", equalTo("20.0000"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("50.0000"));
+                .body("actividades[0].avancePorPeriodo.1", equalTo("30.00000000"))
+                .body("actividades[0].avancePorPeriodo.3", equalTo("20.00000000"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("50.00000000"));
 
         assertEquals(
-                "{\"1\": \"30.0000\", \"3\": \"20.0000\", \"5\": \"50.0000\"}".replace(" ", ""),
+                "{\"1\": \"30.00000000\", \"3\": \"20.00000000\", \"5\": \"50.00000000\"}".replace(" ", ""),
                 avancePersistido(actividadId).replace(" ", ""));
         assertEquals(1L, contarEventoCronograma("programar.reemplazar_avances"));
     }
@@ -372,9 +372,9 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        // La actividad 1.1 tiene peso 16.6667 (1/6 × 100). La base truncada es
-        // 5.5555 y el resto de 2 unidades va a los dos últimos períodos:
-        // 5.5555,5.5556,5.5556. Σ exacta = 16.6667.
+        // La actividad 1.1 tiene peso 16.66666667 (1/6 × 100). La base truncada es
+        // 5.55555555 y el resto de 2 unidades va a los dos últimos períodos:
+        // 5.55555555,5.55555556,5.55555556. Σ exacta = 16.66666667.
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of("operacion", "DISTRIBUIR_UNIFORME", "periodos", List.of(1, 3, 5)))
@@ -383,9 +383,9 @@ class ActividadProgramarResourceIT {
                 .then()
                 .statusCode(200)
                 .body("actividades[0].avancePorPeriodo.size()", equalTo(3))
-                .body("actividades[0].avancePorPeriodo.1", equalTo("5.5555"))
-                .body("actividades[0].avancePorPeriodo.3", equalTo("5.5556"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("5.5556"));
+                .body("actividades[0].avancePorPeriodo.1", equalTo("5.55555555"))
+                .body("actividades[0].avancePorPeriodo.3", equalTo("5.55555556"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("5.55555556"));
         assertEquals(1L, contarEventoCronograma("programar.distribuir_uniforme"));
     }
 
@@ -407,7 +407,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"6.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"6.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -434,7 +434,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"3.0000\",\"2\":\"3.0000\",\"6\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"3.00000000\",\"2\":\"3.00000000\",\"6\":\"1.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -462,7 +462,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"3\":\"1.5000\",\"4\":\"2.5000\"}");
+        sembrarAvance(actividadId, "{\"3\":\"1.50000000\",\"4\":\"2.50000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -471,8 +471,8 @@ class ActividadProgramarResourceIT {
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.7", equalTo("1.5000"))
-                .body("actividades[0].avancePorPeriodo.8", equalTo("2.5000"))
+                .body("actividades[0].avancePorPeriodo.7", equalTo("1.50000000"))
+                .body("actividades[0].avancePorPeriodo.8", equalTo("2.50000000"))
                 .body("actividades[0].avancePorPeriodo.3", is((String) null))
                 .body("actividades[0].avancePorPeriodo.4", is((String) null));
         assertEquals(1L, contarEventoCronograma("programar.mover_segmento"));
@@ -496,7 +496,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"1.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -506,9 +506,9 @@ class ActividadProgramarResourceIT {
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.3", equalTo("0.3333"))
-                .body("actividades[0].avancePorPeriodo.4", equalTo("0.3333"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("0.3334"));
+                .body("actividades[0].avancePorPeriodo.3", equalTo("0.33333333"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("0.33333333"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("0.33333334"));
         assertEquals(1L, contarEventoCronograma("programar.redimensionar_segmento"));
     }
 
@@ -526,7 +526,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"1.0000\",\"8\":\"2.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"1.00000000\",\"8\":\"2.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -569,7 +569,7 @@ class ActividadProgramarResourceIT {
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + tokenA)
-                .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("1", "1.0000")))
+                .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("1", "1.00000000")))
                 .when()
                 .patch("/api/v1/cronogramas/" + cronogramaA + "/actividades/" + actividadB)
                 .then()
@@ -662,7 +662,7 @@ class ActividadProgramarResourceIT {
                             "operacion",
                             "REEMPLAZAR_AVANCES",
                             "avancePorPeriodo",
-                            Map.of("1", "50.0000", "2", "50.0000")))
+                            Map.of("1", "50.00000000", "2", "50.00000000")))
                     .when()
                     .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId);
         };
@@ -693,7 +693,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"1.00000000\"}");
 
         Long presupuestoInterno = internalId("presupuesto", presupuestoId);
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -707,7 +707,7 @@ class ActividadProgramarResourceIT {
 
             Future<Response> esperando = pool.submit(() -> given().contentType(JSON)
                     .header("Authorization", "Bearer " + token)
-                    .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("6", "2.0000")))
+                    .body(Map.of("operacion", "REEMPLAZAR_AVANCES", "avancePorPeriodo", Map.of("6", "2.00000000")))
                     .when()
                     .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId));
 
@@ -765,7 +765,7 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"1\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"1\":\"1.00000000\"}");
 
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
@@ -775,7 +775,7 @@ class ActividadProgramarResourceIT {
                 .then()
                 .statusCode(400);
 
-        // El mapa original {"1":"1.0000"} sigue intacto
+        // El mapa original {"1":"1.00000000"} sigue intacto
         assertTrue(avancePersistido(actividadId).contains("\"1\""));
     }
 
@@ -797,9 +797,9 @@ class ActividadProgramarResourceIT {
                 .statusCode(200)
                 .extract()
                 .path("actividades[0].id");
-        sembrarAvance(actividadId, "{\"3\":\"0.0000\",\"4\":\"1.0000\"}");
+        sembrarAvance(actividadId, "{\"3\":\"0.00000000\",\"4\":\"1.00000000\"}");
 
-        // Mover [3,4] (incluye el 0.0000 como activo) +1 → 4,5
+        // Mover [3,4] (incluye el 0.00000000 como activo) +1 → 4,5
         given().contentType(JSON)
                 .header("Authorization", "Bearer " + token)
                 .body(Map.of("operacion", "MOVER_SEGMENTO", "inicio", 3, "fin", 4, "delta", 1))
@@ -807,8 +807,8 @@ class ActividadProgramarResourceIT {
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.4", equalTo("0.0000"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("1.0000"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("0.00000000"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("1.00000000"))
                 .body("actividades[0].segmentos[0].inicio", equalTo(4))
                 .body("actividades[0].segmentos[0].fin", equalTo(5));
     }
@@ -843,9 +843,9 @@ class ActividadProgramarResourceIT {
                 .patch("/api/v1/cronogramas/" + cronogramaId + "/actividades/" + actividadId)
                 .then()
                 .statusCode(200)
-                .body("actividades[0].avancePorPeriodo.2", equalTo("1.0000"))
-                .body("actividades[0].avancePorPeriodo.4", equalTo("3.5000"))
-                .body("actividades[0].avancePorPeriodo.5", equalTo("1.5000"));
+                .body("actividades[0].avancePorPeriodo.2", equalTo("1.00000000"))
+                .body("actividades[0].avancePorPeriodo.4", equalTo("3.50000000"))
+                .body("actividades[0].avancePorPeriodo.5", equalTo("1.50000000"));
 
         given().header("Authorization", "Bearer " + token)
                 .when()

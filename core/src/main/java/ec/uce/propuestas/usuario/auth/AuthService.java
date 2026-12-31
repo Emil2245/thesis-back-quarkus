@@ -2,6 +2,7 @@ package ec.uce.propuestas.usuario.auth;
 
 import ec.uce.propuestas.common.ErrorPayload;
 import ec.uce.propuestas.common.ProblemaException;
+import ec.uce.propuestas.usuario.Rol;
 import ec.uce.propuestas.usuario.TipoToken;
 import ec.uce.propuestas.usuario.TokenUsuario;
 import ec.uce.propuestas.usuario.Usuario;
@@ -10,8 +11,10 @@ import ec.uce.propuestas.usuario.audit.EventoLogActividad;
 import ec.uce.propuestas.usuario.audit.service.LogActividadService;
 import ec.uce.propuestas.usuario.auth.dto.*;
 import ec.uce.propuestas.usuario.auth.mail.EnviadorCorreo;
+import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -49,6 +52,11 @@ public class AuthService {
     @Inject
     LimiteIntentosService limiteIntentos;
 
+    @Inject
+    CuentasSembradas cuentasSembradas;
+
+    boolean prod = ConfigUtils.isProfileActive("prod");
+
     @ConfigProperty(name = "app.privacidad.version", defaultValue = "2026-10")
     String politicaVersion;
 
@@ -70,7 +78,7 @@ public class AuthService {
 
         Usuario u = new Usuario();
         u.nombre = req.nombre();
-        u.email = req.email();
+        u.email = UsuarioRepository.normalizarEmail(req.email());
         u.passwordHash = passwordService.hash(req.password());
         registrarConsentimiento(u);
         usuarioRepo.persist(u);
@@ -112,7 +120,7 @@ public class AuthService {
         if (usuarioRepo.isEmailTaken(nuevo)) {
             throw emailOcupado();
         }
-        u.email = nuevo;
+        u.email = UsuarioRepository.normalizarEmail(nuevo);
         try {
             usuarioRepo.flush();
         } catch (ConstraintViolationException e) {
@@ -129,6 +137,7 @@ public class AuthService {
                 "email-ya-registrado", "El correo ya está en uso por otra cuenta; su correo actual no cambia");
     }
 
+    /** Nunca dice si reenvió: un 429 solo para las cuentas sin verificar revelaría que existen. */
     @Transactional
     public void reenviarVerificacion(String email, Duration cooldown) {
         var optUser = usuarioRepo.findByEmail(email);
@@ -141,9 +150,8 @@ public class AuthService {
             return; // already verified — silently ignore
         }
 
-        var latest = tokenService.findLatestToken(u.id, TipoToken.VERIFICACION_EMAIL);
-        if (latest != null && latest.createdAt.isAfter(Instant.now().minus(cooldown))) {
-            throw error(429, "cooldown-activo", "Debe esperar antes de reenviar el correo de verificación");
+        if (tienePendienteReciente(u, TipoToken.VERIFICACION_EMAIL, cooldown)) {
+            return;
         }
 
         Instant expiresAt = Instant.now().plus(tokenService.verificacionTtl());
@@ -182,6 +190,7 @@ public class AuthService {
         if (!u.activo) {
             throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
         }
+        exigirClavePropia(u);
 
         String accessToken = tokenService.mintAccessToken(u);
         String refreshRaw = tokenService.issueRefreshToken(u, req.recordarSesion());
@@ -201,6 +210,7 @@ public class AuthService {
         if (!u.activo) {
             throw error(403, "cuenta-desactivada", "La cuenta está desactivada");
         }
+        exigirClavePropia(u);
 
         // Rotate: revoke old, issue new
         var optNewRaw = tokenService.rotateRefreshToken(rawRefreshToken);
@@ -229,14 +239,21 @@ public class AuthService {
     // Password recovery
     // -----------------------------------------------------------------------
 
+    /** Solo vale el último enlace y no se envía otro hasta pasada la espera. La respuesta es siempre la misma. */
     @Transactional
-    public void iniciarRecuperacion(String email) {
+    public void iniciarRecuperacion(String email, Duration cooldown) {
         var optUser = usuarioRepo.findByEmail(email);
         if (optUser.isEmpty()) {
             // Anti-enumeration: do nothing, caller always returns 202
             return;
         }
         Usuario u = optUser.get();
+        // Dos peticiones a la vez, o una con la baja de la cuenta, pasan de una en una.
+        usuarioRepo.getEntityManager().refresh(u, LockModeType.PESSIMISTIC_WRITE);
+        if (!u.activo || tienePendienteReciente(u, TipoToken.RESET_PASSWORD, cooldown)) {
+            return;
+        }
+        tokenService.invalidarPendientes(u.id, TipoToken.RESET_PASSWORD);
         Instant expiresAt = Instant.now().plus(tokenService.resetTtl());
         String raw = tokenService.issueOneTimeToken(u, TipoToken.RESET_PASSWORD, tokenService.resetTtl(), u.email);
         enviadorCorreo.enviarReset(u.email, raw, expiresAt);
@@ -353,6 +370,14 @@ public class AuthService {
     // Helpers
     // -----------------------------------------------------------------------
 
+    /** Si el último enlace de ese tipo sigue sin usar y se envió hace menos de {@code cooldown}. */
+    private boolean tienePendienteReciente(Usuario u, TipoToken tipo, Duration cooldown) {
+        TokenUsuario ultimo = tokenService.findLatestToken(u.id, tipo);
+        return ultimo != null
+                && ultimo.usadoEn == null
+                && ultimo.createdAt.isAfter(Instant.now().minus(cooldown));
+    }
+
     /**
      * Al cambiar la contraseña se cierran las sesiones (D-03) y se anulan los enlaces pendientes que
      * también darían acceso a la cuenta (H-6.3): restablecer la contraseña y cambiar el correo.
@@ -361,6 +386,22 @@ public class AuthService {
         tokenService.revokeAllRefreshTokensForUser(usuarioId);
         tokenService.invalidarPendientes(usuarioId, TipoToken.RESET_PASSWORD);
         tokenService.invalidarPendientes(usuarioId, TipoToken.CAMBIO_EMAIL);
+    }
+
+    /**
+     * En producción un administrador no entra ni renueva la sesión con una contraseña de prueba pública (plan 059).
+     * Se mira el hash y no el correo ni cómo llegó ahí: cubre también el cambio de contraseña, el enlace de
+     * recuperación, la invitación y el ascenso de otra cuenta. No escribe nada.
+     */
+    private void exigirClavePropia(Usuario u) {
+        if (prod && u.rol == Rol.SUPER_ADMIN && cuentasSembradas.tieneClavePublica(u.passwordHash)) {
+            throw error(
+                    403,
+                    "clave-publica",
+                    "Esta cuenta de administrador tiene una contraseña de prueba, que es pública. Restablézcala desde el "
+                            + "enlace de recuperación o, si es " + CuentasSembradas.ADMIN
+                            + ", defina SEED_ADMIN_PASSWORD y reinicie el servidor.");
+        }
     }
 
     private static UsuarioResponse toUsuarioResponse(Usuario u) {

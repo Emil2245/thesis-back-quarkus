@@ -47,20 +47,21 @@ class CronogramaXlsxRendererTest {
         try (var wb =
                 new XSSFWorkbook(new ByteArrayInputStream(CronogramaXlsxRenderer.renderizar(projection("xlsx"))))) {
             var sheet = wb.getSheetAt(0);
-            assertEquals("12__abc", sheet.getSheetName());
+            assertEquals("12 _abc", sheet.getSheetName());
             assertEquals("Cap. A", sheet.getRow(4).getCell(0).getStringCellValue());
             assertEquals(7, sheet.getRow(4).getCell(6).getNumericCellValue());
             var row = sheet.getRow(5);
-            assertEquals("'=cmd", row.getCell(1).getStringCellValue());
-            assertEquals("' \t+evil", row.getCell(2).getStringCellValue());
+            assertEquals("=cmd", row.getCell(1).getStringCellValue());
+            assertEquals(" \t+evil", row.getCell(2).getStringCellValue());
             assertEquals(CellType.NUMERIC, row.getCell(4).getCellType());
             assertEquals(CellType.STRING, row.getCell(8).getCellType());
             assertEquals("", row.getCell(8).getStringCellValue());
             assertEquals(CellType.NUMERIC, row.getCell(9).getCellType());
             assertEquals(0, row.getCell(9).getNumericCellValue());
-            assertEquals("% PARCIAL", sheet.getRow(6).getCell(0).getStringCellValue());
-            assertEquals(2, sheet.getRow(6).getCell(9).getNumericCellValue());
-            assertEquals(9, sheet.getRow(9).getCell(9).getNumericCellValue());
+            assertEquals("INVERSIÓN SEMANAL", sheet.getRow(6).getCell(0).getStringCellValue());
+            assertEquals("AVANCE PARCIAL EN %", sheet.getRow(7).getCell(0).getStringCellValue());
+            assertEquals(2, sheet.getRow(7).getCell(9).getNumericCellValue());
+            assertEquals(9, sheet.getRow(8).getCell(9).getNumericCellValue());
         }
     }
 

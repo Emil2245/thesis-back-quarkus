@@ -16,6 +16,17 @@ public class BaseInsumosRepository implements PanacheRepositoryBase<BaseInsumos,
         return find("proyectoId = ?1", proyectoId).firstResultOptional();
     }
 
+    /** Si otra transacción la está creando, espera a que termine y no crea una segunda. */
+    public void crearDeProyectoSiFalta(Long proyectoId, String nombre) {
+        getEntityManager()
+                .createNativeQuery("insert into base_insumos (nombre, tipo, proyecto_id) "
+                        + "values (:nombre, 'PROYECTO', :proyecto) "
+                        + "on conflict (proyecto_id) where proyecto_id is not null do nothing")
+                .setParameter("nombre", nombre)
+                .setParameter("proyecto", proyectoId)
+                .executeUpdate();
+    }
+
     public List<BaseInsumos> listarCentralesActivas() {
         return find("tipo = ?1 and archivada = false", TipoBase.CENTRAL).list();
     }
@@ -48,6 +59,12 @@ public class BaseInsumosRepository implements PanacheRepositoryBase<BaseInsumos,
      */
     public Optional<BaseInsumos> findCentralByPublicId(UUID publicId) {
         return find("publicId = ?1 and tipo = ?2", publicId, TipoBase.CENTRAL).firstResultOptional();
+    }
+
+    /** La base central que un usuario puede leer o copiar: una archivada es como si no existiera (D-12). */
+    public Optional<BaseInsumos> findCentralActivaByPublicId(UUID publicId) {
+        return find("publicId = ?1 and tipo = ?2 and archivada = false", publicId, TipoBase.CENTRAL)
+                .firstResultOptional();
     }
 
     /**

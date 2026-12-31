@@ -1,5 +1,9 @@
 # 006 — Motor consolidación fix: GM-19 & GM-20, GM-21 allowlist audit, GM-24 real impl
 
+> **Sustituido en su regla de redondeo por el [plan 046](046-redondeo-oficial.md) (2026-12-22).**
+> El precio unitario ya no se trunca y no queda residual en GM-19 ni GM-20.
+
+
 - **Status (2026-08-28 — cierre parcial USER-DECIDED):**
   **IMPLEMENTACIÓN APLICADA workbook-consistent (2026-08-28) — PARTIAL — CLOSED WITH DOCUMENTED IESS RESIDUAL.**
   La regla workbook-consistent de la frontera APU→Rubro quedó **aplicada** en `internal/Consolidador.java` (`precioUnitario = apu.costoTotal.setScale(2, DOWN)`; `precioTotal = cantidad × PU_2dp` retenido a escala 6 `HALF_UP`; agregación de totales de capítulo y `totalGeneral` desde esos `precioTotal` a escala 6; display canónico a 2 dp `HALF_UP` solo en presentación/assertion). `ConsolidadorFronteraTest` 5/5 verde; `MotorApuTest` 21/21 verde; `MotorPropiedadesTest` 5/5 verde. GM-21 sigue verde con allowlist de **11 entradas ≤ 0.03 a nivel PU** (atribuido a artefactos de redondeo manual del example workbook IESS).

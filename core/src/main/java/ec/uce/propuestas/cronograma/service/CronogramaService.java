@@ -233,12 +233,7 @@ public class CronogramaService {
 
         int numeroPeriodos = cronograma.numeroPeriodos == null ? 0 : cronograma.numeroPeriodos.intValue();
         revalidarRangosVigentes(operacion, numeroPeriodos);
-        Map<String, String> mapaActual = CronogramaMapper.leerMapa(actividad.avancePorPeriodo);
-
-        Map<String, String> mapaDestino =
-                aplicarOperacion(mapaActual, operacion, numeroPeriodos, actividad.pesoPonderado);
-
-        actividad.avancePorPeriodo = CronogramaMapper.escribirMapa(mapaDestino);
+        aplicarOperacion(actividad, operacion, numeroPeriodos);
         actividadRepository.persist(actividad);
         actividadRepository.flush();
 
@@ -294,29 +289,27 @@ public class CronogramaService {
         throw ProblemaException.validacion("Operación no reconocida");
     }
 
-    private static Map<String, String> aplicarOperacion(
-            Map<String, String> mapaActual,
-            ActividadProgramarRequest operacion,
-            int numeroPeriodos,
-            BigDecimal pesoPonderado) {
+    private static void aplicarOperacion(Actividad actividad, ActividadProgramarRequest operacion, int numeroPeriodos) {
         if (operacion instanceof ActividadProgramarRequest.Reemplazar r) {
-            return r.avancePorPeriodo();
+            RepartoAvance.fijar(actividad, r.avancePorPeriodo());
+        } else if (operacion instanceof ActividadProgramarRequest.Distribuir d) {
+            RepartoAvance.fijar(
+                    actividad,
+                    AvancePatchCalculos.distribucionUniforme(actividad.pesoPonderado, d.periodos(), numeroPeriodos));
+        } else if (operacion instanceof ActividadProgramarRequest.Mover m) {
+            RepartoAvance.transformar(
+                    actividad,
+                    mapa -> AvancePatchCalculos.mover(mapa, m.inicio(), m.fin(), m.delta(), numeroPeriodos)
+                            .mapa());
+        } else if (operacion instanceof ActividadProgramarRequest.Redimensionar rz) {
+            RepartoAvance.transformar(
+                    actividad,
+                    mapa -> AvancePatchCalculos.redimensionar(
+                                    mapa, rz.inicio(), rz.fin(), rz.nuevoInicio(), rz.nuevoFin(), numeroPeriodos)
+                            .mapa());
+        } else {
+            throw ProblemaException.validacion("Operación no reconocida");
         }
-        if (operacion instanceof ActividadProgramarRequest.Distribuir d) {
-            BigDecimal base = pesoPonderado == null ? BigDecimal.ZERO : pesoPonderado;
-            return AvancePatchCalculos.distribucionUniforme(base, d.periodos(), numeroPeriodos);
-        }
-        if (operacion instanceof ActividadProgramarRequest.Mover m) {
-            AvancePatchCalculos.ResultadoMap r =
-                    AvancePatchCalculos.mover(mapaActual, m.inicio(), m.fin(), m.delta(), numeroPeriodos);
-            return r.mapa();
-        }
-        if (operacion instanceof ActividadProgramarRequest.Redimensionar rz) {
-            AvancePatchCalculos.ResultadoMap r = AvancePatchCalculos.redimensionar(
-                    mapaActual, rz.inicio(), rz.fin(), rz.nuevoInicio(), rz.nuevoFin(), numeroPeriodos);
-            return r.mapa();
-        }
-        throw ProblemaException.validacion("Operación no reconocida");
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -344,23 +337,19 @@ public class CronogramaService {
         boolean hayDatos = false;
 
         List<PerdidaAvanceResponse> perdidas = new ArrayList<>();
-        Map<Long, Map<String, String>> mapasConservados = new LinkedHashMap<>();
         for (ActividadConRubro par : actividades) {
             Map<String, String> mapa = CronogramaMapper.leerMapa(par.actividad().avancePorPeriodo);
             hayDatos = hayDatos || !mapa.isEmpty();
-            Map<String, String> conservado = new LinkedHashMap<>();
             for (Map.Entry<String, String> entrada : mapa.entrySet()) {
                 int periodo = Integer.parseInt(entrada.getKey());
-                if (periodo > nuevoNumero || cambiaUnidad) {
+                if (periodo > nuevoNumero) {
                     perdidas.add(new PerdidaAvanceResponse(par.actividad().publicId, periodo, entrada.getValue()));
                 }
-                if (periodo <= nuevoNumero) {
-                    conservado.put(entrada.getKey(), entrada.getValue());
-                }
             }
-            mapasConservados.put(par.actividad().id, conservado);
         }
 
+        // Cambiar la unidad no convierte ni borra nada: cada avance conserva su número de período. Se confirma igual,
+        // porque el mes 1 pasa a ser la semana 1.
         boolean requiereConfirmacion = !perdidas.isEmpty() || (cambiaUnidad && hayDatos);
         if (requiereConfirmacion && !request.confirmarPerdida()) {
             // Ninguna mutación ocurrió todavía: la validación precede al cambio.
@@ -372,11 +361,12 @@ public class CronogramaService {
 
         cronograma.unidadTiempo = request.unidadTiempo();
         cronograma.numeroPeriodos = (short) nuevoNumero;
-        if (!perdidas.isEmpty()) {
-            for (ActividadConRubro par : actividades) {
-                par.actividad().avancePorPeriodo =
-                        CronogramaMapper.escribirMapa(mapasConservados.get(par.actividad().id));
-            }
+        for (ActividadConRubro par : actividades) {
+            RepartoAvance.transformar(par.actividad(), mapa -> {
+                Map<String, String> conservado = new LinkedHashMap<>(mapa);
+                conservado.keySet().removeIf(periodo -> Integer.parseInt(periodo) > nuevoNumero);
+                return conservado;
+            });
         }
         cronogramaRepository.flush();
 

@@ -100,4 +100,60 @@ class CsvInsumoParserTest {
         assertEquals("precio", f.get(2).errorCampo());
         assertEquals("precio", f.get(3).errorCampo());
     }
+
+    @Test
+    void punto_y_coma_con_coma_decimal() {
+        List<FilaInsumo> f = parse("codigo;descripcion;unidad;precio\n"
+                + "M-1;Cemento, gris;kg;12,50\n"
+                + "M-2;Arena;m3;0,125\n"
+                + "M-3;Ripio;m3;12.50\n"
+                + "M-4;Agua;m3;3\n"
+                + "M-5;Grava;m3;1234,5\n"
+                + "M-6;Cal;kg;1234.567\n"
+                + "M-7;Yeso;kg;0.125\n");
+        assertTrue(f.stream().allMatch(FilaInsumo::valida), f.toString());
+        assertEquals("Cemento, gris", f.getFirst().descripcion());
+        assertEquals(
+                List.of("12.50", "0.125", "12.50", "3", "1234.5", "1234.567", "0.125"),
+                f.stream().map(x -> x.precioUnitario().toPlainString()).toList());
+    }
+
+    @Test
+    void con_punto_y_coma_un_precio_que_podria_llevar_miles_es_error_de_fila() {
+        List<FilaInsumo> f = parse(
+                "codigo;descripcion;unidad;precio\n"
+                        + "M-1;A;kg;1.234\nM-2;B;kg;1.234,50\nM-3;C;kg;1,234.50\nM-4;D;kg;1.234.567\nM-5;E;kg;1,2,3\nM-6;F;kg;5\n");
+        assertEquals(
+                List.of("precio", "precio", "precio", "precio", "precio"),
+                f.stream().limit(5).map(FilaInsumo::errorCampo).toList());
+        assertTrue(f.get(0).errorMensaje().startsWith("Precio ambiguo"));
+        assertEquals("Precio no es un número válido", f.get(4).errorMensaje());
+        assertTrue(f.get(5).valida());
+    }
+
+    /** Con coma como separador nada cambia: la coma decimal, entre comillas, sigue siendo un error. */
+    @Test
+    void con_coma_el_precio_solo_admite_punto_decimal() {
+        List<FilaInsumo> f = parse("codigo,descripcion,unidad,precio\nM-1,A;B,kg,\"12,50\"\nM-2,C,kg,1.234\n");
+        assertEquals("precio", f.get(0).errorCampo());
+        assertEquals(new BigDecimal("1.234"), f.get(1).precioUnitario());
+    }
+
+    /** Así lo guarda Excel como «CSV UTF-8» cuando una cabecera va entre comillas. */
+    @Test
+    void la_marca_inicial_no_estorba_con_la_cabecera_entre_comillas() {
+        for (String s : List.of(",", ";")) {
+            FilaInsumo f = parse(String.join(
+                                    s, "\uFEFF\"codigo\"", "\"descripcion, larga\"", "descripcion", "unidad", "precio")
+                            + "\r\n" + String.join(s, "M-1", "x", "Cemento", "kg", "5") + "\r\n")
+                    .getFirst();
+            assertTrue(f.valida());
+            assertEquals("Cemento", f.descripcion());
+        }
+        assertEquals(
+                "M-1",
+                parse("\uFEFFcodigo,descripcion,unidad,precio\nM-1,A,kg,1\n")
+                        .getFirst()
+                        .codigo());
+    }
 }

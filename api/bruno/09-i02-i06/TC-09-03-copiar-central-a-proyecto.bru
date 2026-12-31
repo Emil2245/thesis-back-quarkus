@@ -1,7 +1,7 @@
 meta {
   name: TC-09-03 — Copiar base CENTRAL → base PROYECTO (N04 §A9)
   type: http
-  seq: 9
+  seq: 11
 }
 
 post {
@@ -41,12 +41,16 @@ tests {
   });
 
   test("Respuesta incluye `omitidos[]` aunque esté vacío", function() {
-    // La primera copia de la CENTRAL IESS al proyecto no debe omitir
+    // La primera copia de la CENTRAL de Tulcán al proyecto no debe omitir
     // nada porque el proyecto BORRADOR (TC-09-00d) no tiene base
-    // previa; las copias siguientes omiten por `dedup (base_id,
-    // codigo)` (D-07).
+    // previa; las siguientes omiten los insumos que ya están (D-07).
     expect(res.body).to.have.property("omitidos");
     expect(res.body.omitidos).to.be.an("array");
+  });
+
+  test("Respuesta dice qué insumos quedan con otro código", function() {
+    expect(res.body.copiadosConOtroCodigo).to.be.an("array");
+    expect(res.body.omitidosConOtroCodigo).to.be.an("array");
   });
 }
 
@@ -58,6 +62,6 @@ docs {
   alternativa per-fila corre dentro de `ApuCrudService.agregarDetalle`
   vía `ResolverInsumoProyectoService.materializarOReusar`. El body
   envía `baseId` como string JSON entrecomillado (la identidad
-  externa es UUIDv7 desde Plan 07). El `omitidos[]` documenta la
-  dedup `D-07` que evita pisar codigos existentes.
+  externa es UUIDv7 desde Plan 07). `omitidos[]` son los que el proyecto
+  ya tenía (D-07, plan 061).
 }

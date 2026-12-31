@@ -26,7 +26,8 @@ final class ApuDocumentoFixture {
                 activos,
                 activos,
                 TEXTO,
-                "ITEM");
+                "ITEM",
+                p.reglaRedondeo());
         var a = apu(20, override);
         var b = apu(21, null);
         var hijo = new SnapshotDocumento.Capitulo(
@@ -77,6 +78,7 @@ final class ApuDocumentoFixture {
                 "m²",
                 TEXTO,
                 override,
+                null,
                 decimal("33.123456789"),
                 decimal("4.987654321"),
                 decimal(EXACTO),

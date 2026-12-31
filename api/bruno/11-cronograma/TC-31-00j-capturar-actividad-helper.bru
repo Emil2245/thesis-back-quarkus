@@ -38,9 +38,9 @@ tests {
     expect(res.body.actividades[0].rubroId).to.match(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/);
   });
 
-  test("pesoPonderado presente (escala 4)", function() {
+  test("pesoPonderado presente (8 decimales)", function() {
     expect(res.body.actividades[0].pesoPonderado).to.be.a("string");
-    expect(res.body.actividades[0].pesoPonderado).to.match(/^[0-9]+\.[0-9]{4}$/);
+    expect(res.body.actividades[0].pesoPonderado).to.match(/^[0-9]+\.[0-9]{8}$/);
   });
 }
 

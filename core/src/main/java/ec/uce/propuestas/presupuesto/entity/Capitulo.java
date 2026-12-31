@@ -8,7 +8,7 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
 /**
- * Capítulo del árbol presupuestario (V001 §2.9). Sin {@code created_at} /
+ * Capítulo del árbol presupuestario (V001). Sin {@code created_at} /
  * {@code updated_at} ni callbacks de ciclo de vida — el DDL canónico no los
  * declara (la jerarquía se reconstruye por mutación explícita en planes 020+).
  * La identidad externa inmutable {@code publicId} UUIDv7 se mapea con

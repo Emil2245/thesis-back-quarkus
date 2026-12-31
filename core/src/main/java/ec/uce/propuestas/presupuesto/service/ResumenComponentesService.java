@@ -1,6 +1,5 @@
 package ec.uce.propuestas.presupuesto.service;
 
-import ec.uce.propuestas.apu.entity.Apu;
 import ec.uce.propuestas.apu.repository.ApuRepository;
 import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.common.ProblemaException;
@@ -31,19 +30,14 @@ import java.util.UUID;
  *   <li>{@code porComponente}: mapa {@code <SeccionTipo, String>} en orden
  *       canónico {@code EQUIPO, MANO_OBRA, MATERIAL, TRANSPORTE}. Cada valor
  *       es la contribución directa M/N/O/P
- *       {@code Σ (subtotal × rubro.cantidad)}, <b>conciliada con la frontera
- *       APU→Rubro</b>: por rubro, el costo directo se acota a
- *       {@code rubro.precioTotal} (cantidad × PU_2dp_DOWN) y se reparte por
- *       mayor resto a escala 6.</li>
+ *       {@code Σ (subtotal × rubro.cantidad)}, repartida por mayor resto a
+ *       escala 6 y acotada a {@code rubro.precioTotal}.</li>
  *   <li>{@code costoIndirecto}: línea propia con
- *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}: el CI más el
- *       neto del truncamiento de frontera (nunca negativo). Invariante:
- *       {@code Σ porComponente + costoIndirecto == totalGeneral} exacto a
- *       escala 6 y ningún componente excede el total. (Antes de este cambio
- *       los componentes se calculaban de subtotales sin truncar y podían
- *       superar el total; la disociación original buscaba mostrar el aporte
- *       directo por sección sin CI, intención que se conserva: los
- *       componentes siguen siendo costo directo.)</li>
+ *       {@code Σ (rubro.precioTotal − Σ componentes del rubro)}, nunca
+ *       negativo. Invariante: {@code Σ porComponente + costoIndirecto ==
+ *       totalGeneral} exacto a escala 6. Es el resto hasta el total,
+ *       así que incluye la diferencia de redondeo entre el precio unitario y el costo
+ *       total del APU, y la del renglón si la regla lo redondea (plan 048).</li>
  *   <li>{@code totalGeneral}: cadena decimal a escala 6 con
  *       {@code HALF_UP}. Proviene del write-through
  *       {@code presupuesto.total} (que ahora SÍ es igual a Σ componentes +
@@ -62,7 +56,7 @@ import java.util.UUID;
  * abierta, comparte su contexto; sin transacción propia, Quarkus
  * gestiona la lectura con auto-commit. El método interno
  * {@link #seccionSubtotal(ApuCalculado, SeccionTipo)} reutiliza el
- * cálculo del motor a través de {@link ApuCalculoService#calcular(Apu)},
+ * cálculo del motor a través de {@link ApuCalculoService#calcularTodos},
  * introducido en este plan como seam read-only.</p>
  *
  * <p>Errores (07-api-contract.md §6):
@@ -73,13 +67,12 @@ import java.util.UUID;
  *
  * <p>Decisiones locked:
  * <ul>
- *   <li>No se duplica la regla de redondeo workbook-consistent (la
- *       frontera APU→Rubro vive en {@code motor/internal/Consolidador});
- *       {@code ApuCalculoService.calcular} reutiliza el cálculo del
+ *   <li>No se duplica la regla de redondeo (vive en
+ *       {@code motor/ReglaRedondeo});
+ *       {@code ApuCalculoService.calcularTodos} reutiliza el cálculo del
  *       motor tal cual.</li>
- *   <li>No se introduce cache de {@link ApuCalculado} (sería I-08 +
- *       P-26 stop condition; el árbol real IESS con 298 rubros
- *       permanece sub-segundo en esta versión).</li>
+ *   <li>No se guarda en caché: leyendo todos los APU de una vez son menos de 12 consultas,
+ *       también con 818 rubros (plan 054).</li>
  * </ul>
  */
 @ApplicationScoped
@@ -101,6 +94,7 @@ public class ResumenComponentesService {
     private static final ApuCalculado APU_CALCULADO_VACIO = new ApuCalculado(
             "",
             List.of(),
+            BigDecimal.ZERO,
             BigDecimal.ZERO,
             BigDecimal.ZERO,
             BigDecimal.ZERO,
@@ -143,26 +137,16 @@ public class ResumenComponentesService {
             acumulado.put(tipo, BigDecimal.ZERO);
         }
 
-        // Cache de ApuCalculado por apuId para no recalcular el mismo APU varias
-        // veces si está en varios rubros (no debería pasar por D-09 1:1, pero
-        // defendemos contra regresiones y reduce round-trips en fixtures de prueba).
-        Map<Long, ApuCalculado> cache = new java.util.HashMap<>();
+        // Todos los APU se leen y calculan de una vez (plan 054): por separado son miles de consultas.
+        Map<Long, ApuCalculado> calculados = apuCalculoService.calcularTodos(
+                apuRepository.listarPorIds(rubros.stream().map(r -> r.apuId).toList()));
         BigDecimal costoIndirecto = BigDecimal.ZERO;
 
         for (Rubro r : rubros) {
-            ApuCalculado calc = cache.computeIfAbsent(r.apuId, apuId -> {
-                Apu apu = apuRepository.findById(apuId);
-                if (apu == null) {
-                    // D-09 garantiza 1:1 rubro↔apu. Defensa: si faltara el
-                    // APU, devolvemos un ApuCalculado neutro (sin invocar
-                    // al motor ni tocar la BD) para no romper la suma.
-                    return APU_CALCULADO_VACIO;
-                }
-                return apuCalculoService.calcular(apu);
-            });
+            // D-09 garantiza un APU por rubro; si faltara, el neutro evita romper la suma.
+            ApuCalculado calc = calculados.getOrDefault(r.apuId, APU_CALCULADO_VACIO);
 
-            // Conciliación con la frontera APU→Rubro: se reparte el precioTotal
-            // del rubro (cantidad × PU_2dp_DOWN, ya persistido por el motor) entre
+            // Se reparte el precioTotal del rubro (ya persistido por el motor) entre
             // M/N/O/P y CI, de modo que Σ partes == Σ precioTotal == totalGeneral.
             BigDecimal precioTotal = r.precioTotal == null ? BigDecimal.ZERO : r.precioTotal;
             BigDecimal[] directo = new BigDecimal[ORDEN_CANONICO.size()];
@@ -171,8 +155,8 @@ public class ResumenComponentesService {
                 directo[i] = seccionSubtotal(calc, ORDEN_CANONICO.get(i)).multiply(r.cantidad);
                 directoTotal = directoTotal.add(directo[i]);
             }
-            // El CD del rubro nunca puede exceder su precioTotal (el truncamiento
-            // PU_2dp_DOWN puede dejar PT < cantidad × CD cuando %CI es ~0).
+            // Un rubro sin recalcular puede guardar un precioTotal menor que su CD:
+            // el tope mantiene la suma igual al total.
             BigDecimal objetivo = directoTotal.min(precioTotal).max(BigDecimal.ZERO);
             BigDecimal[] parte = repartir(objetivo, directo, directoTotal);
             BigDecimal sumaPartes = BigDecimal.ZERO;
@@ -225,7 +209,7 @@ public class ResumenComponentesService {
         BigDecimal[] resto = new BigDecimal[n];
         BigDecimal asignado = BigDecimal.ZERO;
         for (int i = 0; i < n; i++) {
-            BigDecimal exacta = objetivo.multiply(pesos[i]).divide(sumaPesos, 12, RoundingMode.HALF_UP);
+            BigDecimal exacta = objetivo.multiply(pesos[i]).divide(sumaPesos, 12, RoundingMode.DOWN);
             out[i] = exacta.setScale(ESCALA, RoundingMode.DOWN);
             resto[i] = exacta.subtract(out[i]);
             asignado = asignado.add(out[i]);
