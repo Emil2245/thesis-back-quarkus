@@ -42,6 +42,11 @@ configurations.configureEach {
             useVersion("4.1.139.Final")
             because("CVE-2026-75595")
         }
+        // Quarkus 3.40.x fija brotli4j 1.23.0. Incluye las bibliotecas nativas.
+        if (requested.group == "com.aayushatharva.brotli4j") {
+            useVersion("1.24.0")
+            because("CVE-2026-111497")
+        }
     }
 }
 
