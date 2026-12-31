@@ -27,6 +27,12 @@
   - En materiales y transporte la descripción ocupa dos columnas; cantidad y precio pasan a D y E.
 - El presupuesto cierra con `PRECIO TOTAL DE LA OFERTA: …, sin IVA`, que sustituye a la nota de IVA.
 - Las tablas de los Excel de APU y presupuesto llevan bordes, y cada encabezado se alinea con sus números.
+- El rótulo, el nombre, el cargo y la firma de cada firmante no se separan entre hojas (Excel y PDF de APU, PDF del
+  presupuesto). En el APU la firma va al lado del nombre, para que quepan más en una hoja.
+- `NotaIva` reconoce también «valores», «sin IVA» e «impuesto al valor agregado»; un mensaje que añade algo sale entero.
+- Los Excel de APU y presupuesto numeran sus páginas como el del cronograma.
+- El Excel del cronograma deja fijo el encabezado con cualquier número de períodos, recorta a 200 caracteres los nombres
+  del encabezado y pasa a filas de continuación la descripción que no cabe en una fila.
 
 ## Insumos y APU
 
