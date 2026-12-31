@@ -16,8 +16,8 @@ final class NotaIva {
             "(el\\s+)?(impuesto\\s+al\\s+valor\\s+agregado(\\s*\\(IVA\\))?|IVA\\b|I\\.V\\.A\\.?)";
     private static final String NO_INCLUYE = "(no\\s+incluyen?|sin)\\s+" + IVA;
     /** El precio de la obra o del rubro; «el precio del transporte» es otra cosa y no cuenta. */
-    private static final String PRECIO =
-            "\\b(precios?|valor(es)?)(\\s+(unitarios?|total(es)?|ofertados?|referencial(es)?))*\\s+";
+    private static final String PRECIO = "\\b(precios?|valor(es)?)(\\s+(unitarios?|total(es)?|ofertados?|indicados?"
+            + "|referencial(es)?|de\\s+(la|esta)\\s+(oferta|propuesta|obra)|del\\s+(rubro|presupuesto|proyecto)))*\\s+";
 
     private static final int OPCIONES = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern LO_DICE = Pattern.compile(PRECIO + NO_INCLUYE, OPCIONES);

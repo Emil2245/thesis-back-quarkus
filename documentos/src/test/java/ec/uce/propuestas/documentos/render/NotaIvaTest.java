@@ -39,6 +39,8 @@ class NotaIvaTest {
                 "El precio total no incluye IVA",
                 "Los precios no incluyen el impuesto al valor agregado",
                 "Este valor no incluye el Impuesto al Valor Agregado (IVA).",
+                "Los precios de esta oferta no incluyen IVA",
+                "El valor total del presupuesto no incluye IVA",
                 "No incluye IVA"
             })
     void siElMensajeSoloDiceEsoSaleUnaSolaVez(String mensaje) throws Exception {
@@ -74,6 +76,7 @@ class NotaIvaTest {
                 "El precio incluye el impuesto al valor agregado",
                 "Los valores incluyen IVA",
                 "El precio incluye IVA, el transporte va sin IVA",
+                "El precio del transporte no incluye IVA",
                 "No incluye IVA el transporte"
             })
     void otroMensajeNoQuitaLaNota(String mensaje) throws Exception {
