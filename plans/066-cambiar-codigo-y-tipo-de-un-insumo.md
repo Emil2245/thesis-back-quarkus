@@ -1,6 +1,6 @@
 # Plan 066: cambiar el código y el tipo de un insumo
 
-- **Fecha:** 2026-12-30. **Estado:** hecho en la rama local `feat/editar-insumos`.
+- **Fecha:** 2026-12-30. **Estado:** hecho y revisado; unido a la rama local `feat/datos-y-copias`.
 - **Origen:** al editar, el código y el tipo estaban fijos. Un código mal escrito obligaba a crear otro insumo y a
   cambiarlo en cada APU.
 - **Fuera de alcance:** el motor, las migraciones, reemplazar un insumo por otro en varios APU y el módulo `documentos`.
