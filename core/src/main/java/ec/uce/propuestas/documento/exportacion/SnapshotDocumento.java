@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Captura interna: nunca es la respuesta HTTP ni contiene entidades/FKs internas. */
 public record SnapshotDocumento(
@@ -26,6 +27,33 @@ public record SnapshotDocumento(
         firmantes = List.copyOf(firmantes);
         capitulos = List.copyOf(capitulos);
         apus = List.copyOf(apus);
+    }
+
+    /** La misma captura, con estos avisos además de los que ya tenía. */
+    SnapshotDocumento conAvisos(List<PreflightDocumento.Detalle> avisos) {
+        var todos =
+                Stream.concat(preflight.warnings().stream(), avisos.stream()).toList();
+        return new SnapshotDocumento(
+                presupuestoId,
+                version,
+                vigente,
+                notas,
+                total,
+                proyecto,
+                parametros,
+                display,
+                firmantes,
+                capitulos,
+                apus,
+                new PreflightDocumento(
+                        preflight.presupuestoId(),
+                        preflight.version(),
+                        preflight.documento(),
+                        preflight.formato(),
+                        preflight.opciones(),
+                        preflight.exportable(),
+                        preflight.bloqueos(),
+                        todos));
     }
 
     public record Proyecto(
@@ -84,7 +112,8 @@ public record SnapshotDocumento(
             String unidad,
             BigDecimal cantidad,
             BigDecimal precioUnitario,
-            BigDecimal precioTotal) {}
+            BigDecimal precioTotal,
+            BigDecimal pesoRelativo) {}
 
     public record Apu(
             UUID id,

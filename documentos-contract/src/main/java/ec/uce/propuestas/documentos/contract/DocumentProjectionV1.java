@@ -165,7 +165,23 @@ public record DocumentProjectionV1(
             String unidad,
             BigDecimal cantidad,
             BigDecimal precioUnitario,
-            BigDecimal precioTotal) {}
+            BigDecimal precioTotal,
+            BigDecimal pesoRelativo) {
+
+        /** Payload anterior al plan 067: sin peso relativo. */
+        public Rubro(
+                UUID id,
+                UUID apuId,
+                String item,
+                String codigo,
+                String descripcion,
+                String unidad,
+                BigDecimal cantidad,
+                BigDecimal precioUnitario,
+                BigDecimal precioTotal) {
+            this(id, apuId, item, codigo, descripcion, unidad, cantidad, precioUnitario, precioTotal, null);
+        }
+    }
 
     public record Apu(
             UUID id,

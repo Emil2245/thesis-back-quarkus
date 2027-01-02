@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,7 +19,10 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -144,6 +148,39 @@ class InternalExportResourceTest {
         verify(storage).store(eq(KEY), bytes.capture(), eq("application/pdf"), eq("budget.pdf"), eq(FINGERPRINT));
         assertTrue(bytes.getValue().length > 100);
         assertEquals("%PDF", new String(bytes.getValue(), 0, 4, StandardCharsets.US_ASCII));
+    }
+
+    /** Plan 067: por eso el contrato sigue en la versión 1 con un campo más. */
+    @Test
+    void acceptsARubroWithoutWeightAndIgnoresAFieldItDoesNotKnow() throws Exception {
+        when(storage.store(eq(KEY), any(byte[].class), any(), any(), any()))
+                .thenReturn(
+                        new S3PrivateObjectStore.StoredObject(KEY, 123, "checksum", "application/pdf", "budget.pdf"));
+        for (var caso : Map.of(
+                        "", "TOTAL 0.00 PRECIO TOTAL",
+                        ",\"pesoRelativo\":100.00000000", "TOTAL 0.00 100.00",
+                        ",\"campoFuturo\":{\"a\":[1]}", "TOTAL 0.00 PRECIO TOTAL")
+                .entrySet()) {
+            clearInvocations(storage);
+            given().auth()
+                    .oauth2(ServiceJwtTestProfile.exportToken(OPERATION_ID))
+                    .contentType("application/json")
+                    .body(PAYLOAD.replace("\"capitulos\":[]", """
+                            "capitulos":[{"id":"%1$s","item":"1","descripcion":"Obra","orden":1,"total":0,"hijos":[],
+                            "rubros":[{"id":"%1$s","apuId":"%1$s","item":"1.1","codigo":"R","descripcion":"Rubro",
+                            "unidad":"u","cantidad":1,"precioUnitario":0,"precioTotal":0%2$s}]}]
+                            """.formatted(OPERATION_ID, caso.getKey())))
+                    .when()
+                    .post(PATH)
+                    .then()
+                    .statusCode(200);
+            var bytes = ArgumentCaptor.forClass(byte[].class);
+            verify(storage).store(eq(KEY), bytes.capture(), any(), any(), any());
+            try (var pdf = Loader.loadPDF(bytes.getValue())) {
+                String texto = new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
+                assertTrue(texto.contains(caso.getValue()), caso.getKey() + "\n" + texto);
+            }
+        }
     }
 
     @Test

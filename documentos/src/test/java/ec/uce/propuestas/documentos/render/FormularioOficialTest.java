@@ -275,17 +275,20 @@ class FormularioOficialTest {
                 String rotulo = fila.getCell(0).getStringCellValue();
                 if (rotulo.equals("Ítem")) {
                     tabla = true;
-                    for (int c = 4; c < 7; c++)
+                    for (int c = 4; c < 8; c++)
                         assertEquals(
                                 HorizontalAlignment.RIGHT,
                                 fila.getCell(c).getCellStyle().getAlignment());
                 }
                 if (!tabla) continue;
-                conBordes(fila, 7);
+                conBordes(fila, 8);
                 filas++;
                 if (!rotulo.equals("TOTAL")) continue;
                 var oferta = wb.getSheetAt(0).getRow(fila.getRowNum() + 1).getCell(0);
-                assertEquals("PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA", oferta.getStringCellValue());
+                assertEquals(
+                        "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 "
+                                + "DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA)",
+                        oferta.getStringCellValue());
                 break;
             }
             assertTrue(filas > 3, "filas " + filas);

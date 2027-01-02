@@ -154,7 +154,8 @@ final class ApuConciliadoFixture {
                     "m2",
                     decimal("2.5"),
                     a.costoTotal(),
-                    decimal("2.5").multiply(a.costoTotal())));
+                    decimal("2.5").multiply(a.costoTotal()),
+                    null));
             k++;
         }
         var cap = new SnapshotDocumento.Capitulo(

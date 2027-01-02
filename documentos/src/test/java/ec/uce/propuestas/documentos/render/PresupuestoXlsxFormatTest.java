@@ -88,7 +88,7 @@ class PresupuestoXlsxFormatTest {
                     }
                     if (row.getCell(2) != null
                             && "Capítulo raíz".equals(row.getCell(2).getStringCellValue())) {
-                        for (int c : new int[] {1, 3, 4, 5})
+                        for (int c : new int[] {1, 3, 4, 5, 7})
                             assertEquals(CellType.BLANK, row.getCell(c).getCellType());
                         assertEquals("888.888888", ((XSSFCell) row.getCell(6)).getRawValue());
                     }
@@ -113,7 +113,8 @@ class PresupuestoXlsxFormatTest {
                     "2025",
                     "Versión: 7",
                     HOSTIL,
-                    "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "4321.99" : "4321.9877") + ", sin IVA",
+                    "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 "
+                            + "DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA)",
                     "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                     "PROYECTO: Proyecto histórico ñ",
                     "Legal ñ",
@@ -124,7 +125,7 @@ class PresupuestoXlsxFormatTest {
                 assertFalse(all.contains(id(30).toString()), "el identificador interno no se imprime");
                 assertFalse(all.contains("999999"));
                 assertNotNull(sh.getRepeatingRows());
-                assertTrue(wb.getPrintArea(0).endsWith("$G$" + (sh.getLastRowNum() + 1)));
+                assertTrue(wb.getPrintArea(0).endsWith("$H$" + (sh.getLastRowNum() + 1)));
                 assertTrue(sh.getColumnWidth(2) > sh.getColumnWidth(0));
                 assertTrue(wb.getNumCellStyles() < 12);
             }
@@ -162,7 +163,9 @@ class PresupuestoXlsxFormatTest {
             int total = col.indexOf("TOTAL");
             assertEquals(
                     "PRECIO TOTAL DE LA OFERTA: "
-                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP) + ", sin IVA",
+                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP)
+                            + ", sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 "
+                            + "DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA)",
                     col.get(total + 1));
             var signers = col.subList(col.indexOf("CONSOLIDADO POR:"), col.size());
             String footer = projection.snapshot().parametros().mensajeFooter();
@@ -215,7 +218,7 @@ class PresupuestoXlsxFormatTest {
                     assertTrue(row.getHeightInPoints() <= 240, "reader-safe bounded row height");
                     if (continuationRows++ > 0) {
                         assertTrue(row.getCell(0).getStringCellValue().contains("continuación"));
-                        for (int c : new int[] {1, 3, 4, 5, 6})
+                        for (int c : new int[] {1, 3, 4, 5, 6, 7})
                             assertEquals(CellType.BLANK, row.getCell(c).getCellType(), "no duplicate identity/amounts");
                     }
                     if (value.contains("FINGIGANTE")) break;

@@ -7,6 +7,7 @@ import ec.uce.propuestas.apu.service.ApuCalculoService;
 import ec.uce.propuestas.common.ItemJerarquico;
 import ec.uce.propuestas.common.ProblemaException;
 import ec.uce.propuestas.common.config.DisplayConfig;
+import ec.uce.propuestas.cronograma.service.PesoPonderadoCalculador;
 import ec.uce.propuestas.insumo.entity.Insumo;
 import ec.uce.propuestas.insumo.entity.TipoBase;
 import ec.uce.propuestas.insumo.repository.BaseInsumosRepository;
@@ -111,7 +112,8 @@ public class ProyeccionDocumentoService {
             }
         }
         List<Rubro> rs = new ArrayList<>(rubros.listarPorPresupuesto(presupuesto.id));
-        rs.sort(Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN));
+        // El mismo orden que el cronograma: decide a quién le toca el residual de los pesos.
+        rs.sort(Comparator.comparing((Rubro r) -> r.item, ItemJerarquico.ORDEN).thenComparing(r -> r.id));
         for (var r : rs) {
             exigir(porId.containsKey(r.capituloId) && r.publicId != null, "Rubro ilegible");
             exigir(
@@ -213,7 +215,11 @@ public class ProyeccionDocumentoService {
                     blocks));
         }
         Map<Long, List<SnapshotDocumento.Rubro>> porCapitulo = new HashMap<>();
-        for (var r : rs)
+        // Peso = precio total ÷ total × 100 (plan 067): es un supuesto, la resolución no da la fórmula.
+        var pesos = PesoPonderadoCalculador.calcular(
+                rs.stream().map(r -> r.precioTotal).toList(), presupuesto.total);
+        for (int i = 0; i < rs.size(); i++) {
+            var r = rs.get(i);
             porCapitulo
                     .computeIfAbsent(r.capituloId, ignored -> new ArrayList<>())
                     .add(new SnapshotDocumento.Rubro(
@@ -225,7 +231,9 @@ public class ProyeccionDocumentoService {
                             r.unidad,
                             r.cantidad,
                             r.precioUnitario,
-                            r.precioTotal));
+                            r.precioTotal,
+                            pesos.get(i)));
+        }
         var roots = cs.stream()
                 .filter(c -> c.parentId == null)
                 .map(c -> congelar(c, cs, porCapitulo))

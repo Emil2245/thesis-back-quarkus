@@ -164,6 +164,10 @@ lo emite `ExportReservationService.finalizeAudit`/`finalizeCronogramaAudit`. Cor
 objetos: deja de entregarlos a las 24 h y el borrado físico es una regla de vencimiento del
 almacenamiento (ver `README.md`).
 
+**Modelo del SERCOP de 2026** ([`plans/067`](plans/067-modelo-de-licitacion-2026.md)): el peso relativo del presupuesto
+lo calcula Core en el mismo orden que el cronograma (ítem y después id). `AvisoDecimales` repite en Core lo que
+`DecimalesApu` decide en Documentos: si cambia uno, cambia el otro.
+
 **Regla de modificación del Motor:**
 - **`Motor`, `internal/CalculadorFila` e `internal/Consolidador`:** no se tocan sin un plan
   propio (`plans/0NN`) que lo justifique contra documentos publicados y sin actualizar los dos
