@@ -101,9 +101,9 @@ class ApuDocumentoProyeccionTest {
     void empateDeItemUsaUuidYNoOrdenDeLista() {
         var s = ApuDocumentoFixture.snapshot(true, true, null);
         var r1 = new SnapshotDocumento.Rubro(
-                id(6), id(20), "1.2", "otro", "", "u", decimal("1"), decimal("1"), decimal("1"));
+                id(6), id(20), "1.2", "otro", "", "u", decimal("1"), decimal("1"), decimal("1"), null);
         var r2 = new SnapshotDocumento.Rubro(
-                id(5), id(21), "1.2", "otro", "", "u", decimal("1"), decimal("1"), decimal("1"));
+                id(5), id(21), "1.2", "otro", "", "u", decimal("1"), decimal("1"), decimal("1"), null);
         var c = new SnapshotDocumento.Capitulo(id(11), "1", "", (short) 1, s.total(), List.of(), List.of(r1, r2));
         assertEquals(
                 List.of(id(21), id(20)),

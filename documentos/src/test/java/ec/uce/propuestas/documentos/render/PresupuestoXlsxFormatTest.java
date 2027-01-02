@@ -88,7 +88,7 @@ class PresupuestoXlsxFormatTest {
                     }
                     if (row.getCell(2) != null
                             && "Capítulo raíz".equals(row.getCell(2).getStringCellValue())) {
-                        for (int c : new int[] {1, 3, 4, 5})
+                        for (int c : new int[] {1, 3, 4, 5, 7})
                             assertEquals(CellType.BLANK, row.getCell(c).getCellType());
                         assertEquals("888.888888", ((XSSFCell) row.getCell(6)).getRawValue());
                     }
@@ -124,7 +124,7 @@ class PresupuestoXlsxFormatTest {
                 assertFalse(all.contains(id(30).toString()), "el identificador interno no se imprime");
                 assertFalse(all.contains("999999"));
                 assertNotNull(sh.getRepeatingRows());
-                assertTrue(wb.getPrintArea(0).endsWith("$G$" + (sh.getLastRowNum() + 1)));
+                assertTrue(wb.getPrintArea(0).endsWith("$H$" + (sh.getLastRowNum() + 1)));
                 assertTrue(sh.getColumnWidth(2) > sh.getColumnWidth(0));
                 assertTrue(wb.getNumCellStyles() < 12);
             }
@@ -215,7 +215,7 @@ class PresupuestoXlsxFormatTest {
                     assertTrue(row.getHeightInPoints() <= 240, "reader-safe bounded row height");
                     if (continuationRows++ > 0) {
                         assertTrue(row.getCell(0).getStringCellValue().contains("continuación"));
-                        for (int c : new int[] {1, 3, 4, 5, 6})
+                        for (int c : new int[] {1, 3, 4, 5, 6, 7})
                             assertEquals(CellType.BLANK, row.getCell(c).getCellType(), "no duplicate identity/amounts");
                     }
                     if (value.contains("FINGIGANTE")) break;

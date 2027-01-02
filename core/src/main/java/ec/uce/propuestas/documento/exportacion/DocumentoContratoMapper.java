@@ -119,7 +119,8 @@ public final class DocumentoContratoMapper {
                 source.unidad(),
                 source.cantidad(),
                 source.precioUnitario(),
-                source.precioTotal());
+                source.precioTotal(),
+                source.pesoRelativo());
     }
 
     private static Apu apu(SnapshotDocumento.Apu source) {

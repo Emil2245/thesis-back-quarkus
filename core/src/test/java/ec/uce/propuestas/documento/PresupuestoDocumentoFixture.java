@@ -158,7 +158,8 @@ final class PresupuestoDocumentoFixture {
                 "m²",
                 decimal(EXACTO),
                 decimal("12.345678"),
-                decimal("98.765432"));
+                decimal("98.765432"),
+                null);
     }
 
     static SnapshotDocumento extremo(int precision) {
@@ -173,7 +174,8 @@ final class PresupuestoDocumentoFixture {
                         "m²",
                         decimal("-1.5"),
                         decimal("2.345"),
-                        decimal("-2.345")),
+                        decimal("-2.345"),
+                        null),
                 new SnapshotDocumento.Rubro(
                         id(502),
                         id(20),
@@ -183,7 +185,8 @@ final class PresupuestoDocumentoFixture {
                         "u",
                         decimal("1.5"),
                         decimal("2.355"),
-                        decimal("-2.355")));
+                        decimal("-2.355"),
+                        null));
         var c = new SnapshotDocumento.Capitulo(id(11), "1", "Extremo", (short) 1, s.total(), List.of(), rows);
         return new SnapshotDocumento(
                 s.presupuestoId(),

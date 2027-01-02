@@ -20,7 +20,7 @@ class DocumentoSnapshotTest {
         var raiz = new SnapshotDocumento.Capitulo(null, "1", "Raíz", (short) 1, BigDecimal.ZERO, hijos, rubros);
         hijos.clear();
         rubros.add(new SnapshotDocumento.Rubro(
-                null, null, "1.1.1", "R", "R", "u", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE));
+                null, null, "1.1.1", "R", "R", "u", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, null));
         assertEquals(1, raiz.hijos().size());
         assertTrue(raiz.rubros().isEmpty());
         assertTrue(hijo.hijos().isEmpty());

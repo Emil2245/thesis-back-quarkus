@@ -84,7 +84,8 @@ public record SnapshotDocumento(
             String unidad,
             BigDecimal cantidad,
             BigDecimal precioUnitario,
-            BigDecimal precioTotal) {}
+            BigDecimal precioTotal,
+            BigDecimal pesoRelativo) {}
 
     public record Apu(
             UUID id,

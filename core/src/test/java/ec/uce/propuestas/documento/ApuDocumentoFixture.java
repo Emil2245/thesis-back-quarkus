@@ -105,7 +105,16 @@ final class ApuDocumentoFixture {
 
     private static SnapshotDocumento.Rubro rubro(int n, int apu, String item) {
         return new SnapshotDocumento.Rubro(
-                id(n), id(apu), item, "NOT THE APU CODE", TEXTO, "u", BigDecimal.ONE, decimal("1.23"), decimal("1.23"));
+                id(n),
+                id(apu),
+                item,
+                "NOT THE APU CODE",
+                TEXTO,
+                "u",
+                BigDecimal.ONE,
+                decimal("1.23"),
+                decimal("1.23"),
+                null);
     }
 
     private ApuDocumentoFixture() {}

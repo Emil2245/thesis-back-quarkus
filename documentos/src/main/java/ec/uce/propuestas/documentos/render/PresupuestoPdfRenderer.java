@@ -11,6 +11,7 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,8 +33,11 @@ import org.openpdf.text.pdf.PdfWriter;
 /** Renders projected budget values without accessing or recalculating domain data. */
 public final class PresupuestoPdfRenderer {
     private static final String[] HEADERS = {
-        "Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.Unitario", "P.Total"
+        "Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.Unitario", "P.Total", PiePresupuesto.PESO_RELATIVO
     };
+    /** Las primeras llevan texto; las demás, números. */
+    private static final int TEXTOS = 4;
+
     private static volatile BaseFont fuente;
 
     private PresupuestoPdfRenderer() {}
@@ -50,16 +54,17 @@ public final class PresupuestoPdfRenderer {
             PdfWriter.getInstance(doc, body);
             doc.open();
             for (String line : identificacion(snapshot)) doc.add(new Paragraph(line, bold));
-            PdfPTable table = new PdfPTable(7);
+            PdfPTable table = new PdfPTable(HEADERS.length);
             table.setWidthPercentage(100);
-            table.setWidths(new float[] {0.7f, 1.1f, 3.2f, 0.7f, 1.1f, 1.1f, 1.1f});
+            table.setWidths(new float[] {0.7f, 1, 2.5f, 0.7f, 1.1f, 1.1f, 1.2f, 0.9f});
             table.setSpacingBefore(12);
             table.setHeaderRows(1);
             table.setSplitRows(false);
             table.setSplitLate(false);
-            for (int i = 0; i < HEADERS.length; i++) celda(table, HEADERS[i], bold, i >= 4);
+            for (int i = 0; i < HEADERS.length; i++) celda(table, HEADERS[i], bold, i >= TEXTOS);
             int precision = snapshot.display().precision();
             var regla = snapshot.parametros().redondeo();
+            int precisionPeso = snapshot.display().precisionPorcentaje();
             // Cantidad, precio unitario y precio total.
             int[] minimos = {
                 precision,
@@ -69,12 +74,14 @@ public final class PresupuestoPdfRenderer {
             for (Fila row : filasPresentacion(snapshot)) {
                 Font font = row.capitulo() ? bold : normal;
                 for (String text : row.textos()) celda(table, text, font, false);
-                for (int i = 0; i < row.numeros().size(); i++)
+                for (int i = 0; i < minimos.length; i++)
                     celda(table, NumeroImpreso.completo(row.numeros().get(i), minimos[i]), font, true);
+                celda(table, visible(row.numeros().getLast(), precisionPeso), font, true);
             }
             celda(table, "TOTAL", bold, false);
-            for (int i = 1; i < 6; i++) celda(table, "", bold, false);
+            for (int i = 1; i < HEADERS.length - 2; i++) celda(table, "", bold, false);
             celda(table, visible(snapshot.total(), precision), bold, true);
+            celda(table, visible(PiePresupuesto.pesoTotal(snapshot.capitulos()), precisionPeso), bold, true);
             doc.add(table);
             doc.add(new Paragraph(
                     "PRECIO TOTAL DE LA OFERTA: " + visible(snapshot.total(), precision) + ", sin IVA", bold));
@@ -205,7 +212,7 @@ public final class PresupuestoPdfRenderer {
                                         chunks.get(i),
                                         row.textos().get(3))
                                 : List.of("(continuación)", "", chunks.get(i), ""),
-                        i == 0 ? row.numeros() : Arrays.asList(null, null, null)));
+                        i == 0 ? row.numeros() : Collections.nCopies(HEADERS.length - TEXTOS, null)));
             }
         }
         return result;
@@ -215,7 +222,7 @@ public final class PresupuestoPdfRenderer {
         rows.add(new Fila(
                 true,
                 List.of(seguro(chapter.item()), "", seguro(chapter.descripcion()), ""),
-                Arrays.asList(null, null, chapter.total())));
+                Arrays.asList(null, null, chapter.total(), null)));
         for (var child : chapter.hijos()) recorrer(child, rows);
         chapter.rubros().stream()
                 .sorted((a, b) -> {
@@ -225,7 +232,7 @@ public final class PresupuestoPdfRenderer {
                 .forEach(r -> rows.add(new Fila(
                         false,
                         List.of(seguro(r.item()), seguro(r.codigo()), seguro(r.descripcion()), seguro(r.unidad())),
-                        List.of(r.cantidad(), r.precioUnitario(), r.precioTotal()))));
+                        Arrays.asList(r.cantidad(), r.precioUnitario(), r.precioTotal(), r.pesoRelativo()))));
     }
 
     private static int compararItem(String a, String b) {
