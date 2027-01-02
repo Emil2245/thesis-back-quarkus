@@ -1,6 +1,6 @@
 # 067 — Modelo de licitación de obras del SERCOP de 2026
 
-**Estado:** en curso · 2027-01-01 · rama `feat/modelo-sercop-2026` (backend, frontend y despliegue)
+**Estado:** hecho el 2027-01-01 en la rama `feat/modelo-sercop-2026` (backend, frontend y despliegue); sin unir ni desplegar
 
 ## Contexto
 
@@ -24,7 +24,8 @@ modelo, así que la regla de redondeo sigue siendo de cada proyecto.
    LOS ESTADOS UNIDOS DE AMÉRICA CON 00/100`. Con otra moneda se escribe su código en lugar de «dólares».
 6. **Avisos al exportar**, sin bloquear: `decimales-por-regla` (un importe calculado que se imprime tiene más de 2
    decimales) y `decimales-por-insumos` (una tarifa o un precio de insumo impreso los tiene). Cantidades,
-   rendimientos y porcentajes no cuentan. Ningún precio se recorta.
+   rendimientos y porcentajes no cuentan. Ningún precio se recorta. Los ceros de relleno tampoco: con un paso a 3
+   decimales, 10.120 no avisa, aunque la pantalla de parámetros diga que esa regla no cumple.
 
 ## Alcance
 
@@ -37,3 +38,11 @@ separar indirectos y utilidad, y agregado ecuatoriano.
 - `./gradlew test`: 0 fallos en los módulos, sin cambios en `motor/` ni en `semillas/` (`git diff --stat origin/main`).
 - Los precios y totales de los tres ejemplos, en Excel y PDF, son iguales a los de `origin/main`.
 - La columna y la línea en letras se leen enteras en A4 vertical y horizontal, también con 818 rubros.
+
+## Resultado (2027-01-01)
+
+- Core 1 582 pruebas y Documentos 259: 0 fallos; 1 y 2 omitidas, las de siempre.
+- Quince documentos de los tres ejemplos, comparados con los de la versión anterior: en los de APU no cambia ninguna
+  celda ni número; en los de presupuesto solo se añaden la columna y las letras.
+- Los 1 127 pesos de los tres ejemplos son iguales a los de su cronograma y suman 100.
+- Letras comprobadas contra un generador independiente en 1 713 993 importes, sin diferencias.
