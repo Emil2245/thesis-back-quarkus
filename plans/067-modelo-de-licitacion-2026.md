@@ -20,8 +20,10 @@ modelo, así que la regla de redondeo sigue siendo de cada proyecto.
 4. **Total en letras**, función pura en `documentos`, sin dependencias. La línea de la oferta usa siempre 2 decimales
    en números y en letras, y las dos salen del mismo valor redondeado; la fila TOTAL sigue con la precisión de
    pantalla. Según el art. 101 del Reglamento, si difieren valen las letras.
-5. Textos: `UNO CON 00/100 DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA`; en millones exactos, `UN MILLÓN DE DÓLARES DE
-   LOS ESTADOS UNIDOS DE AMÉRICA CON 00/100`. Con otra moneda se escribe su código en lugar de «dólares».
+5. Textos: una sola forma para todos los importes, `UNO CON 00/100 DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA`, también
+   en los millones exactos (`UN MILLÓN CON 00/100 DÓLARES…`). La resolución no fija cómo escribir los centavos; se
+   sigue el modelo de contrato, que pone la moneda después de toda la cantidad (p. 93 del PDF). Con otra moneda se
+   escribe su código en lugar de «dólares».
 6. **Avisos al exportar**, sin bloquear: `decimales-por-regla` (un importe calculado que se imprime tiene más de 2
    decimales) y `decimales-por-insumos` (una tarifa o un precio de insumo impreso los tiene). Cantidades,
    rendimientos y porcentajes no cuentan. Ningún precio se recorta. Los ceros de relleno tampoco: con un paso a 3

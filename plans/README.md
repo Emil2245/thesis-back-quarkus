@@ -38,7 +38,7 @@ redefinen. Los planes ejecutados se retiraron: su evidencia vive en el código, 
 | [`064-estado-del-proyecto.md`](064-estado-del-proyecto.md) | **HECHO en rama local** (2026-12-29): el usuario cambia el estado de su proyecto con `PUT /proyectos/{id}`; la lista filtrada cuenta lo filtrado y una página negativa es un 400. |
 | [`065-correcciones-de-la-auditoria-externa.md`](065-correcciones-de-la-auditoria-externa.md) | **HECHO en rama local** (2026-12-30): documentos sin identificadores ni apóstrofos y con toda la cantidad; una base de insumos por proyecto; el CSV recalcula una vez y admite punto y coma; más de 6 decimales o falta de unidad son un 400. |
 | [`066-cambiar-codigo-y-tipo-de-un-insumo.md`](066-cambiar-codigo-y-tipo-de-un-insumo.md) | **HECHO en rama local** (2026-12-30): al editar un insumo se puede cambiar su código siempre y su tipo solo si ningún APU ni plantilla lo usa (409 `insumo-en-uso`). |
-| [`067-modelo-de-licitacion-2026.md`](067-modelo-de-licitacion-2026.md) | **HECHO en rama local** (2027-01-01): modelo de licitación del SERCOP de 2026. Peso relativo en el presupuesto, total en letras y avisos al exportar importes con más de 2 decimales. |
+| [`067-modelo-de-licitacion-2026.md`](067-modelo-de-licitacion-2026.md) | **HECHO** (2027-01-01): modelo de licitación del SERCOP de 2026. Peso relativo en el presupuesto, total en letras y avisos al exportar importes con más de 2 decimales. |
 
 ## Estado por ruta (todo DONE salvo lo indicado en «Pendientes»)
 

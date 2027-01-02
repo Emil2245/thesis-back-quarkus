@@ -77,9 +77,8 @@ final class TotalEnLetras {
         String centavos = " CON %02d/100".formatted(partes[1].intValue());
         String nombre =
                 moneda == null || moneda.isBlank() || moneda.strip().equalsIgnoreCase("USD") ? DOLARES : moneda.strip();
-        boolean millonesExactos = importe.signum() > 0
-                && importe.remainder(new BigDecimal(MILLON)).signum() == 0;
-        return millonesExactos ? entero + " DE " + nombre + centavos : entero + centavos + " " + nombre;
+        // El contrato del modelo pone la moneda después de toda la cantidad; también en los millones exactos.
+        return entero + centavos + " " + nombre;
     }
 
     private static String entero(BigInteger n) {
