@@ -84,6 +84,7 @@ public class CapturaDocumentoService {
                 bloqueos.isEmpty(),
                 bloqueos,
                 warnings);
-        return proyeccion.proyectar(presupuesto, caller, preflight);
+        var snapshot = proyeccion.proyectar(presupuesto, caller, preflight);
+        return snapshot.conAvisos(AvisoDecimales.de(snapshot, documento));
     }
 }
