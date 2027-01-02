@@ -157,9 +157,9 @@ class InternalExportResourceTest {
                 .thenReturn(
                         new S3PrivateObjectStore.StoredObject(KEY, 123, "checksum", "application/pdf", "budget.pdf"));
         for (var caso : Map.of(
-                        "", "TOTAL 0.00 Página",
+                        "", "TOTAL 0.00 PRECIO TOTAL",
                         ",\"pesoRelativo\":100.00000000", "TOTAL 0.00 100.00",
-                        ",\"campoFuturo\":{\"a\":[1]}", "TOTAL 0.00 Página")
+                        ",\"campoFuturo\":{\"a\":[1]}", "TOTAL 0.00 PRECIO TOTAL")
                 .entrySet()) {
             clearInvocations(storage);
             given().auth()

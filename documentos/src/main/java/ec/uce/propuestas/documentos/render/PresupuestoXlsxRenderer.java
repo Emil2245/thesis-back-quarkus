@@ -8,7 +8,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -110,13 +109,17 @@ public final class PresupuestoXlsxRenderer {
             BigDecimal pesos = PiePresupuesto.pesoTotal(snapshot.capitulos());
             if (pesos != null) HojaExcel.numero(suma, pesos);
             // Es texto y no otro número: el importe ya está en la fila TOTAL.
-            String oferta = "PRECIO TOTAL DE LA OFERTA: "
-                    + snapshot.total().setScale(precision, RoundingMode.HALF_UP).toPlainString() + ", sin IVA";
-            var lineas = cierre(snapshot);
-            lineas.addFirst(oferta);
-            for (String linea : lineas) {
+            String oferta =
+                    TotalEnLetras.linea(snapshot.total(), snapshot.parametros().moneda());
+            var filaOferta = sh.createRow(rowIndex++);
+            texto(filaOferta.createCell(0), oferta, parrafoNegrita);
+            sh.addMergedRegion(new CellRangeAddress(filaOferta.getRowNum(), filaOferta.getRowNum(), 0, ULTIMA));
+            // En negrita caben menos caracteres a lo ancho.
+            filaOferta.setHeightInPoints(
+                    HojaExcel.alto(oferta, Arrays.stream(ANCHOS).sum() * 92 / 100));
+            for (String linea : cierre(snapshot)) {
                 var row = sh.createRow(rowIndex++);
-                texto(row.createCell(0), linea, linea.equals(oferta) ? parrafoNegrita : parrafo);
+                texto(row.createCell(0), linea, parrafo);
                 sh.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 0, ULTIMA));
                 row.setHeightInPoints(altura(linea, 110));
             }

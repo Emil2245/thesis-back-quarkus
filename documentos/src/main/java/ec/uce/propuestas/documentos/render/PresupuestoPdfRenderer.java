@@ -83,8 +83,12 @@ public final class PresupuestoPdfRenderer {
             celda(table, visible(snapshot.total(), precision), bold, true);
             celda(table, visible(PiePresupuesto.pesoTotal(snapshot.capitulos()), precisionPeso), bold, true);
             doc.add(table);
-            doc.add(new Paragraph(
-                    "PRECIO TOTAL DE LA OFERTA: " + visible(snapshot.total(), precision) + ", sin IVA", bold));
+            var oferta = new Paragraph(
+                    seguro(TotalEnLetras.linea(
+                            snapshot.total(), snapshot.parametros().moneda())),
+                    bold);
+            oferta.setKeepTogether(true);
+            doc.add(oferta);
             for (var paragraph : cierre(snapshot, normal)) doc.add(paragraph);
             doc.close();
 

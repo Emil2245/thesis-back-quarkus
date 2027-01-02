@@ -105,7 +105,7 @@ class PesoRelativoTest {
             }
             String texto = unaLinea(pdf(documento("pdf-vertical", 4, "100", pesos)));
             assertTrue(texto.contains(CABECERA), texto);
-            assertTrue(texto.contains("TOTAL 100.00 Página"), texto);
+            assertTrue(texto.contains("TOTAL 100.00 PRECIO TOTAL"), texto);
         }
         // JSON de antes del plan 067.
         try (var libro = libro(load("presupuesto-hostil-xlsx"))) {

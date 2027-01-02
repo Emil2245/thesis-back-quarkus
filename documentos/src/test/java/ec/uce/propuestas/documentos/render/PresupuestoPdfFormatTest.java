@@ -62,7 +62,7 @@ class PresupuestoPdfFormatTest {
                         "+SEGUNDO",
                         "@PRIMERO",
                         "-HIJO",
-                        "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "4321.99" : "4321.9877") + ", sin IVA",
+                        "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 ",
                         "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                         "PROYECTO: Proyecto histórico ñ",
                         "Legal ñ",

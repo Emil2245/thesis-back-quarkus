@@ -113,7 +113,8 @@ class PresupuestoXlsxFormatTest {
                     "2025",
                     "Versión: 7",
                     HOSTIL,
-                    "PRECIO TOTAL DE LA OFERTA: " + (precision == 2 ? "4321.99" : "4321.9877") + ", sin IVA",
+                    "PRECIO TOTAL DE LA OFERTA: 4321.99, sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 "
+                            + "DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA)",
                     "TABLA DE DESCRIPCIÓN DE RUBROS, UNIDADES, CANTIDADES Y PRECIOS",
                     "PROYECTO: Proyecto histórico ñ",
                     "Legal ñ",
@@ -162,7 +163,9 @@ class PresupuestoXlsxFormatTest {
             int total = col.indexOf("TOTAL");
             assertEquals(
                     "PRECIO TOTAL DE LA OFERTA: "
-                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP) + ", sin IVA",
+                            + projection.snapshot().total().setScale(2, RoundingMode.HALF_UP)
+                            + ", sin IVA (CUATRO MIL TRESCIENTOS VEINTIUNO CON 99/100 "
+                            + "DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA)",
                     col.get(total + 1));
             var signers = col.subList(col.indexOf("CONSOLIDADO POR:"), col.size());
             String footer = projection.snapshot().parametros().mensajeFooter();
