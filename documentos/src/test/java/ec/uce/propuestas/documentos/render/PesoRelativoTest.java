@@ -92,6 +92,27 @@ class PesoRelativoTest {
         }
     }
 
+    @Test
+    void elTotalSumaTambienLosSubcapitulos() {
+        var hijo = new Capitulo(id(2), "1.1", "Hijo", (short) 1, BigDecimal.TEN, List.of(), List.of(rubro("60")));
+        var raiz = new Capitulo(id(1), "1", "Raíz", (short) 1, BigDecimal.TEN, List.of(hijo), List.of(rubro("40")));
+        assertEquals(new BigDecimal("100"), PiePresupuesto.pesoTotal(List.of(raiz)));
+    }
+
+    private static Rubro rubro(String peso) {
+        return new Rubro(
+                id(3),
+                id(4),
+                "1",
+                "A",
+                "Rubro",
+                "u",
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                new BigDecimal(peso));
+    }
+
     /** Un Core anterior no envía el campo: la columna sale, vacía, y no se suma lo que falta. */
     @Test
     void sinElCampoLaColumnaSaleVacia() throws Exception {

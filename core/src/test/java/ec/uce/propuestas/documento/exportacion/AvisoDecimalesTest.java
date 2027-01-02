@@ -51,8 +51,63 @@ class AvisoDecimalesTest {
         assertEquals(REGLA, presupuesto(DOS, DOS, TRES));
     }
 
+    @Test
+    void en_el_pie_del_apu_cuentan_el_indirecto_el_total_y_el_valor_ofertado() {
+        assertEquals(List.of(), pie(DOS, DOS, DOS));
+        assertEquals(REGLA, pie(TRES, DOS, DOS));
+        assertEquals(REGLA, pie(DOS, TRES, DOS));
+        // El precio unitario va a 2 con esta regla; con 5 decimales se imprime entero.
+        assertEquals(List.of(), pie(DOS, DOS, TRES));
+        var a5 = new ReglaRedondeo(null, null, null, null, null, 5, null);
+        assertEquals(
+                REGLA,
+                codigos(
+                        snapshot(a5, true, SeccionTipo.MATERIAL, DOS, DOS, DOS, DOS, DOS, DOS, TRES, DOS, DOS),
+                        "apus"));
+    }
+
+    @Test
+    void en_el_presupuesto_cuentan_tambien_los_subcapitulos() {
+        var s = snapshot(SIN_REDONDEAR, true, SeccionTipo.MATERIAL, DOS, DOS, DOS, DOS, DOS, DOS, DOS, TRES, DOS);
+        var raiz = new SnapshotDocumento.Capitulo(
+                UUID.randomUUID(), "1", "Raíz", (short) 1, DOS, s.capitulos(), List.of());
+        var anidado = new SnapshotDocumento(
+                s.presupuestoId(),
+                s.version(),
+                s.vigente(),
+                s.notas(),
+                s.total(),
+                s.proyecto(),
+                s.parametros(),
+                s.display(),
+                s.firmantes(),
+                List.of(raiz),
+                s.apus(),
+                s.preflight());
+        assertEquals(REGLA, codigos(anidado, "presupuesto"));
+    }
+
+    private static List<String> pie(BigDecimal indirecto, BigDecimal total, BigDecimal ofertado) {
+        return codigos(
+                snapshot(
+                        SIN_REDONDEAR,
+                        true,
+                        SeccionTipo.MATERIAL,
+                        DOS,
+                        DOS,
+                        DOS,
+                        DOS,
+                        indirecto,
+                        total,
+                        ofertado,
+                        DOS,
+                        DOS),
+                "apus");
+    }
+
     private static List<String> presupuesto(BigDecimal precio, BigDecimal renglon, BigDecimal capitulo) {
-        var s = snapshot(SIN_REDONDEAR, true, SeccionTipo.MATERIAL, TRES, TRES, TRES, TRES, precio, renglon, capitulo);
+        var s = snapshot(
+                SIN_REDONDEAR, true, SeccionTipo.MATERIAL, TRES, TRES, TRES, TRES, DOS, DOS, precio, renglon, capitulo);
         return codigos(s, "presupuesto");
     }
 
@@ -64,7 +119,7 @@ class AvisoDecimalesTest {
             BigDecimal costo,
             BigDecimal subtotal,
             BigDecimal costoDirecto) {
-        var s = snapshot(regla, subtotales, tipo, costoHora, costo, subtotal, costoDirecto, DOS, TRES, TRES);
+        var s = snapshot(regla, subtotales, tipo, costoHora, costo, subtotal, costoDirecto, DOS, DOS, DOS, TRES, TRES);
         return codigos(s, "apus");
     }
 
@@ -82,6 +137,8 @@ class AvisoDecimalesTest {
             BigDecimal costo,
             BigDecimal subtotal,
             BigDecimal costoDirecto,
+            BigDecimal costoIndirecto,
+            BigDecimal costoTotal,
             BigDecimal precio,
             BigDecimal renglon,
             BigDecimal capitulo) {
@@ -101,8 +158,8 @@ class AvisoDecimalesTest {
                 null,
                 null,
                 costoDirecto,
-                DOS,
-                DOS,
+                costoIndirecto,
+                costoTotal,
                 calculado,
                 List.of(new SnapshotDocumento.Seccion(tipo, (short) 1, subtotal, List.of(fila))));
         var rubro = new SnapshotDocumento.Rubro(
